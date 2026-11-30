@@ -1,3 +1,3 @@
-(* The table binding's regions, shared with the other native routes. *)
+(* Re-export of the pure half, so callers keep this path. *)
 
-include Machine_rivet_common.Rivet_table
+include Machine_rivet_aarch64_module.Rivet_a64_table

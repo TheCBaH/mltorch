@@ -1,8 +1,3 @@
-(* The runtime mode, shared with the other native routes. *)
+(* Re-export of the pure half, so callers keep this path. *)
 
-include Machine_rivet_common.Rivet_runtime
-
-let admit mode artifact =
-  Result.map_error
-    (fun h -> Rivet_a64_refusal.Helper h)
-    (Machine_rivet_common.Rivet_runtime.admit mode artifact)
+include Machine_rivet_aarch64_module.Rivet_a64_runtime

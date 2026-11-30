@@ -1,7 +1,3 @@
-type t = string
+(* Re-export of the pure half, so callers keep this path. *)
 
-let compare = String.compare
-let equal = String.equal
-let name l = l
-let named n = n
-let pp = Fmt.string
+include Machine_rivet_riscv32_module.Rv32_kernel_label
