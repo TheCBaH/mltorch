@@ -55,7 +55,14 @@ let show ?(lines = max_int) inv variant =
       Fmt.pr "[%s%s, %d lines]@." (A.Language.name language)
         (if truncated then ", truncated" else "")
         (List.length ls);
-      List.iteri (fun i l -> if i < lines then print_endline l) ls);
+      List.iteri
+        (fun i l ->
+          if i < lines then
+            print_endline
+              (String.map
+                 (fun c -> if c = Char.chr 9 then Char.chr 126 else c)
+                 l))
+        ls);
   List.iter (fun n -> Fmt.pr "note: %a@." A.Note.pp n) a.A.notes
 
 (* One line per variant: emits (lines) or refuses. *)
@@ -428,15 +435,12 @@ let%expect_test "a policy a family does not run is a typed refusal" =
   let fp32 = Loop_ir.Loop_numerics.Simd_fp32_relaxed in
   show inv (K.Js (K.Route.Loop (K.Loop_spec.make ~numerics:fp32 Pass.all)));
   show inv (K.Js (ssa_route ~numerics:fp32 K.Pipeline.Planned));
-  show inv (K.Asm K.Target.X86_64);
   [%expect
     {|
     == js:loop/simd_fp32_relaxed
     refused: the javascript backend does not run the simd_fp32_relaxed policy
     == js:ssa/simd_fp32_relaxed
-    refused: the javascript backend does not run the simd_fp32_relaxed policy
-    == asm
-    refused: family asm is not supported |}]
+    refused: the javascript backend does not run the simd_fp32_relaxed policy |}]
 
 let%expect_test "the two outputs of a max pool are two invocations" =
   let invs = invocations (pool ()) in
@@ -615,3 +619,346 @@ let%expect_test "of_node finds an invocation by its node" =
     native/n0/loop
     native/n4242/loop
     refused: the bundle has no invocation for n4242 |}]
+
+(* ---- Machine IR: every target and stage of a pointwise node ---- *)
+
+let machine_ir target stage = K.Machine_ir K.Mir_spec.{ target; stage }
+
+let%expect_test "Machine IR: every target and stage" =
+  let inv = only (relu ()) in
+  status inv
+    (List.concat_map
+       (fun t -> List.map (machine_ir t) K.Mir_stage.all)
+       K.Target.all);
+  [%expect
+    {|
+    machine_ir:aarch64/allocated emits 160 lines
+    machine_ir:aarch64/generic   emits 84 lines
+    machine_ir:aarch64           emits 139 lines
+    machine_ir:aarch64/scanned   emits 76 lines
+    machine_ir:aarch64/selected  emits 59 lines
+    machine_ir:riscv32/allocated emits 171 lines
+    machine_ir:riscv32/generic   emits 84 lines
+    machine_ir:riscv32           emits 141 lines
+    machine_ir:riscv32/scanned   emits 70 lines
+    machine_ir:riscv32/selected  emits 57 lines
+    machine_ir:riscv32_grouped/allocated refused: the reference allocator does not allocate register groups (allocated)
+    machine_ir:riscv32_grouped/generic emits 84 lines
+    machine_ir:riscv32_grouped   refused: the reference allocator does not allocate register groups (realized)
+    machine_ir:riscv32_grouped/scanned emits 70 lines
+    machine_ir:riscv32_grouped/selected emits 57 lines
+    machine_ir:allocated         emits 185 lines
+    machine_ir:generic           emits 84 lines
+    machine_ir                   emits 152 lines
+    machine_ir:scanned           emits 94 lines
+    machine_ir:selected          emits 65 lines |}]
+
+let%expect_test "Machine IR: realized x86-64 head and notes; typed refusals" =
+  let inv = only (relu ()) in
+  show ~lines:3 inv (machine_ir K.Target.X86_64 K.Mir_stage.Realized);
+  let typed v =
+    match (Lv.of_invocation ~granted:nobody inv v).A.body with
+    | A.Refused (A.Refusal.Mir_stage _) -> Fmt.pr "typed: Mir_stage _@."
+    | A.Refused _ | A.Text _ -> Fmt.pr "untyped@."
+  in
+  typed (machine_ir K.Target.Riscv32_grouped K.Mir_stage.Realized);
+  [%expect
+    {|
+    == machine_ir
+    [machine_ir, 152 lines]
+    target x86_64 [sse2]
+    fn0 main func kernel() -> (eax) frame 200 {
+    bb0():
+    note: numerics: fp32_ordered
+    note: SSA target: scalar
+    note: x86_64 (Intel SDM 325462 084) features [sse2], numerics=fp32_ordered vectorized=f32 other=f32 fma=none reassociation=none/scalar/row_block=1/forbidden; symbols: 2 bound, 1 bss, 0 rodata, 0 external [], 1 function; 2 relocations
+    typed: Mir_stage _ |}]
+
+let%expect_test "Machine IR: an SSA-refused node is a typed Mir_lowering" =
+  let inv = only (relu ()) in
+  let inv =
+    {
+      inv with
+      Loop_ir.Loop_bundle.placed =
+        Fusion_plan.default Loop_ir_test.Loop_programs.i64_load_of_f32_kernel;
+    }
+  in
+  let a = Lv.of_invocation ~granted:nobody inv (K.default K.Machine_ir) in
+  Fmt.pr "%a@." A.pp a;
+  (match a.A.body with
+  | A.Refused (A.Refusal.Mir_lowering _) -> Fmt.pr "typed: Mir_lowering _@."
+  | A.Refused _ | A.Text _ -> Fmt.pr "untyped@.");
+  [%expect
+    {|
+    native/n0/machine_ir
+    refused: invocation 0 (n0): Loop_lower: t1: load of format f32 is not lowered
+    typed: Mir_lowering _ |}]
+
+(* ---- Asm: the target's published artifact as GNU assembly ---- *)
+
+let asm target = K.Asm target
+
+let%expect_test "Asm: every target emits, grouped through the scanned stage" =
+  let inv = only (relu ()) in
+  status inv (List.map asm K.Target.all);
+  show ~lines:4 inv (asm K.Target.X86_64);
+  [%expect
+    {|
+    asm:aarch64                  emits 169 lines
+    asm:riscv32                  emits 157 lines
+    asm:riscv32_grouped          emits 83 lines
+    asm                          emits 181 lines
+    == asm
+    [gnu_asm, 181 lines]
+    ~.section~.text,"ax",@progbits
+    ~.balign~16
+    ~.globl~kernel
+    ~.type~kernel,@function
+    note: symbols: mir_region_0 (bound, 48 bytes), mir_region_1 (bound, 48 bytes), mir_region_1000000 (bss, 104 bytes), kernel (function)
+    note: relocations: 2 (mir_region_0 x1, mir_region_1 x1)
+    note: code: 772 bytes |}]
+
+let artifact_text inv target =
+  match (Lv.of_invocation ~granted:nobody inv (asm target)).A.body with
+  | A.Text { text; _ } -> text
+  | A.Refused r -> Fmt.failwith "refused: %a" A.Refusal.pp r
+
+let pipeline =
+  Ssa_backends.Pipeline.Planned
+    {
+      numerics = Ssa_ir.Ssa_numerics.Fp32_ordered;
+      target = Ssa_ir.Ssa_target.scalar;
+    }
+
+let lowered inv =
+  match Machine_model.Mir_model.lower_one ~pipeline ~invocation:0l inv with
+  | Ok l -> l
+  | Error r -> Fmt.failwith "%a" Machine_model.Mir_model.Refusal.pp r
+
+(* The shown text is the published code: its digest is the manifest's. *)
+let%expect_test "Asm: the text's digest is the manifest's code_digest" =
+  let inv = only (relu ()) in
+  let l = lowered inv in
+  let digest t = Digest.to_hex (Digest.string (artifact_text inv t)) in
+  let x =
+    match Machine_model.Mir_model.Artifact.x86_64 l with
+    | Ok a ->
+        (Machine_rivet_x86_64_module.Rivet_x64_manifest.make
+           ~runtime:
+             Machine_rivet_x86_64_module.Rivet_x64_runtime.Dependency_free
+           ~binding:Machine_rivet_x86_64_module.Rivet_x64_module.Image_resident
+           a)
+          .Machine_rivet_x86_64_module.Rivet_x64_manifest.code_digest
+    | Error _ -> "-"
+  and a =
+    match Machine_model.Mir_model.Artifact.aarch64 l with
+    | Ok a ->
+        (Machine_rivet_aarch64_module.Rivet_a64_manifest.make
+           ~runtime:
+             Machine_rivet_aarch64_module.Rivet_a64_runtime.Dependency_free
+           ~binding:Machine_rivet_aarch64_module.Rivet_a64_module.Image_resident
+           a)
+          .Machine_rivet_aarch64_module.Rivet_a64_manifest.code_digest
+    | Error _ -> "-"
+  in
+  Fmt.pr "x86_64  %b %s@." (x = digest K.Target.X86_64) x;
+  Fmt.pr "aarch64 %b %s@." (a = digest K.Target.Aarch64) a;
+  [%expect
+    {|
+    x86_64  true bd66745f3e059a0420022cc7a6bbc9f6
+    aarch64 true a123b7d45239341c31e749e43fca6d1d |}]
+
+(* RV32 has no manifest: the printed text is re-assembled by Rivet's text route
+   and must lay out the bytes the typed module does. *)
+let rv32_text_bytes ~mutate inv target =
+  let module I = Machine_rivet_riscv32_module.Rv32_image in
+  let module Prof = Machine_rivet_riscv32_module.Rv32_profile in
+  let module TP = Rivet_text_pipeline.Pipeline.Make (Rivet_riscv32) in
+  let ( let* ) = Result.bind in
+  let bytes laid =
+    let plan = Rivet_image.plan_of laid in
+    let* image =
+      Result.map_error Rivet_foundation.Diag.render
+        (Rivet_image.bind_image laid
+           ~addresses:
+             (List.map
+                (fun (s : Rivet_image.segment_plan) ->
+                  (s.Rivet_image.seg_name, 0x10000L))
+                plan.Rivet_image.segments))
+    in
+    Ok
+      (List.find
+         (fun (s : Rivet_image.segment) -> s.Rivet_image.name = ".text")
+         image.Rivet_image.segments)
+        .Rivet_image.bytes
+  in
+  let text_state = Rivet_riscv32.initial_state (Prof.config Prof.default) in
+  let source =
+    Rivet_foundation.Span.source ~name:"kernel"
+      ~contents:(mutate (artifact_text inv target))
+  in
+  let* typed =
+    match Machine_model.Mir_model.Artifact.riscv32 (lowered inv) with
+    | Error _ -> Error "artifact"
+    | Ok a -> (
+        match
+          Err.payload
+            (Machine_rivet_riscv32_mir_module.Rv32_mir_module.of_artifact a)
+        with
+        | Error _ -> Error "module"
+        | Ok m ->
+            Result.map_error
+              (Fmt.str "%a" Fmt.(any "plan"))
+              (Err.payload (I.plan ~entry:"kernel" [ m ])))
+  in
+  let* text =
+    Result.map_error Rivet_foundation.Diag.render
+      (let* src = TP.parse ~unit_name:"kernel" ~source in
+       let* norm, _ = TP.simplify ~state:text_state src in
+       TP.lower ~state:text_state norm)
+  in
+  let* text =
+    Result.map_error
+      (fun _ -> "plan")
+      (Err.payload (I.plan_lowered ~entry:"kernel" [ text ]))
+  in
+  let* x = bytes typed in
+  let* y = bytes text in
+  Ok (String.length x, String.equal x y)
+
+let%expect_test "Asm: RV32 text re-assembles to the typed module's bytes" =
+  let inv = only (relu ()) in
+  let show_ ~mutate =
+    match rv32_text_bytes ~mutate inv K.Target.Riscv32 with
+    | Ok (n, same) -> Fmt.pr "%d bytes, equal %b@." n same
+    | Error e -> Fmt.pr "error: %s@." e
+  in
+  show_ ~mutate:Fun.id;
+  (* the check can fail: one printed mnemonic changed *)
+  show_ ~mutate:(fun t ->
+      let rec find i = if String.sub t i 4 = "addi" then i else find (i + 1) in
+      let i = find 0 in
+      String.sub t 0 i ^ "xori" ^ String.sub t (i + 4) (String.length t - i - 4));
+  [%expect {|
+    544 bytes, equal true
+    544 bytes, equal false |}]
+
+let%expect_test "Asm: an SSA-refused node is a typed Mir_lowering" =
+  let inv = only (relu ()) in
+  let inv =
+    {
+      inv with
+      Loop_ir.Loop_bundle.placed =
+        Fusion_plan.default Loop_ir_test.Loop_programs.i64_load_of_f32_kernel;
+    }
+  in
+  List.iter
+    (fun t ->
+      match (Lv.of_invocation ~granted:nobody inv (asm t)).A.body with
+      | A.Refused (A.Refusal.Mir_lowering _) -> Fmt.pr "typed: Mir_lowering _@."
+      | A.Refused _ | A.Text _ -> Fmt.pr "untyped@.")
+    K.Target.all;
+  [%expect
+    {|
+    typed: Mir_lowering _
+    typed: Mir_lowering _
+    typed: Mir_lowering _
+    typed: Mir_lowering _ |}]
+
+(* ---- Coral ---- *)
+
+let linear ~m ~n ~k =
+  F.build "linear"
+    Graph_builder.(
+      let* x = input ~shape:(F.s 1 1 1 1 m k) () in
+      let* weight = constant ~shape:(F.s n 1 1 1 1 k) () in
+      linear { Linear.Linear.in_features = Dim.extent k } ~x ~weight ())
+
+let coral v = K.Coral v
+
+let linear_inv () =
+  List.find
+    (fun (i : Loop_ir.Loop_bundle.invocation) ->
+      match
+        (Lv.of_invocation ~granted:nobody i (coral K.Coral_view.Zvt_kernel))
+          .A.body
+      with
+      | A.Text _ -> true
+      | A.Refused _ -> false)
+    (invocations (linear ~m:5 ~n:40 ~k:7))
+
+let%expect_test "Coral: a pointwise node is estimated and has no kernel" =
+  let inv = only (relu ()) in
+  show inv (coral K.Coral_view.Estimate);
+  List.iter
+    (fun v -> show inv (coral v))
+    K.Coral_view.[ Rvv_kernel; Transfer_plan; Zvt_kernel ];
+  [%expect
+    {|
+    == coral
+    [coral_estimate, 5 lines]
+    f32_op 24
+    iteration 20
+    load_dtcm 12
+    store_dtcm 12
+    estimated cycles: 201
+    note: every buffer assumed in dtcm
+    == coral:rvv_kernel
+    refused: the invocation's plan holds no matrix product
+    == coral:transfer_plan
+    refused: the invocation's plan holds no matrix product
+    == coral:zvt_kernel
+    refused: the invocation's plan holds no matrix product |}]
+
+let%expect_test "Coral: a contraction has a plan and two kernels" =
+  let inv = linear_inv () in
+  show inv (coral K.Coral_view.Estimate);
+  show inv (coral K.Coral_view.Transfer_plan);
+  show ~lines:12 inv (coral K.Coral_view.Rvv_kernel);
+  show ~lines:12 inv (coral K.Coral_view.Zvt_kernel);
+  [%expect
+    {|
+    == coral
+    [coral_estimate, 6 lines]
+    f32_op 200
+    iteration 205
+    load_dtcm 200
+    store_dtcm 200
+    contract contract.f32.b1.m5.n40.k7.a0_7_1.b0_7_1.c200_40_1.zero.ordered (dtcm dtcm dtcm) x1
+    estimated cycles: 3416
+    note: every buffer assumed in dtcm
+    == coral:transfer_plan
+    [coral_plan, 2 lines]
+    A in place, B shared
+    predicted cycles: 2180
+    note: DTCM budget: 32768 bytes
+    == coral:rvv_kernel
+    [gnu_asm, 215 lines]
+    ~.section~.text,"ax",@progbits
+    ~.balign~4
+    ~.globl~mlt_contract_c368bda497694a48
+    mlt_contract_c368bda497694a48:
+    ~addi x2, x2, -16
+    ~sw x8, 0(x2)
+    ~sw x9, 4(x2)
+    ~sw x18, 8(x2)
+    ~sw x19, 12(x2)
+    ~li x9, 28
+    ~li x18, 4
+    ~andi x5, x11, 15
+    note: DTCM budget: 32768 bytes
+    == coral:zvt_kernel
+    [gnu_asm, 109 lines]
+    ~.section~.text,"ax",@progbits
+    ~.balign~4
+    ~.globl~mlt_contract_c368bda497694a48
+    mlt_contract_c368bda497694a48:
+    ~addi x2, x2, -32
+    ~sw x9, 0(x2)
+    ~sw x18, 4(x2)
+    ~sw x19, 8(x2)
+    ~sw x20, 12(x2)
+    ~sw x21, 16(x2)
+    ~li x9, 28
+    ~li x18, 28
+    note: DTCM budget: 32768 bytes |}]

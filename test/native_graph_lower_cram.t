@@ -8,12 +8,12 @@ with a typed reason.
 
   $ ../bin/native_graph.exe lower --model model.json --node n0 --list
   node n0: 1 outputs, 2 edges, 0 synthetics
-  asm        refused: family asm is not supported
+  asm        emits 144 lines
   c          emits 15 lines
-  coral      refused: family coral is not supported
+  coral      emits 4 lines
   js         emits 9 lines
   loop       emits 5 lines
-  machine_ir refused: family machine_ir is not supported
+  machine_ir emits 117 lines
   ssa        emits 18 lines
   wat        emits 61 lines
 
@@ -38,6 +38,25 @@ Each supported family's default, the head of its text.
   native/n0/ssa
   buffer b314 in f32 [1, 1, 1, 3, 1, 50176]
 
+Machine IR: each target's realized stage (the head), the typed refusal for register
+groups.
+
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact machine_ir:x86_64/realized | head -3
+  native/n0/machine_ir
+  target x86_64 [sse2]
+  fn0 main func kernel() -> (eax) frame 168 {
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact machine_ir:aarch64/realized | head -3
+  native/n0/machine_ir:aarch64
+  target aarch64 [fp]
+  fn0 main func kernel() -> (w0) frame 176 {
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact machine_ir:riscv32/realized | head -3
+  native/n0/machine_ir:riscv32
+  target riscv32 []
+  fn0 main func kernel() -> (a0) frame 128 {
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact machine_ir:riscv32_grouped/realized
+  refused: the reference allocator does not allocate register groups (realized)
+  [1]
+
 The raw Loop program is not the optimized one.
 
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact loop:raw | wc -l
@@ -56,11 +75,62 @@ structured-SSA JavaScript differ, and a text against itself is identical.
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact js --compare js
   identical
 
-A family outside the supported set is a refusal and exits 1.
+Assembly: the typed Rivet module of each target's published artifact, printed as
+GNU assembly (the head, then the notes).
 
-  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact asm
-  refused: family asm is not supported
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact asm | tr "\t" "~" | head -4
+  native/n0/asm
+  ~.section~.text,"ax",@progbits
+  ~.balign~16
+  ~.globl~kernel
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact asm | grep -c "^note: "
+  3
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact asm:aarch64 | tr "\t" "~" | sed -n 2,3p
+  ~.section~.text,"ax",%progbits
+  ~.balign~4
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact asm:riscv32 | tr "\t" "~" | sed -n 2,3p
+  ~.section~.text,"ax",@progbits
+  ~.balign~4
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact asm:riscv32_grouped | tr "\t" "~" | sed -n 2,3p
+  ~.section~.text,"ax",@progbits
+  ~.balign~4
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact asm | grep "^note: code"
+  note: code: 522 bytes
+
+Coral: the estimate of the default, and its kernels. Node n0 is a convolution
+the plan keeps as loops, so it has a count and no kernel; n424 is a matrix
+product, which has a transfer plan and an RVV and a Zvt kernel (tabs shown as ~).
+
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact coral | tail -2
+  estimated cycles: 1757860
+  note: every buffer assumed in dtcm
+
+  $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact coral:rvv_kernel
+  refused: the invocation's plan holds no matrix product
   [1]
+
+  $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral | tail -3
+  contract contract.f32.b1.m3136.n16.k48.a0_48_1.b0_48_1.c50176_16_1.zero.ordered (dtcm dtcm dtcm) x1
+  estimated cycles: 1218128
+  note: every buffer assumed in dtcm
+
+  $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:transfer_plan
+  native/n424/coral:transfer_plan
+  A streamed by 58 rows, B shared, C by the DMA
+  predicted cycles: 2376493
+  note: DTCM budget: 32768 bytes
+
+  $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:rvv_kernel | tr "\t" "~" | sed -n 2,5p
+  ~.section~.text,"ax",@progbits
+  ~.balign~4
+  ~.globl~mlt_contract_40a4ee6b00001da1
+  mlt_contract_40a4ee6b00001da1:
+
+  $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:zvt_kernel | tr "\t" "~" | sed -n 2,5p
+  ~.section~.text,"ax",@progbits
+  ~.balign~4
+  ~.globl~mlt_contract_40a4ee6b00001da1
+  mlt_contract_40a4ee6b00001da1:
 
 An unknown family or variant is a usage error.
 
