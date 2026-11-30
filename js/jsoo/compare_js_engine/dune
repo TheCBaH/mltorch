@@ -9,7 +9,7 @@
  (name compare_js_engine)
  (modes js)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_js_wire
   js_ast

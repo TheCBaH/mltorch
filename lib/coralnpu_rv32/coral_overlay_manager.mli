@@ -36,7 +36,9 @@ val module_ :
   state:int64 ->
   table:int64 ->
   Entry.t list ->
-  (Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_, string) result
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
+    string )
+  result
 (** [state] is 4 zeroed bytes (the resident overlay's number, 0 for none) and
     [table] the encoded {!Table}. The module's size depends only on the entries
     and [slot_bytes], not on any address. *)

@@ -9,7 +9,7 @@
  (name rivet_x64_conformance)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   machine_interp
   machine_ir

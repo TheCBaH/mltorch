@@ -4,4 +4,4 @@
 
 (library
  (name arena_eval)
- (libraries err_trace fmt interval_alloc native))
+ (libraries err_trace.err fmt interval_alloc native))

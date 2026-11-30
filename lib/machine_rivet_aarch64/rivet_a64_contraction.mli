@@ -7,7 +7,7 @@
 val module_ :
   ?mutation:Rivet_a64_form.Mutation.t ->
   Contraction.t list ->
-  ( Aarch64_encode.Instruction.t Asm_core.Normalized_ast.module_,
+  ( Rivet_aarch64_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Rivet_a64_refusal.t )
   Err.t
 

@@ -9,7 +9,7 @@
 
 (library
  (name expr_internal)
- (libraries core err_trace fmt)
+ (libraries core err_trace.err fmt)
  (preprocess
   (action
    (run %{bin:cppo} %{input-file}))))

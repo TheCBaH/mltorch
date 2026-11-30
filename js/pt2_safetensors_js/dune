@@ -31,7 +31,7 @@
  (enabled_if
   (<> %{profile} melange))
  (modules driver hub pt2_safetensors_js runtime)
- (libraries err_trace fmt hf-hub js_of_ocaml pt2_safetensors))
+ (libraries err_trace.err fmt hf-hub js_of_ocaml pt2_safetensors))
 
 ; The probe entry, loaded by node_run.cjs or the browser page after a host. It
 ; links [probes_pt2_js], the mirror libraries the native golden is diffed
@@ -44,7 +44,7 @@
   (<> %{profile} melange))
  (modules safetensors_probe)
  (libraries
-  err_trace
+  err_trace.err
   js_of_ocaml
   probes_pt2_js
   pt2_safetensors

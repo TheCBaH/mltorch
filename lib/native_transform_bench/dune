@@ -6,4 +6,4 @@
 (library
  (name native_transform_bench)
  (wrapped false)
- (libraries core err_trace fmt jsont jsont.bytesrw native native_graph))
+ (libraries core err_trace.err fmt jsont jsont.bytesrw native native_graph))

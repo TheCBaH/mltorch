@@ -3,7 +3,7 @@ module Rv32_image = Machine_rivet_riscv32.Rv32_image
 
 type t = {
   elf : string;
-  image : Image.t;
+  image : Rivet_image.t;
   layout : Coral_layout.t;
   profile : Coral_profile.t;
   internal : (Core.Table_slot.t * string) list;
@@ -65,14 +65,14 @@ let unplaced slots =
 
 let segments laid =
   List.map
-    (fun (s : Image.segment_plan) ->
+    (fun (s : Rivet_image.segment_plan) ->
       {
         Coral_layout.Segment.align = Int64.of_int s.alignment;
         executable = s.perms.execute;
         name = s.seg_name;
         size = Int64.of_int (s.init_size + s.zero_fill);
       })
-    (Image.plan_of laid).segments
+    (Rivet_image.plan_of laid).segments
 
 (* {1 Code overlays}
 
@@ -167,7 +167,7 @@ module Overlays = struct
          t.probes)
 
   (* The blob's bytes once the image is bound and the slots are placed. *)
-  let blob t ~rv32_profile profile overlays (image : Image.t)
+  let blob t ~rv32_profile profile overlays (image : Rivet_image.t)
       (l : Coral_layout.t) ~first =
     let address k =
       (List.nth l.slots (first + k)).Coral_layout.Placed_slot.address
@@ -295,8 +295,8 @@ let build ?overlays ?params
       in
       Err.map
         (fun o -> Some o)
-        (Overlays.probe ~rv32_profile ~resident:(Image.plan_of laid).exports
-           overlays)
+        (Overlays.probe ~rv32_profile
+           ~resident:(Rivet_image.plan_of laid).exports overlays)
   in
   let slots =
     slots @ Option.fold ~none:[] ~some:(fun o -> Overlays.slots o) ovl
@@ -322,9 +322,9 @@ let build ?overlays ?params
   in
   let* laid, layout = settle (unplaced slots) 4 in
   let* image =
-    match Image.bind_image laid ~addresses:layout.segments with
+    match Rivet_image.bind_image laid ~addresses:layout.segments with
     | Ok image -> Err.return image
-    | Error e -> Err.fail (`Rivet_bind (Foundation.Diag.render e))
+    | Error e -> Err.fail (`Rivet_bind (Rivet_foundation.Diag.render e))
   in
   let* internal =
     match ovl with

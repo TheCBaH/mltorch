@@ -49,6 +49,6 @@ val symbol : Window.t -> string
 
 val module_ :
   Window.t ->
-  ( Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_,
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Kernel_refusal.t )
   result

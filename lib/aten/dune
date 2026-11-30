@@ -110,6 +110,9 @@
      -lpthread)))
   (headers
    (preamble "#include \"atg_shim.h\"\n#include \"atg_ops.h\""))
+  ; Stub generation is sandboxed (dune >= 3.25): the preamble's headers must
+  ; be declared or the generated-types probe cannot see them.
+  (deps atg_shim.h atg_ops.h)
   (type_description
    (instance Aten_types)
    (functor Aten_type_description))

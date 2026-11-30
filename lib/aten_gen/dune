@@ -23,4 +23,4 @@
   walk_meta_norm
   walk_meta_attention
   walk_meta_recurrent)
- (libraries aten_schema err_trace))
+ (libraries aten_schema err_trace.err))

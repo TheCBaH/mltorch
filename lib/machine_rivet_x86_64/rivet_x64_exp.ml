@@ -8,9 +8,9 @@
 open Machine_ir
 module F = Rivet_x64_form
 module R = Rivet_x64_refusal
-module Fam = X86_family_encode
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
+module Fam = Rivet_x86_family_encode
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
 
 let symbol = "exp"
 let data = "mltorch_exp_data"
@@ -18,7 +18,7 @@ let origin = F.origin
 let insn i = N.Instruction { insn = i; origin }
 let dir directive = N.Directive { directive; origin }
 let lbl name = N.Label { name; origin }
-let const n = Asm_core.Expr.Const (Foundation.Bigint.of_int64 n)
+let const n = Rivet_asm_core.Expr.Const (Rivet_foundation.Bigint.of_int64 n)
 
 (* The data block: the model's constants, then eight scalars the code needs,
    then the table. *)
@@ -62,24 +62,25 @@ let module_ =
         scale = 1;
         disp =
           Fam.Disp.Sym
-            (Asm_core.Expr.Binary
-               ( Asm_core.Expr.Add,
-                 Asm_core.Expr.Symbol data,
+            (Rivet_asm_core.Expr.Binary
+               ( Rivet_asm_core.Expr.Add,
+                 Rivet_asm_core.Expr.Symbol data,
                  const (Int64.of_int off) ));
       }
   in
   let at ?index base disp =
     F.mem_op ?index ~base:(F.find env base) ~disp:(Int64.of_int disp) ()
   in
-  let target name = Fam.Operand.Sym (Asm_core.Expr.Symbol name) in
+  let target name = Fam.Operand.Sym (Rivet_asm_core.Expr.Symbol name) in
   let imm n = F.imm (Int64.of_int n) in
   let imm64 n = F.imm n in
   let x k = reg (Printf.sprintf "xmm%d" k) in
   let text =
     [
       dir
-        (D.Section { name = ".text"; perms = Asm_core.Perms.rx; nobits = false });
-      dir (D.Align { boundary = 16 });
+        (D.Section
+           { name = ".text"; perms = Rivet_asm_core.Perms.rx; nobits = false });
+      dir (D.Align { boundary = 16; fill = None; max_skip = None });
       dir (D.Global { name = symbol });
       dir (D.Sym_type { name = symbol; kind = D.Function });
       lbl symbol;
@@ -212,8 +213,8 @@ let module_ =
     [
       dir
         (D.Section
-           { name = ".rodata"; perms = Asm_core.Perms.ro; nobits = false });
-      dir (D.Align { boundary = 16 });
+           { name = ".rodata"; perms = Rivet_asm_core.Perms.ro; nobits = false });
+      dir (D.Align { boundary = 16; fill = None; max_skip = None });
       dir (D.Global { name = data });
       lbl data;
       dir (D.Data { width = 8; values = Array.to_list (Array.map const words) });

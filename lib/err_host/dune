@@ -4,4 +4,4 @@
 
 (library
  (name err_host)
- (libraries err_trace))
+ (libraries err_trace.err))

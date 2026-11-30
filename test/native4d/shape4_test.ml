@@ -195,6 +195,7 @@ let%expect_test
       outputs = [ id ];
     }
   in
+  Err.Config.with_config Err.Config.with_stacks @@ fun () ->
   match Framework.View4.of_graph graph with
   | Ok _ -> Format.printf "unexpected Ok@."
   | Error e ->

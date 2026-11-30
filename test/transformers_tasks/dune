@@ -1,7 +1,7 @@
 (library
  (name transformers_tasks_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   jsont
   pt2_fixture

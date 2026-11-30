@@ -9,7 +9,7 @@ open Machine_target_x86_64
 module Loc = Mir_phys.Loc
 module R = Rivet_x64_refusal
 module X = X64_op
-module Fam = X86_family_encode
+module Fam = Rivet_x86_family_encode
 module Op = Fam.Operand
 
 (* Fault injection for the evidence suite: each is one deliberate mapping
@@ -28,21 +28,22 @@ type env = {
 }
 
 let refuse env r = Err.Escape.throw env.esc r
-let origin = Foundation.Origin.synthesized ~pass:"machine_rivet_x86_64" ()
+let origin = Rivet_foundation.Origin.synthesized ~pass:"machine_rivet_x86_64" ()
 
 let make env mnemonic ops =
-  match X86_64_encode.make_surface_instruction ~mnemonic ~origin ops with
+  match Rivet_x86_64_encode.make_surface_instruction ~mnemonic ~origin ops with
   | Error _ -> refuse env (R.Form mnemonic)
   | Ok s -> (
       match
-        X86_64_encode.simplify_instruction X86_64_encode.default_state s
+        Rivet_x86_64_encode.simplify_instruction
+          Rivet_x86_64_encode.default_state s
       with
       | Ok i -> i
       | Error e ->
           refuse env
             (R.Rivet
                (Fmt.str "%s: %a" mnemonic
-                  (Err.Error.pp_kind X86_64_encode.pp_error)
+                  (Err.Error.pp_kind Rivet_x86_64_encode.pp_error)
                   e)))
 
 (* {1 Registers} *)
@@ -63,7 +64,7 @@ let gpr_name ~(bits : Mir_target.Bits.t) (k : X64_reg.Num.t) =
   | _ -> if k < 8 then names8.(k) else Printf.sprintf "r%db" k
 
 let find env name =
-  match X86_64_encode.find_reg name with
+  match Rivet_x86_64_encode.find_reg name with
   | Some r -> r
   | None -> refuse env (R.Register name)
 
@@ -90,7 +91,7 @@ let xmm env l =
   | Some k -> Op.Reg (find env (Printf.sprintf "xmm%d" (k :> int)))
   | None -> refuse env (R.Register v.Mir_target.View.name)
 
-let imm n = Op.Imm (Foundation.Bigint.of_int64 n)
+let imm n = Op.Imm (Rivet_foundation.Bigint.of_int64 n)
 
 let mem_op ?index ~base ~disp () =
   Op.Mem
@@ -149,7 +150,7 @@ let addr env (a : X.Addr.t) uses =
 let ( ++ ) = List.append
 
 let instructions env (op : X.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
-    X86_64_encode.Instruction.t list =
+    Rivet_x86_64_encode.Instruction.t list =
   let u = nth env "use" uses and d = nth env "def" defs in
   let mk = make env in
   let gq l = g env ~bits:w64 l and gl l = g env ~bits:w32 l in
@@ -165,7 +166,8 @@ let instructions env (op : X.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
       [ mk ("bt" ^ sfx sz) [ imm (Int64.of_int (k :> int)); gs sz (u 0) ] ]
   | X.Call { callee; _ } -> (
       match env.reference (Mir_target.Reference.Call callee) with
-      | Some (sym, _) -> [ mk "call" [ Op.Sym (Asm_core.Expr.Symbol sym) ] ]
+      | Some (sym, _) ->
+          [ mk "call" [ Op.Sym (Rivet_asm_core.Expr.Symbol sym) ] ]
       | None -> refuse env (R.Form "an unrecorded call"))
   | X.Cmov (sz, c, _, _, _) ->
       [ mk ("cmov" ^ cc_of env c) [ gs sz (u 1); gs sz (d 0) ] ]
@@ -243,12 +245,13 @@ let instructions env (op : X.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
                 ]
           | None ->
               let e =
-                if Int64.equal addend 0L then Asm_core.Expr.Symbol sym
+                if Int64.equal addend 0L then Rivet_asm_core.Expr.Symbol sym
                 else
-                  Asm_core.Expr.Binary
-                    ( Asm_core.Expr.Add,
-                      Asm_core.Expr.Symbol sym,
-                      Asm_core.Expr.Const (Foundation.Bigint.of_int64 addend) )
+                  Rivet_asm_core.Expr.Binary
+                    ( Rivet_asm_core.Expr.Add,
+                      Rivet_asm_core.Expr.Symbol sym,
+                      Rivet_asm_core.Expr.Const
+                        (Rivet_foundation.Bigint.of_int64 addend) )
               in
               [
                 mk "leaq"
@@ -407,7 +410,7 @@ let instructions env (op : X.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
 (* {1 Allocation-added forms} *)
 
 let transfer env ~(dst : Loc.t) ~(src : Loc.t) :
-    X86_64_encode.Instruction.t list =
+    Rivet_x86_64_encode.Instruction.t list =
   let mk = make env in
   match (dst, src) with
   | Loc.Reg d, Loc.Reg s -> (
@@ -438,7 +441,7 @@ let transfer env ~(dst : Loc.t) ~(src : Loc.t) :
   | Loc.Slot _, _ | _, Loc.Slot _ -> refuse env (R.Location "a frame slot")
   | Loc.Mem _, Loc.Mem _ -> refuse env (R.Location "memory to memory")
 
-let stack_step env delta : X86_64_encode.Instruction.t list =
+let stack_step env delta : Rivet_x86_64_encode.Instruction.t list =
   let rsp = Op.Reg (find env "rsp") in
   if Int64.compare delta 0L < 0 then
     [ make env "subq" [ imm (Int64.neg delta); rsp ] ]
@@ -448,7 +451,9 @@ let stack_step env delta : X86_64_encode.Instruction.t list =
 
 let branch env (X.Jcc (c, _)) ~label ~inverted =
   let c = if inverted then invert c else c in
-  make env ("j" ^ cc c) [ Op.Sym (Asm_core.Expr.Symbol label) ]
+  make env ("j" ^ cc c) [ Op.Sym (Rivet_asm_core.Expr.Symbol label) ]
 
-let jump env label = make env "jmp" [ Op.Sym (Asm_core.Expr.Symbol label) ]
+let jump env label =
+  make env "jmp" [ Op.Sym (Rivet_asm_core.Expr.Symbol label) ]
+
 let ret env = make env "ret" []

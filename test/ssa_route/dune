@@ -8,7 +8,7 @@
  (name ssa_route_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   loop_ir
@@ -37,7 +37,7 @@
  (modules ssa_route_pt2 ssa_route_perf model_load)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   loop_c_exec
   loop_ir

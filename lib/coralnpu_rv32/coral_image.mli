@@ -8,7 +8,7 @@
 
 type t = {
   elf : string;
-  image : Image.t;
+  image : Rivet_image.t;
       (** The bound image the ELF was written from: its segments and exported
           symbols at their addresses. *)
   layout : Coral_layout.t;
@@ -38,12 +38,15 @@ val build :
   ?overlays:Coral_overlay.Overlay.t list ->
   ?params:Coral_layout.Params.t ->
   ?abi:Machine_rivet_riscv32.Rv32_harness.Abi.t ->
-  ?lowered:Riscv32_encode.fixup_kind Asm_core.Lowered_ast.module_ list ->
+  ?lowered:
+    Rivet_riscv32_encode.fixup_kind Rivet_asm_core.Lowered_ast.module_ list ->
   ?rv32_profile:Machine_rivet_riscv32.Rv32_profile.t ->
   ?matrix:bool ->
   Coral_profile.t ->
   entry:string ->
-  kernel:Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_ list ->
+  kernel:
+    Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_
+    list ->
   Coral_layout.Slot.t list ->
   (t, [> error ]) Err.t
 (** [abi] defaults to [Table]. [kernel] and [lowered] together hold every module

@@ -8,7 +8,7 @@
  (name loop_native4d_js_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   js_of_ocaml
   loop_bundle_exec

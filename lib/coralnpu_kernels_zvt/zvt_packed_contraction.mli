@@ -76,6 +76,6 @@ val module_ :
   ?mutation:Mutation.t ->
   ?stage_b:Stage.t ->
   Contraction.t ->
-  ( Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_,
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Coralnpu_kernels.Kernel_refusal.t )
   result

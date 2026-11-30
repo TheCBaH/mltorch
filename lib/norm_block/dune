@@ -7,4 +7,4 @@
 
 (library
  (name norm_block)
- (libraries attention_block err_trace f32_math fmt))
+ (libraries attention_block err_trace.err f32_math fmt))

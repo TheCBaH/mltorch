@@ -1,7 +1,7 @@
 (library
  (name transformers_reports_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   jsont
   native

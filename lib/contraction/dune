@@ -5,4 +5,4 @@
 
 (library
  (name contraction)
- (libraries err_trace f32_math fmt))
+ (libraries err_trace.err f32_math fmt))

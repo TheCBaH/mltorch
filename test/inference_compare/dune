@@ -6,7 +6,7 @@
 (library
  (name inference_compare_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_codecs
   inference_compare_compose

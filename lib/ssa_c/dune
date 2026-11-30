@@ -5,4 +5,4 @@
 
 (library
  (name ssa_c)
- (libraries core err_trace expr fmt loop_ir ssa_ir))
+ (libraries core err_trace.err expr fmt loop_ir ssa_ir))

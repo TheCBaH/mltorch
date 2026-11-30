@@ -2,7 +2,7 @@
    bound at chosen addresses, for {!Rv32_elf}. An RV32 image is never loaded
    into this process. *)
 
-module P = Driver_direct.Pipeline_direct.Make (Riscv32_encode)
+module P = Rivet_driver_direct.Pipeline_direct.Make (Rivet_riscv32_encode)
 
 module Error = struct
   type t =
@@ -12,9 +12,9 @@ module Error = struct
     | `Rivet_bind m | `Rivet_lower m | `Rivet_plan m -> Fmt.string fmt m
 end
 
-type laid_out = Image.laid_out
+type laid_out = Rivet_image.laid_out
 
-let render e = Foundation.Diag.render e
+let render e = Rivet_foundation.Diag.render e
 
 (* Typed modules lowered under [profile]'s feature set, so a form the profile
    excludes (a D instruction under the default) is refused here, planned with
@@ -53,18 +53,20 @@ let page = 4096L
 let align_up n a = Int64.mul (Int64.div (Int64.add n (Int64.sub a 1L)) a) a
 
 (* The image at [base]: every segment on its own pages, in plan order. *)
-let bind ~base (laid : laid_out) : (Image.t, Error.t) Err.t =
-  let plan = Image.plan_of laid in
+let bind ~base (laid : laid_out) : (Rivet_image.t, Error.t) Err.t =
+  let plan = Rivet_image.plan_of laid in
   let addresses, _ =
     List.fold_left
-      (fun (acc, at) (s : Image.segment_plan) ->
+      (fun (acc, at) (s : Rivet_image.segment_plan) ->
         let at =
-          align_up at (Int64.max page (Int64.of_int s.Image.alignment))
+          align_up at (Int64.max page (Int64.of_int s.Rivet_image.alignment))
         in
-        ( (s.Image.seg_name, at) :: acc,
-          Int64.add at (Int64.of_int (s.Image.init_size + s.Image.zero_fill)) ))
-      ([], base) plan.Image.segments
+        ( (s.Rivet_image.seg_name, at) :: acc,
+          Int64.add at
+            (Int64.of_int (s.Rivet_image.init_size + s.Rivet_image.zero_fill))
+        ))
+      ([], base) plan.Rivet_image.segments
   in
-  match Image.bind_image laid ~addresses:(List.rev addresses) with
+  match Rivet_image.bind_image laid ~addresses:(List.rev addresses) with
   | Ok image -> Err.return image
   | Error e -> Err.fail (`Rivet_bind (render e))

@@ -6,7 +6,7 @@
  (name soc_kernels)
  (modules soc_kernels)
  (optional)
- (libraries coralnpu coralnpu_rv32 err_trace fmt machine_rivet_riscv32))
+ (libraries coralnpu coralnpu_rv32 err_trace.err fmt machine_rivet_riscv32))
 
 (cram
  (applies_to soc)
@@ -25,7 +25,7 @@
   coralnpu
   coralnpu_rv32
   peak_kernels
-  err_trace
+  err_trace.err
   fmt
   machine_rivet_riscv32))
 

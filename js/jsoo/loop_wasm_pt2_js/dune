@@ -9,7 +9,7 @@
  (modes js)
  (modules loop_wasm_pt2_js)
  (libraries
-  err_trace
+  err_trace.err
   infer_report
   js_of_ocaml
   loop_ir_js

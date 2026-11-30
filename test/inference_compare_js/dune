@@ -8,7 +8,7 @@
  (name inference_compare_js_test)
  (modules js_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_js
   inference_compare_js_wire

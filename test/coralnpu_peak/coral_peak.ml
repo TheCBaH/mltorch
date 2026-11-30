@@ -88,27 +88,27 @@ let kernel name args =
 
 (* The words from [peak_body] to [peak_body_end], as coralview disassembles
    them, at their offsets from [peak_body]. *)
-let print_body (image : Image.t) =
+let print_body (image : Rivet_image.t) =
   let address name =
-    match List.assoc_opt name image.Image.exports with
+    match List.assoc_opt name image.Rivet_image.exports with
     | Some a -> a
     | None -> invalid_arg ("coral_peak: the image exports no " ^ name)
   in
   let first = address "peak_body" and last = address "peak_body_end" in
   let s =
     List.find
-      (fun (s : Image.segment) ->
-        first >= s.Image.address
+      (fun (s : Rivet_image.segment) ->
+        first >= s.Rivet_image.address
         && last
-           <= Int64.add s.Image.address
-                (Int64.of_int (String.length s.Image.bytes)))
-      image.Image.segments
+           <= Int64.add s.Rivet_image.address
+                (Int64.of_int (String.length s.Rivet_image.bytes)))
+      image.Rivet_image.segments
   in
   let d = or_exit Fmt.string (Coral_isa.Rivet_decode.create ()) in
-  let base = Int64.to_int (Int64.sub first s.Image.address) in
+  let base = Int64.to_int (Int64.sub first s.Rivet_image.address) in
   for k = 0 to (Int64.to_int (Int64.sub last first) / 4) - 1 do
     let word =
-      Int32.to_int (String.get_int32_le s.Image.bytes (base + (4 * k)))
+      Int32.to_int (String.get_int32_le s.Rivet_image.bytes (base + (4 * k)))
       land 0xFFFF_FFFF
     in
     Fmt.pr "  +%02x  %s@." (4 * k) (Coral_isa.Rivet_decode.disasm d word)

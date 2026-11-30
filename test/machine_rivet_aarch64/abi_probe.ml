@@ -14,23 +14,23 @@
                                     41     sp after
                                     42     sp before *)
 
-module O = Aarch64.Operand
-module I = Aarch64.Instruction
-module Op = Aarch64.Opcode
+module O = Rivet_aarch64.Operand
+module I = Rivet_aarch64.Instruction
+module Op = Rivet_aarch64.Opcode
 
 let words = 43
-let origin = Foundation.Origin.synthesized ~pass:"abi_probe" ()
-let x n = { Aarch64.Reg.num = n; width = 64; is_sp = false }
-let sp = { Aarch64.Reg.num = 31; width = 64; is_sp = true }
+let origin = Rivet_foundation.Origin.synthesized ~pass:"abi_probe" ()
+let x n = { Rivet_aarch64.Reg.num = n; width = 64; is_sp = false }
+let sp = { Rivet_aarch64.Reg.num = 31; width = 64; is_sp = true }
 let reg n = O.Reg (x n)
-let freg n = O.Freg { Aarch64.Freg.num = n; double = true }
-let imm n = O.Imm (Foundation.Bigint.of_int n)
+let freg n = O.Freg { Rivet_aarch64.Freg.num = n; double = true }
+let imm n = O.Imm (Rivet_foundation.Bigint.of_int n)
 
 let mem base off =
   O.Mem
     {
-      Aarch64.Mem.base;
-      offset = Aarch64.Disp.Const (Int64.of_int off);
+      Rivet_aarch64.Mem.base;
+      offset = Rivet_aarch64.Disp.Const (Int64.of_int off);
       writeback = false;
       pre = true;
     }
@@ -46,7 +46,7 @@ let fpcr_slot = 168
 let sp_slot = 176
 
 let module_ ~kernel =
-  let open Asm_core in
+  let open Rivet_asm_core in
   let instr i = Normalized_ast.Instruction { insn = i; origin } in
   let dir directive = Normalized_ast.Directive { directive; origin } in
   let callee = [ 19; 20; 21; 22; 23; 24; 25; 26; 27; 28 ] in
@@ -110,7 +110,7 @@ let module_ ~kernel =
         dir
           (Directive.Section
              { name = ".text"; perms = Perms.rx; nobits = false });
-        dir (Directive.Align { boundary = 4 });
+        dir (Directive.Align { boundary = 4; fill = None; max_skip = None });
         dir (Directive.Global { name = "abi_probe" });
         dir
           (Directive.Sym_type { name = "abi_probe"; kind = Directive.Function });

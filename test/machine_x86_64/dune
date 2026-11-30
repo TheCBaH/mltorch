@@ -7,7 +7,7 @@
  (name machine_x86_64_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   loop_ir_test

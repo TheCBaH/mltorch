@@ -35,7 +35,7 @@ module type Bank = sig
   val pp : t Fmt.t
   (** The ABI name ([a0], [fa0]), or [v0]. *)
 
-  val to_rivet : t -> Riscv32_encode.Reg.t
+  val to_rivet : t -> Rivet_riscv32_encode.Reg.t
 end
 
 module Gpr : sig

@@ -5,7 +5,7 @@
 (library
  (name wasm_ir_test)
  (modules wasm_ir_test wasm_census_test)
- (libraries err_trace fmt wasm_ir)
+ (libraries err_trace.err fmt wasm_ir)
  (inline_tests
   (modes best js))
  (preprocess
@@ -21,7 +21,7 @@
 (executable
  (name wasm_ops_gen)
  (modules wasm_ops_gen)
- (libraries wasm_ir err_trace))
+ (libraries wasm_ir err_trace.err))
 
 (cram
  (applies_to ops)
@@ -32,7 +32,7 @@
 (executable
  (name wasm_fixture_gen)
  (modules wasm_fixture_gen)
- (libraries wasm_ir err_trace fmt))
+ (libraries wasm_ir err_trace.err fmt))
 
 (cram
  (applies_to fixture)
@@ -61,7 +61,7 @@
 (executable
  (name wasm_relaxed_gen)
  (modules wasm_relaxed_gen)
- (libraries wasm_ir err_trace fmt))
+ (libraries wasm_ir err_trace.err fmt))
 
 (cram
  (applies_to relaxed)

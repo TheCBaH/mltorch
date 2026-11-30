@@ -33,7 +33,7 @@ val write :
   ?contents:(string * int64 * string) list ->
   Coral_profile.t ->
   Coral_layout.t ->
-  Image.t ->
+  Rivet_image.t ->
   (string, [> error ]) Err.t
 (** [contents] are further sections, [(name, address, bytes)], loaded with the
     image: the subsystem's slots, whose bytes no HTIF call can carry. Each goes

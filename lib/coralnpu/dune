@@ -5,4 +5,4 @@
 (library
  (name coralnpu)
  (wrapped false)
- (libraries err_trace fmt jsont jsont.bytesrw pt2_sha256))
+ (libraries err_trace.err fmt jsont jsont.bytesrw pt2_sha256))

@@ -6,7 +6,7 @@
 (library
  (name ssa_fuzz_js)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   js_ast
   js_of_ocaml

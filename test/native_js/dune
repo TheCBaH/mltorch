@@ -10,7 +10,7 @@
 
 (library
  (name native_js_test)
- (libraries core err_trace native_js)
+ (libraries core err_trace.err native_js)
  (inline_tests
   (modes best js))
  (preprocess

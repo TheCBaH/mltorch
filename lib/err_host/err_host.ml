@@ -32,6 +32,14 @@ let parse lookup =
       [ backtrace; max_events; max_external_bytes; max_frames; trace ]
   then Err.return None
   else
+    (* [Err]'s unset limits come from [Config.deterministic], whose
+       [max_frames = 0] would turn a requested stack back into [off]. *)
+    let max_frames =
+      match (max_frames, Option.map String.trim backtrace) with
+      | None, Some b when b <> "off" && b <> "never" ->
+          Some (string_of_int (Err.Config.max_frames Err.Config.with_stacks))
+      | _ -> max_frames
+    in
     Err.map
       (fun config -> Some config)
       (Err.Config.of_strings ~trace ~backtrace ~max_events ~max_frames

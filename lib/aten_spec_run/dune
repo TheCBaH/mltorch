@@ -13,7 +13,7 @@
   aten_op_spec
   aten_spec
   core
-  err_trace
+  err_trace.err
   interp
   native
   native_aten_bridge

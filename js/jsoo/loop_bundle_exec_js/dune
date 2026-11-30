@@ -8,7 +8,7 @@
 (library
  (name loop_bundle_exec_js)
  (libraries
-  err_trace
+  err_trace.err
   expr_js
   fmt
   js_ast

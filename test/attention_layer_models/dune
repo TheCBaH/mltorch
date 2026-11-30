@@ -7,7 +7,7 @@
  (name fuse_model)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   attention_block
   contraction

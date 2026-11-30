@@ -5,7 +5,7 @@
   attention_layer_block
   contraction
   core
-  err_trace
+  err_trace.err
   f32_math
   fmt
   norm_block)

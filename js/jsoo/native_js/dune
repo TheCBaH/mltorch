@@ -55,7 +55,7 @@
  (name native_js)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr_js
   f32_math
   fmt

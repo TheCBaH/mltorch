@@ -4,4 +4,4 @@
 
 (library
  (name loop_c_exec)
- (libraries err_trace fmt loop_ir native unix))
+ (libraries err_trace.err fmt loop_ir native unix))

@@ -6,7 +6,7 @@
 (library
  (name pt2_fixture_replay_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   native
   native_interp

@@ -39,13 +39,13 @@ val modules :
   ?binding:Rivet_x64_module.binding ->
   runtime:Machine_rivet_common.Rivet_runtime.t ->
   (Machine_target_x86_64.X64_op.t, Machine_target_x86_64.X64_op.test) Art.t ->
-  ( string * X86_64_encode.Instruction.t Rivet_x64_module.N.module_ list,
+  ( string * Rivet_x86_64_encode.Instruction.t Rivet_x64_module.N.module_ list,
     string )
   result
 
 val load :
   entry:string ->
-  X86_64_encode.Instruction.t Asm_core.Normalized_ast.module_ list ->
+  Rivet_x86_64_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_ list ->
   (Rivet_x64_image.t, string) result
 
 val exec_of :

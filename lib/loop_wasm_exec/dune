@@ -5,4 +5,4 @@
 
 (library
  (name loop_wasm_exec)
- (libraries err_trace fmt loop_c_exec loop_ir native unix wasm_ir))
+ (libraries err_trace.err fmt loop_c_exec loop_ir native unix wasm_ir))

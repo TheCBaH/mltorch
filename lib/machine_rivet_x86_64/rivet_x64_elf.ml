@@ -2,51 +2,55 @@
    PT_LOAD per segment, no section headers. Nothing is linked: Rivet has already
    placed every byte. *)
 
-let perms (p : Asm_core.Perms.t) =
+let perms (p : Rivet_asm_core.Perms.t) =
   {
-    Elf.Exec.read = p.Asm_core.Perms.read;
-    write = p.Asm_core.Perms.write;
-    execute = p.Asm_core.Perms.execute;
+    Elf.Exec.read = p.Rivet_asm_core.Perms.read;
+    write = p.Rivet_asm_core.Perms.write;
+    execute = p.Rivet_asm_core.Perms.execute;
   }
 
 (* The initialized bytes, then the zero-filled tail at the next address; the
    sections are named [name].data and [name].bss. *)
-let segment name (s : Image.segment) : Elf.Exec.segment =
-  let len = String.length s.Image.bytes in
+let segment name (s : Rivet_image.segment) : Elf.Exec.segment =
+  let len = String.length s.Rivet_image.bytes in
   let data =
     if len = 0 then []
     else
       [
         {
           Elf.Exec.name = name ^ ".data";
-          addr = s.Image.address;
+          addr = s.Rivet_image.address;
           align = 1L;
-          content = Elf.Exec.Bytes s.Image.bytes;
+          content = Elf.Exec.Bytes s.Rivet_image.bytes;
         };
       ]
   and bss =
-    if s.Image.zero_fill = 0 then []
+    if s.Rivet_image.zero_fill = 0 then []
     else
       [
         {
           Elf.Exec.name = name ^ ".bss";
-          addr = Int64.add s.Image.address (Int64.of_int len);
+          addr = Int64.add s.Rivet_image.address (Int64.of_int len);
           align = 1L;
-          content = Elf.Exec.Zero (Int64.of_int s.Image.zero_fill);
+          content = Elf.Exec.Zero (Int64.of_int s.Rivet_image.zero_fill);
         };
       ]
   in
-  { Elf.Exec.perms = perms s.Image.perms; paddr = None; sections = data @ bss }
+  {
+    Elf.Exec.perms = perms s.Rivet_image.perms;
+    paddr = None;
+    sections = data @ bss;
+  }
 
-let write (image : Image.t) : (string, string) result =
-  match image.Image.entry with
+let write (image : Rivet_image.t) : (string, string) result =
+  match image.Rivet_image.entry with
   | None -> Error "image has no entry"
   | Some entry ->
       let segments =
         List.filter
-          (fun (s : Image.segment) ->
-            String.length s.Image.bytes > 0 || s.Image.zero_fill > 0)
-          image.Image.segments
+          (fun (s : Rivet_image.segment) ->
+            String.length s.Rivet_image.bytes > 0 || s.Rivet_image.zero_fill > 0)
+          image.Rivet_image.segments
       in
       let spec =
         {

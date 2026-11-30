@@ -17,7 +17,8 @@ end
 
 module Make (C : CONFIG) = struct
   type loaded = {
-    lowered : Riscv32_encode.fixup_kind Asm_core.Lowered_ast.module_ list;
+    lowered :
+      Rivet_riscv32_encode.fixup_kind Rivet_asm_core.Lowered_ast.module_ list;
     profile : Coral_profile.t;
     mutable image : (int * Coral_image.t) option;  (** by region size *)
   }

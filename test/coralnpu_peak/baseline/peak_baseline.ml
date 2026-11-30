@@ -128,21 +128,21 @@ let line case =
   let image = bound (module_ (kernel case)) in
   let segments =
     List.map
-      (fun (s : Image.segment) ->
-        Fmt.str "%s:%d:%s" s.Image.name
-          (String.length s.Image.bytes)
-          (Digest.to_hex (Digest.string s.Image.bytes)))
-      image.Image.segments
+      (fun (s : Rivet_image.segment) ->
+        Fmt.str "%s:%d:%s" s.Rivet_image.name
+          (String.length s.Rivet_image.bytes)
+          (Digest.to_hex (Digest.string s.Rivet_image.bytes)))
+      image.Rivet_image.segments
   in
   let exports =
-    List.sort compare image.Image.exports
+    List.sort compare image.Rivet_image.exports
     |> List.map (fun (n, a) -> Fmt.str "%s=+0x%x" n (offset a))
   in
   let entry =
-    match image.Image.entry with
+    match image.Rivet_image.entry with
     | None -> "none"
     | Some a ->
-        if List.assoc_opt K.entry image.Image.exports <> Some a then
+        if List.assoc_opt K.entry image.Rivet_image.exports <> Some a then
           failwith (name case ^ ": entry is not the exported peak_entry");
         Fmt.str "+0x%x" (offset a)
   in
@@ -157,11 +157,11 @@ let print () = List.iter (fun c -> print_endline (line c)) cases
 let listing case =
   List.iter
     (function
-      | Asm_core.Normalized_ast.Instruction { insn; _ } ->
-          Fmt.pr "  %a@." Riscv32_encode.Instruction.pp insn
+      | Rivet_asm_core.Normalized_ast.Instruction { insn; _ } ->
+          Fmt.pr "  %a@." Rivet_riscv32_encode.Instruction.pp insn
       | Label { name; _ } -> Fmt.pr "%s:@." name
       | Directive _ -> ())
-    (module_ (kernel case)).Asm_core.Normalized_ast.items
+    (module_ (kernel case)).Rivet_asm_core.Normalized_ast.items
 
 let%expect_test "peak kernels encode to the pinned bytes" =
   print ();

@@ -114,9 +114,10 @@ let%expect_test "Aten_shape.pp_error delegates Dim tags to Dim.pp_error" =
     rank 9 out of [0, 6]
     extent must be >= 1, got -2 |}]
 
-(* [fail] captures a stack automatically; [Err.Error.pp] renders message +
-   provenance. Assert structure, not backtrace content (it shifts per build). *)
+(* Under [Config.with_stacks], [fail] captures a stack; [Err.Error.pp] renders
+   message + provenance. Assert structure, not backtrace content (it shifts per build). *)
 let%expect_test "fail captures backtrace; pp renders message + 'detected at:'" =
+  Err.Config.with_config Err.Config.with_stacks @@ fun () ->
   match Dim.extent_checked (-3) with
   | Ok _ -> Format.printf "unexpected Ok@."
   | Error e ->
@@ -154,6 +155,7 @@ let%expect_test "of_option bridges an option into the framework" =
    itself does not. Naming an index here would encode one compiler's choices. *)
 let%expect_test "of_option keeps the caller in the backtrace" =
   let pp ppf (`Missing k) = Format.fprintf ppf "no binding for %s" k in
+  Err.Config.with_config Err.Config.with_stacks @@ fun () ->
   match Err.of_option (`Missing "k") None with
   | Ok () -> Format.printf "unexpected Ok@."
   | Error e ->

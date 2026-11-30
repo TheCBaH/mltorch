@@ -8,7 +8,7 @@
  (name ssa_backends)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   js_ast

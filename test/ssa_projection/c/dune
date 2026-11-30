@@ -11,7 +11,7 @@
  (name ssa_projection_c_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   loop_c_exec

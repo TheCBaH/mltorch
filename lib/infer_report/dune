@@ -11,4 +11,4 @@
 (library
  (name infer_report)
  (wrapped false)
- (libraries err_trace fmt jsont jsont.bytesrw pt2))
+ (libraries err_trace.err fmt jsont jsont.bytesrw pt2))

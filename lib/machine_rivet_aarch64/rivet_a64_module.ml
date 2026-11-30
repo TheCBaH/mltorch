@@ -11,8 +11,8 @@ module Loc = Mir_phys.Loc
 module R = Rivet_a64_refusal
 module F = Rivet_a64_form
 module Rivet_cfi = Machine_rivet_common.Rivet_cfi
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
 
 let origin = F.origin
 
@@ -32,15 +32,17 @@ let item = function
              width = 4;
              values =
                [
-                 Asm_core.Expr.Const
-                   (Foundation.Bigint.of_int64
+                 Rivet_asm_core.Expr.Const
+                   (Rivet_foundation.Bigint.of_int64
                       (Int64.logand (Int64.of_int32 w) 0xFFFF_FFFFL));
                ];
            })
 
 let lbl name = N.Label { name; origin }
 let section name perms ~nobits = dir (D.Section { name; perms; nobits })
-let const_expr n = Asm_core.Expr.Const (Foundation.Bigint.of_int64 n)
+
+let const_expr n =
+  Rivet_asm_core.Expr.Const (Rivet_foundation.Bigint.of_int64 n)
 
 (* {1 Data} *)
 
@@ -51,7 +53,9 @@ let data_items (s : Art.Symbol.t) =
       let header sect =
         [
           sect;
-          dir (D.Align { boundary = Int64.to_int align });
+          dir
+            (D.Align
+               { boundary = Int64.to_int align; fill = None; max_skip = None });
           dir (D.Global { name });
           dir (D.Sym_type { name; kind = D.Object });
           lbl name;
@@ -60,11 +64,11 @@ let data_items (s : Art.Symbol.t) =
       Some
         (match sec with
         | Art.Section.Bss | Art.Section.Bound ->
-            header (section ".bss" Asm_core.Perms.rw ~nobits:true)
+            header (section ".bss" Rivet_asm_core.Perms.rw ~nobits:true)
             @ [ dir (D.Zero { length = Int64.to_int size }) ]
             @ footer
         | Art.Section.Rodata bytes ->
-            header (section ".rodata" Asm_core.Perms.ro ~nobits:false)
+            header (section ".rodata" Rivet_asm_core.Perms.ro ~nobits:false)
             @ [
                 dir
                   (D.Data
@@ -225,23 +229,23 @@ type binding =
    kernel, which keeps no state of its own; x18 and the link register are put
    back on the way out. *)
 let table_entry ~kernel =
-  let open Asm_core in
+  let open Rivet_asm_core in
   let i op ops = insn (F.ins op ops) in
   let cfi name argument = dir (D.Cfi { name; argument }) in
   let sp =
-    Aarch64_encode.Operand.Reg
-      { Aarch64_encode.Reg.num = 31; width = 64; is_sp = true }
+    Rivet_aarch64_encode.Operand.Reg
+      { Rivet_aarch64_encode.Reg.num = 31; width = 64; is_sp = true }
   in
   let x n =
-    Aarch64_encode.Operand.Reg
-      { Aarch64_encode.Reg.num = n; width = 64; is_sp = false }
+    Rivet_aarch64_encode.Operand.Reg
+      { Rivet_aarch64_encode.Reg.num = n; width = 64; is_sp = false }
   in
   let slot n =
-    Aarch64_encode.Operand.Mem
+    Rivet_aarch64_encode.Operand.Mem
       {
-        Aarch64_encode.Mem.base =
-          { Aarch64_encode.Reg.num = 31; width = 64; is_sp = true };
-        offset = Aarch64_encode.Disp.Const (Int64.of_int n);
+        Rivet_aarch64_encode.Mem.base =
+          { Rivet_aarch64_encode.Reg.num = 31; width = 64; is_sp = true };
+        offset = Rivet_aarch64_encode.Disp.Const (Int64.of_int n);
         writeback = false;
         pre = true;
       }
@@ -249,27 +253,27 @@ let table_entry ~kernel =
   let name = Rivet_a64_table.entry in
   [
     section ".text" Perms.rx ~nobits:false;
-    dir (D.Align { boundary = 4 });
+    dir (D.Align { boundary = 4; fill = None; max_skip = None });
     dir (D.Global { name });
     dir (D.Sym_type { name; kind = D.Function });
     lbl name;
     cfi ".cfi_startproc" "";
-    i Aarch64_encode.Opcode.Sub [ sp; sp; F.imm 32L ];
+    i Rivet_aarch64_encode.Opcode.Sub [ sp; sp; F.imm 32L ];
     cfi ".cfi_adjust_cfa_offset" "32";
-    i Aarch64_encode.Opcode.Str [ x 30; slot 0 ];
+    i Rivet_aarch64_encode.Opcode.Str [ x 30; slot 0 ];
     cfi ".cfi_offset" "x30, -32";
-    i Aarch64_encode.Opcode.Str [ x 18; slot 8 ];
+    i Rivet_aarch64_encode.Opcode.Str [ x 18; slot 8 ];
     cfi ".cfi_offset" "x18, -24";
-    i Aarch64_encode.Opcode.Mov [ x 18; x 0 ];
-    i Aarch64_encode.Opcode.Bl
-      [ Aarch64_encode.Operand.Sym (Expr.Symbol kernel) ];
-    i Aarch64_encode.Opcode.Ldr [ x 18; slot 8 ];
+    i Rivet_aarch64_encode.Opcode.Mov [ x 18; x 0 ];
+    i Rivet_aarch64_encode.Opcode.Bl
+      [ Rivet_aarch64_encode.Operand.Sym (Expr.Symbol kernel) ];
+    i Rivet_aarch64_encode.Opcode.Ldr [ x 18; slot 8 ];
     cfi ".cfi_restore" "x18";
-    i Aarch64_encode.Opcode.Ldr [ x 30; slot 0 ];
+    i Rivet_aarch64_encode.Opcode.Ldr [ x 30; slot 0 ];
     cfi ".cfi_restore" "x30";
-    i Aarch64_encode.Opcode.Add [ sp; sp; F.imm 32L ];
+    i Rivet_aarch64_encode.Opcode.Add [ sp; sp; F.imm 32L ];
     cfi ".cfi_adjust_cfa_offset" "-32";
-    i Aarch64_encode.Opcode.Ret [];
+    i Rivet_aarch64_encode.Opcode.Ret [];
     cfi ".cfi_endproc" "";
     dir
       (D.Sym_size
@@ -294,8 +298,8 @@ let of_artifact ?mutation ?(binding = Image_resident) artifact =
       (fun (f : (A64_op.t, A64_op.test) Mir_phys.Func.t) ->
         let name = f.Mir_phys.Func.name in
         [
-          section ".text" Asm_core.Perms.rx ~nobits:false;
-          dir (D.Align { boundary = 4 });
+          section ".text" Rivet_asm_core.Perms.rx ~nobits:false;
+          dir (D.Align { boundary = 4; fill = None; max_skip = None });
           dir (D.Global { name });
           dir (D.Sym_type { name; kind = D.Function });
           lbl name;
@@ -309,10 +313,10 @@ let of_artifact ?mutation ?(binding = Image_resident) artifact =
                  {
                    name;
                    size =
-                     Asm_core.Expr.Binary
-                       ( Asm_core.Expr.Sub,
-                         Asm_core.Expr.Current_location,
-                         Asm_core.Expr.Symbol name );
+                     Rivet_asm_core.Expr.Binary
+                       ( Rivet_asm_core.Expr.Sub,
+                         Rivet_asm_core.Expr.Current_location,
+                         Rivet_asm_core.Expr.Symbol name );
                  });
           ])
       program.Mir_phys.Program.funcs
@@ -362,4 +366,4 @@ let helpers ~host_symbol names =
     | Some address -> (name, address)
     | None -> Err.Escape.throw esc (R.Host_symbol name)
   in
-  Aarch64_encode.host_trampolines (List.map binding names)
+  Rivet_aarch64_encode.host_trampolines (List.map binding names)

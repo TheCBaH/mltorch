@@ -8,7 +8,7 @@
  (name inference_compare_generated_test)
  (modules generated_body generated_c_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_generated
   inference_compare_pt2
@@ -24,7 +24,7 @@
  (name inference_compare_generated_wasm_test)
  (modules generated_wasm_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_generated
   inference_compare_generated_test

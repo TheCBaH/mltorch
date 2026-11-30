@@ -18,4 +18,10 @@
  (name probes_native_js)
  (wrapped false)
  (modules probe_tensor_json probe_native native_op_walk)
- (libraries probes_pure native_js native_op_walk_js walk_core core err_trace))
+ (libraries
+  probes_pure
+  native_js
+  native_op_walk_js
+  walk_core
+  core
+  err_trace.err))

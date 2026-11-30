@@ -5,7 +5,9 @@ module Overlay = struct
   type t = {
     name : string;
     entry : string;
-    modules : Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_ list;
+    modules :
+      Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_
+      list;
   }
 end
 
@@ -46,7 +48,9 @@ let pp_error ppf : error -> unit = function
 
 let beat = 16L
 let align_up n a = Int64.mul (Int64.div (Int64.add n (Int64.sub a 1L)) a) a
-let size (s : Image.segment_plan) = Int64.of_int (s.init_size + s.zero_fill)
+
+let size (s : Rivet_image.segment_plan) =
+  Int64.of_int (s.init_size + s.zero_fill)
 
 let pad bytes =
   let n = String.length bytes in
@@ -61,14 +65,16 @@ let link ?(imports = []) ~rv32_profile ~slot_base ~slot_size ~data_base
     |> Err.map_error ~pos:__POS__ (fun e ->
         (e : Rv32_image.Error.t :> [> error ]))
   in
-  let segments = (Image.plan_of laid).segments in
+  let segments = (Rivet_image.plan_of laid).segments in
   let find name =
-    List.find_opt (fun (s : Image.segment_plan) -> s.seg_name = name) segments
+    List.find_opt
+      (fun (s : Rivet_image.segment_plan) -> s.seg_name = name)
+      segments
   in
   let* () =
     match
       List.find_opt
-        (fun (s : Image.segment_plan) ->
+        (fun (s : Rivet_image.segment_plan) ->
           not (List.mem s.seg_name [ ".bss"; ".data"; ".text" ]))
         segments
     with
@@ -88,7 +94,7 @@ let link ?(imports = []) ~rv32_profile ~slot_base ~slot_size ~data_base
   let bss_at =
     let alignment =
       Option.fold ~none:1L
-        ~some:(fun (s : Image.segment_plan) -> Int64.of_int s.alignment)
+        ~some:(fun (s : Rivet_image.segment_plan) -> Int64.of_int s.alignment)
         (find ".bss")
     in
     align_up (Int64.add data_base data) alignment
@@ -104,7 +110,7 @@ let link ?(imports = []) ~rv32_profile ~slot_base ~slot_size ~data_base
   in
   let* image =
     match
-      Image.bind_image laid ~imports
+      Rivet_image.bind_image laid ~imports
         ~addresses:
           [ (".text", slot_base); (".data", data_base); (".bss", bss_at) ]
     with
@@ -113,7 +119,7 @@ let link ?(imports = []) ~rv32_profile ~slot_base ~slot_size ~data_base
   in
   let bytes name =
     List.find_map
-      (fun (s : Image.segment) ->
+      (fun (s : Rivet_image.segment) ->
         if s.name = name then Some (s.bytes ^ String.make s.zero_fill '\000')
         else None)
       image.segments

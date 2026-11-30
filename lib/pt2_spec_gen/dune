@@ -10,7 +10,7 @@
   aten_config
   aten_op_spec
   aten_spec
-  err_trace
+  err_trace.err
   jsont
   jsont.bytesrw
   pt2

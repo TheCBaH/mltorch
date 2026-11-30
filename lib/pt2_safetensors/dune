@@ -6,7 +6,7 @@
  (name pt2_safetensors)
  (wrapped false)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw

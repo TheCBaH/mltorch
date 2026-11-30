@@ -7,4 +7,4 @@
 (library
  (name ssa_of_loop)
  (wrapped false)
- (libraries core err_trace expr fmt loop_ir native ssa_ir ssa_lower))
+ (libraries core err_trace.err expr fmt loop_ir native ssa_ir ssa_lower))

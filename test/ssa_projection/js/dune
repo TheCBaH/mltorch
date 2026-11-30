@@ -12,7 +12,7 @@
  (name ssa_projection_js_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   js_of_ocaml

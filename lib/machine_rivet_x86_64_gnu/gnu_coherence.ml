@@ -8,8 +8,8 @@
    byte. This cannot close a native execution gate: it says nothing about what
    the code does, only that two encoders agree. *)
 
-open Asm_core
-module P = Driver.Pipeline.Make (X86_64)
+open Rivet_asm_core
+module P = Rivet_text_pipeline.Pipeline.Make (Rivet_x86_64)
 
 module Verdict = struct
   type t =
@@ -44,7 +44,7 @@ end
 let syntax = { Gnu_module.type_char = '@' }
 
 let assembly m =
-  Gnu_module.to_string syntax ~instruction:X86_64.Instruction.pp_gnu m
+  Gnu_module.to_string syntax ~instruction:Rivet_x86_64.Instruction.pp_gnu m
 
 let write path s =
   let oc = open_out_bin path in
@@ -86,12 +86,12 @@ let in_temp_dir f =
   Fun.protect ~finally:(fun () -> remove_tree dir) (fun () -> f dir)
 
 (* The loadable segments of the link, by name, at their bound addresses. *)
-let gnu_segment dir elf (s : Image.segment) =
-  let bin = Filename.concat dir ("seg" ^ s.Image.name ^ ".bin") in
+let gnu_segment dir elf (s : Rivet_image.segment) =
+  let bin = Filename.concat dir ("seg" ^ s.Rivet_image.name ^ ".bin") in
   let* _ =
     run
       (Printf.sprintf "x86_64-linux-gnu-objcopy -O binary -j %s %s %s"
-         (Filename.quote s.Image.name)
+         (Filename.quote s.Rivet_image.name)
          (Filename.quote elf) (Filename.quote bin))
   in
   Ok (read bin)
@@ -127,12 +127,13 @@ let base = 0x10_0000L
 let stride = 0x100_0000L
 
 let check ?(tamper_gnu = Fun.id) ?(tamper_text = Fun.id) ~entry
-    (modules : X86_64.Instruction.t Normalized_ast.module_ list) : Verdict.t =
+    (modules : Rivet_x86_64.Instruction.t Normalized_ast.module_ list) :
+    Verdict.t =
   let result =
     let lower m =
-      match P.lower ~state:X86_64.default_state m with
+      match P.lower ~state:Rivet_x86_64.default_state m with
       | Ok l -> Ok l
-      | Error e -> Error (Verdict.Rivet (Foundation.Diag.render e))
+      | Error e -> Error (Verdict.Rivet (Rivet_foundation.Diag.render e))
     in
     let* lowered =
       List.fold_right
@@ -149,19 +150,20 @@ let check ?(tamper_gnu = Fun.id) ?(tamper_text = Fun.id) ~entry
         | many -> P.plan_many ~entry many
       with
       | Ok l -> Ok l
-      | Error e -> Error (Verdict.Rivet (Foundation.Diag.render e))
+      | Error e -> Error (Verdict.Rivet (Rivet_foundation.Diag.render e))
     in
-    let plan = Image.plan_of laid in
+    let plan = Rivet_image.plan_of laid in
     let addresses =
       List.mapi
-        (fun i (s : Image.segment_plan) ->
-          (s.Image.seg_name, Int64.add base (Int64.mul stride (Int64.of_int i))))
-        plan.Image.segments
+        (fun i (s : Rivet_image.segment_plan) ->
+          ( s.Rivet_image.seg_name,
+            Int64.add base (Int64.mul stride (Int64.of_int i)) ))
+        plan.Rivet_image.segments
     in
     let* image =
-      match Image.bind_image laid ~addresses with
+      match Rivet_image.bind_image laid ~addresses with
       | Ok i -> Ok i
-      | Error e -> Error (Verdict.Rivet (Foundation.Diag.render e))
+      | Error e -> Error (Verdict.Rivet (Rivet_foundation.Diag.render e))
     in
     (* Rivet's own text route over the printed module, at the same addresses *)
     let* () =
@@ -170,26 +172,28 @@ let check ?(tamper_gnu = Fun.id) ?(tamper_text = Fun.id) ~entry
           (fun i m ->
             let name = Printf.sprintf "m%d.s" i in
             ( name,
-              Foundation.Span.source ~name ~contents:(tamper_text (assembly m))
-            ))
+              Rivet_foundation.Span.source ~name
+                ~contents:(tamper_text (assembly m)) ))
           modules
       in
       match P.assemble_many ~entry sources () with
-      | Error e -> Error (Verdict.Rivet (Foundation.Diag.render e))
+      | Error e -> Error (Verdict.Rivet (Rivet_foundation.Diag.render e))
       | Ok laid2 -> (
-          match Image.bind_image laid2 ~addresses with
-          | Error e -> Error (Verdict.Rivet (Foundation.Diag.render e))
+          match Rivet_image.bind_image laid2 ~addresses with
+          | Error e -> Error (Verdict.Rivet (Rivet_foundation.Diag.render e))
           | Ok image2 ->
               List.fold_left2
-                (fun acc (a : Image.segment) (b : Image.segment) ->
+                (fun acc (a : Rivet_image.segment) (b : Rivet_image.segment) ->
                   let* () = acc in
-                  match first_difference a.Image.bytes b.Image.bytes with
+                  match
+                    first_difference a.Rivet_image.bytes b.Rivet_image.bytes
+                  with
                   | None -> Ok ()
                   | Some (offset, typed, text) ->
                       Error
                         (Verdict.Reparsed
-                           { segment = a.Image.name; offset; typed; text }))
-                (Ok ()) image.Image.segments image2.Image.segments)
+                           { segment = a.Rivet_image.name; offset; typed; text }))
+                (Ok ()) image.Rivet_image.segments image2.Rivet_image.segments)
     in
     in_temp_dir (fun dir ->
         let* objects =
@@ -223,18 +227,23 @@ let check ?(tamper_gnu = Fun.id) ?(tamper_text = Fun.id) ~entry
         in
         let* bytes_checked =
           List.fold_left
-            (fun acc (s : Image.segment) ->
+            (fun acc (s : Rivet_image.segment) ->
               let* total = acc in
-              if String.length s.Image.bytes = 0 then Ok total
+              if String.length s.Rivet_image.bytes = 0 then Ok total
               else
                 let* gnu = gnu_segment dir elf s in
-                match first_difference s.Image.bytes gnu with
+                match first_difference s.Rivet_image.bytes gnu with
                 | None -> Ok (total + String.length gnu)
                 | Some (offset, r, g) ->
                     Error
                       (Verdict.Differ
-                         { segment = s.Image.name; offset; rivet = r; gnu = g }))
-            (Ok 0) image.Image.segments
+                         {
+                           segment = s.Rivet_image.name;
+                           offset;
+                           rivet = r;
+                           gnu = g;
+                         }))
+            (Ok 0) image.Rivet_image.segments
         in
         let* gnu_syms = gnu_symbols elf in
         let* () =
@@ -244,14 +253,14 @@ let check ?(tamper_gnu = Fun.id) ?(tamper_text = Fun.id) ~entry
               match List.assoc_opt name gnu_syms with
               | Some a when Int64.equal a addr -> Ok ()
               | gnu -> Error (Verdict.Symbols { name; rivet = Some addr; gnu }))
-            (Ok ()) image.Image.exports
+            (Ok ()) image.Rivet_image.exports
         in
         Ok
           (Verdict.Agree
              {
-               segments = List.length image.Image.segments;
+               segments = List.length image.Rivet_image.segments;
                bytes = bytes_checked;
-               symbols = List.length image.Image.exports;
+               symbols = List.length image.Rivet_image.exports;
              }))
   in
   match result with Ok v -> v | Error v -> v

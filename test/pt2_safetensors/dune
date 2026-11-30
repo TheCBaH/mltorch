@@ -7,7 +7,7 @@
 
 (library
  (name pt2_safetensors_test)
- (libraries err_trace fmt pt2 pt2_safetensors pytorch_types safetensors)
+ (libraries err_trace.err fmt pt2 pt2_safetensors pytorch_types safetensors)
  (inline_tests
   (modes best js))
  (preprocess

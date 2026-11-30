@@ -2,7 +2,7 @@
  (name transformers_metadata_test)
  (libraries
   clip_input
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw

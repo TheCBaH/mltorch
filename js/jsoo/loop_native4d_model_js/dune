@@ -10,7 +10,7 @@
  (name loop_native4d_model_js)
  (wrapped false)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   loop_ir_js
   loop_native4d_js

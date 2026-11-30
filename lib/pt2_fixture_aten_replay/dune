@@ -4,7 +4,7 @@
  (name pt2_fixture_aten_replay)
  (libraries
   aten
-  err_trace
+  err_trace.err
   fmt
   interp
   pt2

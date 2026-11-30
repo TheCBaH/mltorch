@@ -13,7 +13,9 @@ module Overlay : sig
   type t = {
     name : string;
     entry : string;  (** An exported symbol of [modules]. *)
-    modules : Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_ list;
+    modules :
+      Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_
+      list;
   }
 end
 

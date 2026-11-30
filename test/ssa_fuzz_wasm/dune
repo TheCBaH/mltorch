@@ -6,7 +6,7 @@
 (library
  (name ssa_fuzz_wasm)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   loop_ir
   loop_wasm_exec

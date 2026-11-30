@@ -7,7 +7,7 @@
   coralnpu
   coralnpu_rv32
   elf
-  err_trace
+  err_trace.err
   fmt
   machine_rivet_riscv32
   rivet.image)

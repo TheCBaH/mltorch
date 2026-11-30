@@ -9,7 +9,7 @@
  (modules loop_wasm_host_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   js_of_ocaml
   loop_ir
@@ -32,7 +32,7 @@
  (modules async_probe)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   js_of_ocaml
   loop_ir
@@ -59,7 +59,7 @@
  (modules browser_probe)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   js_of_ocaml
   loop_ir

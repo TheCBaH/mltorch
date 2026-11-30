@@ -6,4 +6,4 @@
 
 (library
  (name band_driver)
- (libraries band_schedule contraction err_trace expr fmt ssa_ir))
+ (libraries band_schedule contraction err_trace.err expr fmt ssa_ir))

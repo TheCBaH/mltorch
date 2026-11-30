@@ -11,7 +11,7 @@
   inference_compare_policy
   inference_compare_metrics
   inference_compare_codecs
-  err_trace
+  err_trace.err
   fmt
   inference_compare_plan
   inference_compare_schema
@@ -31,7 +31,7 @@
   inference_compare_metrics
   inference_compare_codecs
   pt2
-  err_trace
+  err_trace.err
   fmt
   inference_compare_plan
   inference_compare_schema
@@ -52,7 +52,7 @@
   inference_compare_schema
   inference_compare_sha256
   pt2
-  err_trace
+  err_trace.err
   fmt))
 
 (cram
@@ -83,7 +83,7 @@
   symbolic_runner_test
   variant_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_codecs
   inference_compare_core
@@ -127,7 +127,7 @@
   pt2_checkpoint_map
   timm_fixture
   timm_fixture_unix
-  err_trace
+  err_trace.err
   fmt
   unix))
 
@@ -141,7 +141,7 @@
   pt2
   pt2_fixture
   pt2_fixture_unix
-  err_trace
+  err_trace.err
   fmt))
 
 ; The Rivet AArch64 routes against the direct evaluator and each other on a

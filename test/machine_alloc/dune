@@ -6,7 +6,7 @@
  (name machine_alloc_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   loop_ir_test

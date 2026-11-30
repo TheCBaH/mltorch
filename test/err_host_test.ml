@@ -21,7 +21,7 @@ let%expect_test "one variable set fills the rest from Err's defaults" =
   show [ ("MLTORCH_ERROR_BACKTRACE", "events") ];
   [%expect
     {|
-    { actions = off; backtrace = origin; max_events = 32; max_frames = 32;
+    { actions = off; backtrace = off; max_events = 32; max_frames = 0;
       max_external_bytes = 16384 }
     { actions = map, filter, catch, raise, import, export; backtrace = events;
       max_events = 32; max_frames = 32; max_external_bytes = 16384 }
@@ -33,14 +33,14 @@ let%expect_test "the three trace presets, and an explicit action list" =
     [ "off"; "boundaries"; "all"; "map,catch" ];
   [%expect
     {|
-    { actions = off; backtrace = origin; max_events = 32; max_frames = 32;
+    { actions = off; backtrace = off; max_events = 32; max_frames = 0;
       max_external_bytes = 16384 }
-    { actions = map, filter, catch, raise, import, export; backtrace = origin;
-      max_events = 32; max_frames = 32; max_external_bytes = 16384 }
+    { actions = map, filter, catch, raise, import, export; backtrace = off;
+      max_events = 32; max_frames = 0; max_external_bytes = 16384 }
     { actions = detect, map, filter, catch, raise, import, export;
-      backtrace = origin; max_events = 32; max_frames = 32;
+      backtrace = off; max_events = 32; max_frames = 0;
       max_external_bytes = 16384 }
-    { actions = map, catch; backtrace = origin; max_events = 32; max_frames = 32;
+    { actions = map, catch; backtrace = off; max_events = 32; max_frames = 0;
       max_external_bytes = 16384 }
     |}]
 
@@ -53,7 +53,7 @@ let%expect_test "the limits are read, and bounded" =
     ];
   [%expect
     {|
-    { actions = map, filter, catch, raise, import, export; backtrace = origin;
+    { actions = map, filter, catch, raise, import, export; backtrace = off;
       max_events = 4; max_frames = 8; max_external_bytes = 256 }
     |}]
 

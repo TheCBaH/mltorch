@@ -11,7 +11,7 @@
   coralnpu_rv32
   dma_kernels
   peak_kernels
-  err_trace
+  err_trace.err
   fmt
   machine_rivet_riscv32))
 

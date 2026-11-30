@@ -7,7 +7,7 @@
  (libraries
   coralnpu
   coralnpu_rv32
-  err_trace
+  err_trace.err
   f32_math
   fmt
   machine_rivet_riscv32

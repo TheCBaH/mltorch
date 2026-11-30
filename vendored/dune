@@ -5,8 +5,8 @@
 ; uninitialised on purpose -- it is the upstream TypeScript renderer, fetched
 ; from npm at the pinned version rather than built from source here.
 ;
-; [err_trace] (module [Err]) is not vendored: it is the opam package, and
-; melange builds use its [err_trace-melange] library.
+; [err_trace] is not vendored: it is the opam package (module [Err] through its
+; [err_trace.err] alias), and melange builds use [err_trace-melange.err].
 ;
 ; [bytesrw] is NOT built by dune at all -- it carries no dune files (upstream
 ; ships a topkg/ocamlbuild build), and this project consumes the real opam

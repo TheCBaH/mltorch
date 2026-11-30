@@ -24,14 +24,14 @@ module type Bank = sig
   val index : t -> int
   val of_index : int -> (t, [> `Register_index of Register_index.t ]) Err.t
   val pp : t Fmt.t
-  val to_rivet : t -> Riscv32_encode.Reg.t
+  val to_rivet : t -> Rivet_riscv32_encode.Reg.t
 end
 
 (* A register is its number; the class types are kept apart by the signature. *)
 module Make (C : sig
   val class_ : Class.t
   val names : string array
-  val rivet : int -> Riscv32_encode.Reg.t
+  val rivet : int -> Rivet_riscv32_encode.Reg.t
 end) =
 struct
   type t = int
@@ -89,7 +89,7 @@ module Gpr = struct
         "t6";
       |]
 
-    let rivet n = Riscv32_encode.Reg.x n
+    let rivet n = Rivet_riscv32_encode.Reg.x n
   end)
 
   let zero = 0
@@ -166,7 +166,7 @@ module Fpr = struct
         "ft11";
       |]
 
-    let rivet n = Riscv32_encode.Reg.f n
+    let rivet n = Rivet_riscv32_encode.Reg.f n
   end)
 
   let ft0 = 0
@@ -243,7 +243,7 @@ module Vreg = struct
         "v31";
       |]
 
-    let rivet n = Riscv32_encode.Reg.v n
+    let rivet n = Rivet_riscv32_encode.Reg.v n
   end)
 
   let v0 = 0

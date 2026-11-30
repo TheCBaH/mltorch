@@ -9,4 +9,4 @@
 
 (library
  (name loop_ir)
- (libraries core err_trace expr f32_math fmt js_ast native wasm_ir))
+ (libraries core err_trace.err expr f32_math fmt js_ast native wasm_ir))

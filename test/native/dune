@@ -7,7 +7,7 @@
  (name native_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   jsont
   jsont.bytesrw
   native
@@ -43,7 +43,7 @@
 
 (toplevel
  (name core_probe)
- (libraries core err_trace))
+ (libraries core err_trace.err))
 
 (cram
  (applies_to error_opacity)

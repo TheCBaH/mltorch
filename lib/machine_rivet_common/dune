@@ -5,4 +5,4 @@
 
 (library
  (name machine_rivet_common)
- (libraries core err_trace fmt machine_ir machine_model native))
+ (libraries core err_trace.err fmt machine_ir machine_model native))

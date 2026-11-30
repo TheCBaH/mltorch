@@ -1651,17 +1651,21 @@ COMPCERT_ISA := $(shell uname -m | sed -e 's/^amd64$$/x86_64/' -e 's/^arm64$$/aa
 # The switch belongs to root (the image installs as root, and only its log
 # directory is re-owned for the user), so the install runs under sudo.
 OPAM_SUDO = sudo env "PATH=$$PATH" "OPAMROOT=$$(opam var root)" "OPAMSWITCH=$$(opam switch show)" OPAMROOTISOK=1
+# rivet and rivet-native-exec come from one checkout. Pinned after rivet_compcert,
+# whose pin-depends would otherwise re-pin them to the commit it records.
+RIVET_PIN = $(OPAM_SUDO) opam pin add --yes --no-action --kind=path rivet vendored/rivet \
+	&& $(OPAM_SUDO) opam pin add --yes --no-action --kind=path rivet-native-exec vendored/rivet
 compcert.embed.install:
-	$(OPAM_SUDO) opam pin add --yes --no-action --kind=path rivet vendored/rivet
 	$(OPAM_SUDO) opam pin add --yes --no-action --kind=path rivet_compcert vendored/rivet-compcert
-	$(OPAM_SUDO) opam install --yes --working-dir rivet rivet_compcert
+	$(RIVET_PIN)
+	$(OPAM_SUDO) opam install --yes --working-dir rivet rivet-native-exec rivet_compcert
 
 # Rivet alone, from the vendored checkout: the typed AArch64 route
 # (lib/machine_rivet_aarch64) needs the assembler, image planner and loader, not
 # CompCert. Its libraries and tests are built wherever the package is installed.
 rivet.install:
-	$(OPAM_SUDO) opam pin add --yes --no-action --kind=path rivet vendored/rivet
-	$(OPAM_SUDO) opam install --yes --working-dir rivet
+	$(RIVET_PIN)
+	$(OPAM_SUDO) opam install --yes --working-dir rivet rivet-native-exec
 
 # Published AArch64 artifacts as typed Rivet modules, run on this CPU against
 # the physical interpreter. Needs an AArch64 host.

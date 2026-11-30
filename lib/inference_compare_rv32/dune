@@ -8,7 +8,7 @@
  (name inference_compare_rv32)
  (libraries
   coralnpu
-  err_trace
+  err_trace.err
   fmt
   inference_compare_pt2
   inference_compare_schema

@@ -44,7 +44,7 @@
 
 (library
  (name expr_internal_js)
- (libraries core err_trace fmt)
+ (libraries core err_trace.err fmt)
  (preprocess
   (action
    (run %{bin:cppo} -D JS_BACKEND -D JSOO_BACKEND %{input-file}))))

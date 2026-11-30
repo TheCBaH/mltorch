@@ -19,14 +19,14 @@ open A64_forms
 open A64_model
 module Form_map = Machine_rivet_aarch64.Rivet_a64_form
 module Image = Machine_rivet_aarch64.Rivet_a64_image
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
-module O = Aarch64.Operand
-module Op = Aarch64.Opcode
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
+module O = Rivet_aarch64.Operand
+module Op = Rivet_aarch64.Opcode
 module Loc = Mir_phys.Loc
 
-let origin = Foundation.Origin.synthesized ~pass:"rivet_conformance" ()
-let ins op ops = { Aarch64.Instruction.op; ops }
+let origin = Rivet_foundation.Origin.synthesized ~pass:"rivet_conformance" ()
+let ins op ops = { Rivet_aarch64.Instruction.op; ops }
 let item i = N.Instruction { insn = i; origin }
 
 (* A form's items: an encoded word is a four-byte datum in the code. *)
@@ -41,28 +41,29 @@ let form_item = function
                 width = 4;
                 values =
                   [
-                    Asm_core.Expr.Const
-                      (Foundation.Bigint.of_int64
+                    Rivet_asm_core.Expr.Const
+                      (Rivet_foundation.Bigint.of_int64
                          (Int64.logand (Int64.of_int32 w) 0xFFFF_FFFFL));
                   ];
               };
           origin;
         }
 
-let reg n = O.Reg { Aarch64.Reg.num = n; width = 64; is_sp = false }
-let freg n = O.Freg { Aarch64.Freg.num = n; double = true }
+let reg n = O.Reg { Rivet_aarch64.Reg.num = n; width = 64; is_sp = false }
+let freg n = O.Freg { Rivet_aarch64.Freg.num = n; double = true }
 let qreg n = O.Qreg n
 
 let mem base off =
   O.Mem
     {
-      Aarch64.Mem.base = { Aarch64.Reg.num = base; width = 64; is_sp = false };
-      offset = Aarch64.Disp.Const (Int64.of_int off);
+      Rivet_aarch64.Mem.base =
+        { Rivet_aarch64.Reg.num = base; width = 64; is_sp = false };
+      offset = Rivet_aarch64.Disp.Const (Int64.of_int off);
       writeback = false;
       pre = true;
     }
 
-let imm n = O.Imm (Foundation.Bigint.of_int n)
+let imm n = O.Imm (Rivet_foundation.Bigint.of_int n)
 let io_bytes = 128
 
 (* io words: 0-2 inputs, 3 NZCV, 4 destination seed, 5-8 the buffer, 10-11 a
@@ -112,7 +113,7 @@ let probe_module ?mutation (f : Form.t) =
             f.Form.inputs)
     @ [
         ins Op.Ldr [ reg 9; mem 8 24 ];
-        ins Op.Msr [ O.Sym (Asm_core.Expr.Symbol "nzcv"); reg 9 ];
+        ins Op.Msr [ O.Sym (Rivet_asm_core.Expr.Symbol "nzcv"); reg 9 ];
       ]
     @ (match f.Form.result with
       | Some (G _) -> [ ins Op.Ldr [ reg 0; mem 8 32 ] ]
@@ -122,7 +123,7 @@ let probe_module ?mutation (f : Form.t) =
   in
   let epilogue =
     [
-      ins Op.Mrs [ reg 9; O.Sym (Asm_core.Expr.Symbol "nzcv") ];
+      ins Op.Mrs [ reg 9; O.Sym (Rivet_asm_core.Expr.Symbol "nzcv") ];
       ins Op.Str [ reg 9; mem 8 112 ];
     ]
     @ (match f.Form.result with
@@ -199,10 +200,18 @@ let probe_module ?mutation (f : Form.t) =
           {
             directive =
               D.Section
-                { name = ".text"; perms = Asm_core.Perms.rx; nobits = false };
+                {
+                  name = ".text";
+                  perms = Rivet_asm_core.Perms.rx;
+                  nobits = false;
+                };
             origin;
           };
-        N.Directive { directive = D.Align { boundary = 4 }; origin };
+        N.Directive
+          {
+            directive = D.Align { boundary = 4; fill = None; max_skip = None };
+            origin;
+          };
         N.Directive { directive = D.Global { name = "probe" }; origin };
         N.Label { name = "probe"; origin };
       ]
@@ -343,7 +352,10 @@ let vec_probe ?mutation (f : VF.t) =
         ( [ l ],
           [
             ins Op.Mov
-              [ O.Vec (0, Aarch64.Varr.B16); O.Vec (n, Aarch64.Varr.B16) ];
+              [
+                O.Vec (0, Rivet_aarch64.Varr.B16);
+                O.Vec (n, Rivet_aarch64.Varr.B16);
+              ];
           ] )
     | Some k, None -> ([ vloc_of_kind k 0 ], [])
   in
@@ -361,10 +373,18 @@ let vec_probe ?mutation (f : VF.t) =
           {
             directive =
               D.Section
-                { name = ".text"; perms = Asm_core.Perms.rx; nobits = false };
+                {
+                  name = ".text";
+                  perms = Rivet_asm_core.Perms.rx;
+                  nobits = false;
+                };
             origin;
           };
-        N.Directive { directive = D.Align { boundary = 4 }; origin };
+        N.Directive
+          {
+            directive = D.Align { boundary = 4; fill = None; max_skip = None };
+            origin;
+          };
         N.Directive { directive = D.Global { name = "probe" }; origin };
         N.Label { name = "probe"; origin };
       ]

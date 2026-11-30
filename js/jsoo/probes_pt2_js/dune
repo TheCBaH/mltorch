@@ -16,7 +16,7 @@
  (libraries
   probes_pure
   core
-  err_trace
+  err_trace.err
   fmt
   pt2
   pt2_safetensors

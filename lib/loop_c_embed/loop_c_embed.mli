@@ -1,9 +1,9 @@
 (** The whole-model C backend run in this process. The model is generated in the
     {!Loop_c_dialect.Compcert_scalar} dialect, with a one-argument [entry] that
     calls [model_run] on a single caller-owned region, and handed to a
-    {!LOADER}: an embedded CompCert plus rivet's [Native_exec], or anything else
-    that can run the text. No file is written for the model and no process is
-    started.
+    {!LOADER}: an embedded CompCert plus rivet's [Rivet_native_exec], or
+    anything else that can run the text. No file is written for the model and no
+    process is started.
 
     A {!prepared} model is the loaded code: immutable, shared by any number of
     {!context}s. A context owns its memory, one region holding the weights, the

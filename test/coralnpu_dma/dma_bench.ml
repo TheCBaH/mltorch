@@ -268,7 +268,7 @@ let overlay dir p =
          (Coral_image.build ~params ~rv32_profile:K.rv32_profile p
             ~entry:K.entry ~kernel:[ m ] V.slots))
   in
-  let at = List.assoc "ovl_slot" image.Coral_image.image.Image.exports in
+  let at = List.assoc "ovl_slot" image.Coral_image.image.Rivet_image.exports in
   let images, inputs =
     or_exit pp_overlay_error
       (Err.payload (overlay_inputs p ~at image.Coral_image.layout))

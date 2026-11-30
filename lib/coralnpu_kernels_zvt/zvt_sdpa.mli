@@ -55,7 +55,7 @@ val module_ :
   ?dtcm:int64 * Coral_transfer.Transfer_units.Bytes.t ->
   ?skip:Phase.t list ->
   Attention_block.t ->
-  ( Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_,
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Coralnpu_kernels.Kernel_refusal.t )
   result
 (** [budget] bounds {!panel_bytes}; [dtcm] is the DTCM's base and size, for the

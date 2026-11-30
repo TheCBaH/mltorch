@@ -11,7 +11,7 @@
   band_schedule
   coral_estimate
   coral_estimate_cases
-  err_trace
+  err_trace.err
   machine_interp
   machine_ir
   machine_lower

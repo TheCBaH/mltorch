@@ -9,7 +9,7 @@
 
 (library
  (name infer_report_test)
- (libraries core err_trace fmt infer_report pt2)
+ (libraries core err_trace.err fmt infer_report pt2)
  (inline_tests
   (modes best js))
  (preprocess

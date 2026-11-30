@@ -3,7 +3,7 @@
 (library
  (name transformers_reports)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   jsont
   pt2_checkpoint_map

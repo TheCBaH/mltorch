@@ -10,11 +10,11 @@ module Art = Machine_model.Mir_artifact
 module Loc = Mir_phys.Loc
 module R = Rivet_x64_refusal
 module F = Rivet_x64_form
-module Fam = X86_family_encode
+module Fam = Rivet_x86_family_encode
 module Rivet_cfi = Machine_rivet_common.Rivet_cfi
 module Rivet_table = Machine_rivet_common.Rivet_table
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
 
 let origin = F.origin
 
@@ -25,7 +25,9 @@ let insn i = N.Instruction { insn = i; origin }
 let dir directive = N.Directive { directive; origin }
 let lbl name = N.Label { name; origin }
 let section name perms ~nobits = dir (D.Section { name; perms; nobits })
-let const_expr n = Asm_core.Expr.Const (Foundation.Bigint.of_int64 n)
+
+let const_expr n =
+  Rivet_asm_core.Expr.Const (Rivet_foundation.Bigint.of_int64 n)
 
 (* {1 Data} *)
 
@@ -36,7 +38,9 @@ let data_items (s : Art.Symbol.t) =
       let header sect =
         [
           sect;
-          dir (D.Align { boundary = Int64.to_int align });
+          dir
+            (D.Align
+               { boundary = Int64.to_int align; fill = None; max_skip = None });
           dir (D.Global { name });
           dir (D.Sym_type { name; kind = D.Object });
           lbl name;
@@ -45,11 +49,11 @@ let data_items (s : Art.Symbol.t) =
       Some
         (match sec with
         | Art.Section.Bss | Art.Section.Bound ->
-            header (section ".bss" Asm_core.Perms.rw ~nobits:true)
+            header (section ".bss" Rivet_asm_core.Perms.rw ~nobits:true)
             @ [ dir (D.Zero { length = Int64.to_int size }) ]
             @ footer
         | Art.Section.Rodata bytes ->
-            header (section ".rodata" Asm_core.Perms.ro ~nobits:false)
+            header (section ".rodata" Rivet_asm_core.Perms.ro ~nobits:false)
             @ [
                 dir
                   (D.Data
@@ -223,7 +227,7 @@ end
    it alone. The three pushes keep the kernel's entry at the 8 mod 16 the
    System V ABI gives a callee. *)
 let table_entry ~entry_mutation ~kernel =
-  let open Asm_core in
+  let open Rivet_asm_core in
   Err.Escape.with_escape @@ fun esc ->
   let env =
     {
@@ -244,7 +248,7 @@ let table_entry ~entry_mutation ~kernel =
   in
   [
     section ".text" Perms.rx ~nobits:false;
-    dir (D.Align { boundary = 16 });
+    dir (D.Align { boundary = 16; fill = None; max_skip = None });
     dir (D.Global { name });
     dir (D.Sym_type { name; kind = D.Function });
     lbl name;
@@ -299,8 +303,8 @@ let of_artifact ?entry_mutation ?(binding = Image_resident) artifact =
       (fun (f : (X64_op.t, X64_op.test) Mir_phys.Func.t) ->
         let name = f.Mir_phys.Func.name in
         [
-          section ".text" Asm_core.Perms.rx ~nobits:false;
-          dir (D.Align { boundary = 16 });
+          section ".text" Rivet_asm_core.Perms.rx ~nobits:false;
+          dir (D.Align { boundary = 16; fill = None; max_skip = None });
           dir (D.Global { name });
           dir (D.Sym_type { name; kind = D.Function });
           lbl name;
@@ -314,10 +318,10 @@ let of_artifact ?entry_mutation ?(binding = Image_resident) artifact =
                  {
                    name;
                    size =
-                     Asm_core.Expr.Binary
-                       ( Asm_core.Expr.Sub,
-                         Asm_core.Expr.Current_location,
-                         Asm_core.Expr.Symbol name );
+                     Rivet_asm_core.Expr.Binary
+                       ( Rivet_asm_core.Expr.Sub,
+                         Rivet_asm_core.Expr.Current_location,
+                         Rivet_asm_core.Expr.Symbol name );
                  });
           ])
       program.Mir_phys.Program.funcs
@@ -371,4 +375,4 @@ let helpers ~host_symbol names =
     | Some address -> (name, address)
     | None -> Err.Escape.throw esc (R.Helper name)
   in
-  X86_64_encode.host_trampolines (List.map binding names)
+  Rivet_x86_64_encode.host_trampolines (List.map binding names)

@@ -11,4 +11,4 @@
 (library
  (name wasm_ir)
  (wrapped false)
- (libraries err_trace fmt))
+ (libraries err_trace.err fmt))

@@ -62,7 +62,7 @@
 (library
  (name pt2_test)
  (modules pt2_test)
- (libraries bytesrw core err_trace opickle pt2 zipc)
+ (libraries bytesrw core err_trace.err opickle pt2 zipc)
  ; See test/native4d/dune for why [js] carries no `enabled_if`.
  (inline_tests
   (modes best js))
@@ -89,7 +89,7 @@
 (library
  (name pt2_zip_limits_test)
  (modules pt2_zip_limits_test)
- (libraries core err_trace pt2 zipc)
+ (libraries core err_trace.err pt2 zipc)
  (inline_tests
   (modes best js))
  (preprocess
@@ -103,7 +103,7 @@
 (library
  (name err_host_test)
  (modules err_host_test)
- (libraries err_host err_trace)
+ (libraries err_host err_trace.err)
  (inline_tests)
  (preprocess
   (pps ppx_expect)))
@@ -111,7 +111,7 @@
 (library
  (name pretty_test)
  (modules pretty_test)
- (libraries core err_trace fmt)
+ (libraries core err_trace.err fmt)
  (inline_tests)
  (preprocess
   (pps ppx_expect)))
@@ -626,12 +626,12 @@
 (executable
  (name pt2_load)
  (modules pt2_load)
- (libraries core err_trace pt2 pt2_aten))
+ (libraries core err_trace.err pt2 pt2_aten))
 
 (executable
  (name pt2_tensor_map_load)
  (modules pt2_tensor_map_load)
- (libraries err_trace fmt pt2))
+ (libraries err_trace.err fmt pt2))
 
 (cram
  (applies_to pt2_load_cram)
@@ -665,7 +665,14 @@
  ; decoding. [unix] stays: this runner supplies the clock the shared library
  ; takes as [~now], which is what keeps [unix] out of the js_of_ocaml build of
  ; the same flow.
- (libraries core err_trace infer_report interp pt2 pt2_safetensors_unix unix))
+ (libraries
+  core
+  err_trace.err
+  infer_report
+  interp
+  pt2
+  pt2_safetensors_unix
+  unix))
 
 ; The structural crams below (native_graph_*, native_transform_*,
 ; native_transform_verify, native4d_to4d, me_visualize) used to run against
@@ -807,7 +814,7 @@
 (executable
  (name pt2_safetensors_maps)
  (modules pt2_safetensors_maps)
- (libraries err_trace pt2 pt2_safetensors schema_runtime))
+ (libraries err_trace.err pt2 pt2_safetensors schema_runtime))
 
 (rule
  (target pt2_safetensors_maps.out)
@@ -826,7 +833,7 @@
 (executable
  (name pt2_safetensors_equal)
  (modules pt2_safetensors_equal)
- (libraries err_trace pt2 pt2_safetensors_unix))
+ (libraries err_trace.err pt2 pt2_safetensors_unix))
 
 (cram
  (applies_to pt2_safetensors_cram)
@@ -846,4 +853,4 @@
   cram_refusal_fixtures
   cram_probe_graph
   cram_probe_session)
- (libraries err_trace fmt jsont transformers_metadata))
+ (libraries err_trace.err fmt jsont transformers_metadata))

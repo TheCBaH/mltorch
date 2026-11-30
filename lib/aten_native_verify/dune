@@ -8,7 +8,7 @@
  (wrapped false)
  (libraries
   aten
-  err_trace
+  err_trace.err
   interp
   native
   native_aten_bridge

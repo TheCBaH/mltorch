@@ -8,4 +8,4 @@
 (library
  (name native_predict_js)
  (wrapped false)
- (libraries err_trace fmt native_js))
+ (libraries err_trace.err fmt native_js))

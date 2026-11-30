@@ -15,4 +15,4 @@
 (library
  (name loop_native4d_js)
  (wrapped false)
- (libraries err_trace loop_ir_js native_js native4d_js))
+ (libraries err_trace.err loop_ir_js native_js native4d_js))

@@ -3,7 +3,7 @@
 (library
  (name transformers_tasks)
  (libraries
-  err_trace
+  err_trace.err
   clip_input
   native
   native_interp

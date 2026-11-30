@@ -312,24 +312,27 @@ let mnemonics ?select_mutation ?pad ?(sites = [||]) (case : Src.Case.t) =
           let t = Hashtbl.create 16 in
           List.iter
             (function
-              | Asm_core.Normalized_ast.Instruction { insn; _ } ->
+              | Rivet_asm_core.Normalized_ast.Instruction { insn; _ } ->
                   let bump k =
                     Hashtbl.replace t k
                       (1 + Option.value ~default:0 (Hashtbl.find_opt t k))
                   in
-                  bump (Aarch64.Opcode.name insn.Aarch64.Instruction.op);
+                  bump
+                    (Rivet_aarch64.Opcode.name insn.Rivet_aarch64.Instruction.op);
                   if
                     List.exists
                       (function
-                        | Aarch64.Operand.Vec _ | Aarch64.Operand.Vlane _
-                        | Aarch64.Operand.Vlist _ | Aarch64.Operand.Vlist_lane _
-                        | Aarch64.Operand.Qreg _ ->
+                        | Rivet_aarch64.Operand.Vec _
+                        | Rivet_aarch64.Operand.Vlane _
+                        | Rivet_aarch64.Operand.Vlist _
+                        | Rivet_aarch64.Operand.Vlist_lane _
+                        | Rivet_aarch64.Operand.Qreg _ ->
                             true
                         | _ -> false)
-                      insn.Aarch64.Instruction.ops
+                      insn.Rivet_aarch64.Instruction.ops
                   then bump "<vector>"
               | _ -> ())
-            m.Asm_core.Normalized_ast.items;
+            m.Rivet_asm_core.Normalized_ast.items;
           Ok t)
 
 (* The call-frame information of the artifact's modules, resident and

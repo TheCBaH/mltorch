@@ -11,13 +11,14 @@
 module H = Machine_rivet_riscv32.Rv32_harness
 module I = Machine_rivet_riscv32.Rv32_image
 module Rv32_profile = Machine_rivet_riscv32.Rv32_profile
-module TP = Driver.Pipeline.Make (Riscv32)
+module TP = Rivet_text_pipeline.Pipeline.Make (Rivet_riscv32)
 
 module Ilp32f = struct
-  module R = Compcert_embed_riscv32_fp32
+  module R = Rivet_compcert_embed_riscv32_fp32
 
   type loaded = {
-    lowered : Riscv32_encode.fixup_kind Asm_core.Lowered_ast.module_ list;
+    lowered :
+      Rivet_riscv32_encode.fixup_kind Rivet_asm_core.Lowered_ast.module_ list;
     mutable elf : (Core.Storage_units.Byte_size.t * H.prepared) option;
         (** by region size *)
   }
@@ -30,18 +31,18 @@ module Ilp32f = struct
   let ( let* ) = Result.bind
   let render pp e = Fmt.str "%a" pp e
   let state = Rv32_profile.state profile
-  let text_state = Riscv32.initial_state (Rv32_profile.config profile)
+  let text_state = Rivet_riscv32.initial_state (Rv32_profile.config profile)
 
   let lower_typed m =
     match I.P.lower ~state m with
     | Ok l -> Ok l
-    | Error e -> Error (Foundation.Diag.render e)
+    | Error e -> Error (Rivet_foundation.Diag.render e)
 
   (* CompCert's assembly through Rivet's text pipeline, from the profile's
      state, so a form outside its feature set is refused here. *)
   let lower_text (unit_name, text) =
-    let source = Foundation.Span.source ~name:unit_name ~contents:text in
-    Result.map_error Foundation.Diag.render
+    let source = Rivet_foundation.Span.source ~name:unit_name ~contents:text in
+    Result.map_error Rivet_foundation.Diag.render
       (let* src = TP.parse ~unit_name ~source in
        let* norm, _ = TP.simplify ~state:text_state src in
        TP.lower ~state:text_state norm)
@@ -49,7 +50,7 @@ module Ilp32f = struct
   let load ~host_symbols:_ source =
     let* asm =
       Result.map_error
-        (render Compcert_embed.pp_error)
+        (render Rivet_compcert_embed.pp_error)
         (R.compile_to_asm ~name:"model.c" source)
     in
     (* a developer's hook: keep the last unit's assembly *)
@@ -59,7 +60,7 @@ module Ilp32f = struct
       (Sys.getenv_opt "MLTORCH_RV32_ASM");
     let* units =
       Result.map_error
-        (render Compcert_embed.pp_error)
+        (render Rivet_compcert_embed.pp_error)
         (R.with_runtime [ ("model", asm) ])
     in
     let* lowered =

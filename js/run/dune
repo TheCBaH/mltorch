@@ -19,4 +19,4 @@
  (name pt2_run)
  (modes exe byte)
  (modules pt2_run)
- (libraries err_trace infer_report native_interp native_predict pt2))
+ (libraries err_trace.err infer_report native_interp native_predict pt2))

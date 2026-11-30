@@ -6,9 +6,9 @@ open Machine_ir
 module Exp = Machine_rivet_x86_64.Rivet_x64_exp
 module Q = Machine_rivet_x86_64.Rivet_x64_process
 module F = Machine_rivet_x86_64.Rivet_x64_form
-module Fam = X86_family_encode
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
+module Fam = Rivet_x86_family_encode
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
 
 let insn i = N.Instruction { insn = i; origin = F.origin }
 let dir directive = N.Directive { directive; origin = F.origin }
@@ -28,14 +28,14 @@ let driver (inputs : float array) =
   in
   let reg n = Fam.Operand.Reg (F.find env n) in
   let i mnemonic ops = insn (F.make env mnemonic ops) in
-  let sym n = Fam.Operand.Sym (Asm_core.Expr.Symbol n) in
+  let sym n = Fam.Operand.Sym (Rivet_asm_core.Expr.Symbol n) in
   let block =
     Fam.Operand.Mem
       {
         Fam.Mem.base = Some Fam.rip_reg;
         index = None;
         scale = 1;
-        disp = Fam.Disp.Sym (Asm_core.Expr.Symbol "inputs");
+        disp = Fam.Disp.Sym (Rivet_asm_core.Expr.Symbol "inputs");
       }
   in
   let n = Array.length inputs in
@@ -43,8 +43,9 @@ let driver (inputs : float array) =
   let text =
     [
       dir
-        (D.Section { name = ".text"; perms = Asm_core.Perms.rx; nobits = false });
-      dir (D.Align { boundary = 16 });
+        (D.Section
+           { name = ".text"; perms = Rivet_asm_core.Perms.rx; nobits = false });
+      dir (D.Align { boundary = 16; fill = None; max_skip = None });
       dir (D.Global { name = "_start" });
       lbl "_start";
       i "leaq" [ block; reg "r12" ];
@@ -69,8 +70,9 @@ let driver (inputs : float array) =
   let data =
     [
       dir
-        (D.Section { name = ".data"; perms = Asm_core.Perms.rw; nobits = false });
-      dir (D.Align { boundary = 16 });
+        (D.Section
+           { name = ".data"; perms = Rivet_asm_core.Perms.rw; nobits = false });
+      dir (D.Align { boundary = 16; fill = None; max_skip = None });
       dir (D.Global { name = "inputs" });
       lbl "inputs";
       dir
@@ -81,8 +83,9 @@ let driver (inputs : float array) =
                Array.to_list
                  (Array.map
                     (fun x ->
-                      Asm_core.Expr.Const
-                        (Foundation.Bigint.of_int64 (Int64.bits_of_float x)))
+                      Rivet_asm_core.Expr.Const
+                        (Rivet_foundation.Bigint.of_int64
+                           (Int64.bits_of_float x)))
                     inputs);
            });
     ]

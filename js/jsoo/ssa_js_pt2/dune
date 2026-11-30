@@ -9,7 +9,7 @@
  (modes js)
  (modules ssa_js_pt2)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   infer_report
   js_ast

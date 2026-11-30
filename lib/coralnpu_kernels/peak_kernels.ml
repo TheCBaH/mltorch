@@ -79,7 +79,7 @@ let typed_module ~name ~extensions items profile =
     (Err.map_error widen_kernel (Kernel.finalize ~name items))
     (fun k -> Err.map_error widen_lower (Lower.module_ ~extensions ~profile k))
 
-type 'item module_ = 'item Asm_core.Normalized_ast.module_
+type 'item module_ = 'item Rivet_asm_core.Normalized_ast.module_
 
 (* A table-driven kernel: its items, the slots its table points at, in order,
    the input bytes of each [In] slot, and the bytes its [Out] slot must hold. *)
@@ -96,7 +96,7 @@ type t = {
 (* The kernel as a module under [profile], lowered with [extensions] (the
    Zvt one, from coral-isa, for a matrix kernel: {!Coralnpu_kernels_zvt}). *)
 let build_with ~extensions t profile :
-    (Riscv32_encode.Instruction.t module_, string) result =
+    (Rivet_riscv32_encode.Instruction.t module_, string) result =
   to_cli
     (Err.bind (t.items ()) (fun items ->
          typed_module ~name:"peak" ~extensions items profile))

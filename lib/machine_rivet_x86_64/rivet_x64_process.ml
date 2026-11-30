@@ -13,9 +13,9 @@ open Machine_ir
 module Art = Machine_model.Mir_artifact
 module F = Rivet_x64_form
 module M = Rivet_x64_module
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
-module Fam = X86_family_encode
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
+module Fam = Rivet_x86_family_encode
 module Table = Machine_rivet_common.Rivet_table
 module U = Core.Storage_units
 
@@ -26,7 +26,7 @@ let origin = F.origin
 let insn i = N.Instruction { insn = i; origin }
 let dir directive = N.Directive { directive; origin }
 let lbl name = N.Label { name; origin }
-let const n = Asm_core.Expr.Const (Foundation.Bigint.of_int64 n)
+let const n = Rivet_asm_core.Expr.Const (Rivet_foundation.Bigint.of_int64 n)
 
 (* The probe: the registers the System V ABI makes the callee preserve are set
    to sentinels and MXCSR to a rounding mode, flush-to-zero and denormals-are-
@@ -123,7 +123,7 @@ let harness ?(probe = false) ~helpers { slots; total } =
         Fam.Mem.base = Some Fam.rip_reg;
         index = None;
         scale = 1;
-        disp = Fam.Disp.Sym (Asm_core.Expr.Symbol name);
+        disp = Fam.Disp.Sym (Rivet_asm_core.Expr.Symbol name);
       }
   in
   let rip_at name off =
@@ -134,21 +134,22 @@ let harness ?(probe = false) ~helpers { slots; total } =
         scale = 1;
         disp =
           Fam.Disp.Sym
-            (Asm_core.Expr.Binary
-               ( Asm_core.Expr.Add,
-                 Asm_core.Expr.Symbol name,
+            (Rivet_asm_core.Expr.Binary
+               ( Rivet_asm_core.Expr.Add,
+                 Rivet_asm_core.Expr.Symbol name,
                  const (Int64.of_int off) ));
       }
   in
   let data =
     [
       dir
-        (D.Section { name = ".data"; perms = Asm_core.Perms.rw; nobits = false });
-      dir (D.Align { boundary = 16 });
+        (D.Section
+           { name = ".data"; perms = Rivet_asm_core.Perms.rw; nobits = false });
+      dir (D.Align { boundary = 16; fill = None; max_skip = None });
       dir (D.Global { name = block });
       lbl block;
       dir (D.Zero { length = Int64.to_int (U.Byte_size.to_int64 total) });
-      dir (D.Align { boundary = 8 });
+      dir (D.Align { boundary = 8; fill = None; max_skip = None });
       dir (D.Global { name = table });
       lbl table;
       dir
@@ -158,9 +159,9 @@ let harness ?(probe = false) ~helpers { slots; total } =
              values =
                List.map
                  (fun (_, off) ->
-                   Asm_core.Expr.Binary
-                     ( Asm_core.Expr.Add,
-                       Asm_core.Expr.Symbol block,
+                   Rivet_asm_core.Expr.Binary
+                     ( Rivet_asm_core.Expr.Add,
+                       Rivet_asm_core.Expr.Symbol block,
                        const (U.Byte_offset.to_int64 off) ))
                  slots;
            });
@@ -204,7 +205,7 @@ let harness ?(probe = false) ~helpers { slots; total } =
       List.concat_map
         (fun name ->
           [
-            dir (D.Align { boundary = 16 });
+            dir (D.Align { boundary = 16; fill = None; max_skip = None });
             dir (D.Global { name });
             lbl name;
             i "leaq"
@@ -224,14 +225,15 @@ let harness ?(probe = false) ~helpers { slots; total } =
   let text =
     [
       dir
-        (D.Section { name = ".text"; perms = Asm_core.Perms.rx; nobits = false });
-      dir (D.Align { boundary = 16 });
+        (D.Section
+           { name = ".text"; perms = Rivet_asm_core.Perms.rx; nobits = false });
+      dir (D.Align { boundary = 16; fill = None; max_skip = None });
       dir (D.Global { name = "_start" });
       lbl "_start";
       i "leaq" [ rip table; reg "rdi" ];
     ]
     @ prologue
-    @ [ i "call" [ Fam.Operand.Sym (Asm_core.Expr.Symbol Table.entry) ] ]
+    @ [ i "call" [ Fam.Operand.Sym (Rivet_asm_core.Expr.Symbol Table.entry) ] ]
     @ [ i "movq" [ reg "rax"; rip block ] ]
     @ epilogue
     @ [
@@ -273,7 +275,7 @@ let elf_of ~entry modules =
 
 (* An artifact and its harness laid out once: the code does not change between
    runs, only the bytes of the data block do. *)
-type prepared = { image : Image.t; lay : layout; probe : bool }
+type prepared = { image : Rivet_image.t; lay : layout; probe : bool }
 
 let prepare ?(runtime = Machine_rivet_common.Rivet_runtime.Dependency_free)
     ?(probe = false) ?entry_mutation artifact =
@@ -314,21 +316,21 @@ let prepare ?(runtime = Machine_rivet_common.Rivet_runtime.Dependency_free)
 (* The image with its data block holding the caller's bytes for every bound
    region. *)
 let with_block (p : prepared) ~bound =
-  match List.assoc_opt block p.image.Image.exports with
+  match List.assoc_opt block p.image.Rivet_image.exports with
   | None -> Error "the harness block has no address"
   | Some addr ->
       let patched = ref false in
       let segments =
         List.map
-          (fun (s : Image.segment) ->
-            let len = Int64.of_int (String.length s.Image.bytes) in
+          (fun (s : Rivet_image.segment) ->
+            let len = Int64.of_int (String.length s.Rivet_image.bytes) in
             if
-              Int64.compare addr s.Image.address >= 0
-              && Int64.compare addr (Int64.add s.Image.address len) < 0
+              Int64.compare addr s.Rivet_image.address >= 0
+              && Int64.compare addr (Int64.add s.Rivet_image.address len) < 0
             then begin
               patched := true;
-              let at = Int64.to_int (Int64.sub addr s.Image.address) in
-              let b = Bytes.of_string s.Image.bytes in
+              let at = Int64.to_int (Int64.sub addr s.Rivet_image.address) in
+              let b = Bytes.of_string s.Rivet_image.bytes in
               List.iter
                 (fun ((slot : Table.slot), off) ->
                   match (slot.Table.section, bound slot.Table.region) with
@@ -339,12 +341,12 @@ let with_block (p : prepared) ~bound =
                            (Int64.to_int slot.Table.size))
                   | _ -> ())
                 p.lay.slots;
-              { s with Image.bytes = Bytes.unsafe_to_string b }
+              { s with Rivet_image.bytes = Bytes.unsafe_to_string b }
             end
             else s)
-          p.image.Image.segments
+          p.image.Rivet_image.segments
       in
-      if !patched then Ok { p.image with Image.segments }
+      if !patched then Ok { p.image with Rivet_image.segments }
       else Error "the harness block is in no segment"
 
 module Runner = struct
@@ -356,7 +358,7 @@ module Runner = struct
 end
 
 let runner =
-  match Native_exec.host_isa with
+  match Rivet_native_exec.host_isa with
   | Some "x86_64" -> Runner.Cpu
   | Some _ | None -> Runner.Qemu
 

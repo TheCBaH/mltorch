@@ -5,4 +5,4 @@
 
 (library
  (name pt2_checkpoint_map_unix)
- (libraries err_trace fmt pt2_checkpoint_map safetensors unix))
+ (libraries err_trace.err fmt pt2_checkpoint_map safetensors unix))

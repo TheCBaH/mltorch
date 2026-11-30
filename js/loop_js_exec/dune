@@ -14,4 +14,4 @@
 
 (library
  (name loop_js_exec)
- (libraries err_trace expr js_ast js_of_ocaml loop_ir native))
+ (libraries err_trace.err expr js_ast js_of_ocaml loop_ir native))

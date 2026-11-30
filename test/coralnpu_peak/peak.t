@@ -25,10 +25,10 @@ simulator is run with (`--trace_select`) and the plan `ops` checks the trace aga
 
   $ coralview plan --platform rvv-core-mini-axi --model ops --producer rvv_core_mini_axi_sim \
   >   --catalog "$CORALNPU_DATA/catalogs/rvv_core_mini_axi_sim.catalog.fst" -o rvv-core-mini-axi.plan
-  16 signals, 152 names selected, for ops
+  17 signals, 154 names selected, for ops
   $ coralview plan --platform vme-core-mini-axi --model ops --producer vme_core_mini_axi_sim \
   >   --catalog "$CORALNPU_DATA/catalogs/vme_core_mini_axi_sim.catalog.fst" -o vme-core-mini-axi.plan
-  16 signals, 152 names selected, for ops
+  17 signals, 154 names selected, for ops
 
   $ ./coral_peak.exe i8add e8,m4 vadd.vv
   64 iterations of:

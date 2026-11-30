@@ -6,7 +6,7 @@ val of_items :
   ?zvt:bool ->
   name:string ->
   Machine_rivet_riscv32.Rv32_kernel_item.t list ->
-  ( Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_,
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Coralnpu_kernels.Kernel_refusal.t )
   result
 (** [name] is the kernel's (and its module's) name; [zvt] (default true) gives

@@ -89,11 +89,11 @@ let fill (r : Coral_profile.Region.t) sections =
    has one, else it runs to the next export of its segment, or the segment's
    end. This is what lets a trace reader (coralview's [--around-symbol] and
    [--profile-by=function]) name the code. The HTIF names are the layout's. *)
-let export_symbols (image : Image.t) =
-  let length (s : Image.segment) = Int64.of_int (String.length s.bytes) in
+let export_symbols (image : Rivet_image.t) =
+  let length (s : Rivet_image.segment) = Int64.of_int (String.length s.bytes) in
   let holding a =
     List.find_opt
-      (fun (s : Image.segment) ->
+      (fun (s : Rivet_image.segment) ->
         a >= s.address && a < Int64.add s.address (length s))
       image.segments
   in
@@ -105,10 +105,10 @@ let export_symbols (image : Image.t) =
       image.exports
   in
   List.map
-    (fun (name, a, (s : Image.segment)) ->
+    (fun (name, a, (s : Rivet_image.segment)) ->
       let next =
         List.fold_left
-          (fun acc (_, b, (t : Image.segment)) ->
+          (fun acc (_, b, (t : Rivet_image.segment)) ->
             if t == s && b > a && b < acc then b else acc)
           (Int64.add s.address (length s))
           placed
@@ -127,11 +127,11 @@ let export_symbols (image : Image.t) =
     placed
 
 let write ?(contents = []) (p : Coral_profile.t) (l : Coral_layout.t)
-    (image : Image.t) =
+    (image : Rivet_image.t) =
   let* entry = Err.of_option `No_entry image.entry in
   let image_sections =
     List.filter_map
-      (fun (s : Image.segment) ->
+      (fun (s : Rivet_image.segment) ->
         if String.length s.bytes = 0 && s.zero_fill = 0 then None
         else
           Some
@@ -145,7 +145,7 @@ let write ?(contents = []) (p : Coral_profile.t) (l : Coral_layout.t)
       image.segments
   in
   let htif =
-    ( Asm_core.Perms.rw,
+    ( Rivet_asm_core.Perms.rw,
       {
         Elf.Exec.name = ".htif";
         addr = l.htif;
@@ -156,13 +156,13 @@ let write ?(contents = []) (p : Coral_profile.t) (l : Coral_layout.t)
   in
   let* placed =
     Err.List.map
-      (fun ((perms : Asm_core.Perms.t), (s : Elf.Exec.section)) ->
+      (fun ((perms : Rivet_asm_core.Perms.t), (s : Elf.Exec.section)) ->
         let* r = home p ~name:s.name ~address:s.addr ~size:(section_size s) in
         Err.return (r.Coral_profile.Region.name, perms, s))
       (image_sections @ [ htif ]
       @ List.map
           (fun (name, addr, bytes) ->
-            ( Asm_core.Perms.rw,
+            ( Rivet_asm_core.Perms.rw,
               { Elf.Exec.name; addr; align = 1L; content = Bytes bytes } ))
           contents)
   in
@@ -177,9 +177,10 @@ let write ?(contents = []) (p : Coral_profile.t) (l : Coral_layout.t)
               {
                 Elf.Exec.perms =
                   {
-                    read = any (fun (q : Asm_core.Perms.t) -> q.read);
-                    write = any (fun (q : Asm_core.Perms.t) -> q.write);
-                    execute = any (fun (q : Asm_core.Perms.t) -> q.execute);
+                    read = any (fun (q : Rivet_asm_core.Perms.t) -> q.read);
+                    write = any (fun (q : Rivet_asm_core.Perms.t) -> q.write);
+                    execute =
+                      any (fun (q : Rivet_asm_core.Perms.t) -> q.execute);
                   };
                 paddr = None;
                 sections =

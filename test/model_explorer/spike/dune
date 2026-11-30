@@ -12,7 +12,7 @@
  (modules group_experiment)
  (libraries
   core
-  err_trace
+  err_trace.err
   jsont
   jsont.bytesrw
   model_explorer

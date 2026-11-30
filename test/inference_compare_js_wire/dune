@@ -3,7 +3,7 @@
 
 (library
  (name inference_compare_js_wire_test)
- (libraries err_trace fmt inference_compare_js_wire native)
+ (libraries err_trace.err fmt inference_compare_js_wire native)
  (inline_tests)
  (preprocess
   (pps ppx_expect)))

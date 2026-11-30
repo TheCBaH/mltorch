@@ -131,11 +131,11 @@ let line (name, f, matrix) =
           Fmt.str "%s: %s" name
             (String.concat "; "
                (List.map
-                  (fun (s : Image.segment) ->
-                    Fmt.str "%s:%d:%s" s.Image.name
-                      (String.length s.Image.bytes)
-                      (Digest.to_hex (Digest.string s.Image.bytes)))
-                  image.Image.segments)))
+                  (fun (s : Rivet_image.segment) ->
+                    Fmt.str "%s:%d:%s" s.Rivet_image.name
+                      (String.length s.Rivet_image.bytes)
+                      (Digest.to_hex (Digest.string s.Rivet_image.bytes)))
+                  image.Rivet_image.segments)))
 
 let%expect_test "DMA kernels encode to the pinned bytes" =
   List.iter (fun k -> print_endline (line k)) kernels;

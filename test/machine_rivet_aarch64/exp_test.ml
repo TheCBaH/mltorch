@@ -6,9 +6,9 @@ open Machine_ir
 module Exp = Machine_rivet_aarch64.Rivet_a64_exp
 module Image = Machine_rivet_aarch64.Rivet_a64_image
 module F = Machine_rivet_aarch64.Rivet_a64_form
-module A = Aarch64
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
+module A = Rivet_aarch64
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
 
 let insn i = N.Instruction { insn = i; origin = F.origin }
 let dir directive = N.Directive { directive; origin = F.origin }
@@ -39,15 +39,15 @@ let driver =
         pre = true;
       }
   in
-  let sym n = A.Operand.Sym (Asm_core.Expr.Symbol n) in
+  let sym n = A.Operand.Sym (Rivet_asm_core.Expr.Symbol n) in
   {
     N.unit_name = "driver";
     items =
       [
         dir
           (D.Section
-             { name = ".text"; perms = Asm_core.Perms.rx; nobits = false });
-        dir (D.Align { boundary = 4 });
+             { name = ".text"; perms = Rivet_asm_core.Perms.rx; nobits = false });
+        dir (D.Align { boundary = 4; fill = None; max_skip = None });
         dir (D.Global { name = "drive" });
         dir (D.Sym_type { name = "drive"; kind = D.Function });
         lbl "drive";

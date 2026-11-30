@@ -12,7 +12,7 @@ let%expect_test "every register's name resolves to its own Rivet register" =
   Fmt.pr "%d registers@." (List.length all_registers);
   List.iter
     (fun (name, rivet) ->
-      if Riscv32_encode.Reg.find name <> Some rivet then
+      if Rivet_riscv32_encode.Reg.find name <> Some rivet then
         Fmt.pr "%s disagrees with Rivet@." name)
     all_registers;
   [%expect {| 96 registers |}]

@@ -7,4 +7,4 @@
 
 (library
  (name machine_check)
- (libraries core err_trace fmt machine_ir))
+ (libraries core err_trace.err fmt machine_ir))

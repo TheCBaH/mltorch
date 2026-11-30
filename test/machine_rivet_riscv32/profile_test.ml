@@ -7,7 +7,8 @@ let%expect_test "profile features and ELF ISA strings" =
   List.iter
     (fun p ->
       Fmt.pr "%s: %s@.  %s@." (Rv32_profile.name p)
-        (String.concat "," (Target_config.features (Rv32_profile.config p)))
+        (String.concat ","
+           (Rivet_target_features.Config.features (Rv32_profile.config p)))
         (Rv32_profile.elf_abi p).Elf.Riscv.arch)
     Rv32_profile.
       [

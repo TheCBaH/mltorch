@@ -14,4 +14,4 @@
  (name loop_bench_jsoo)
  (modes js)
  (modules loop_bench_program loop_bench_run loop_bench_jsoo)
- (libraries err_trace expr fmt loop_ir loop_js_exec native))
+ (libraries err_trace.err expr fmt loop_ir loop_js_exec native))

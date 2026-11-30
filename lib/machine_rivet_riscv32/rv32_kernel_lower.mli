@@ -9,7 +9,7 @@
     names off its own exports, which cannot start with a dot. *)
 
 module Rivet_form : sig
-  type t = { at : Rv32_kernel_item.At.t; error : Riscv32_encode.error }
+  type t = { at : Rv32_kernel_item.At.t; error : Rivet_riscv32_encode.error }
   (** The encoder refused an instruction. [error] is the encoder's own, with its
       detection origin. *)
 
@@ -59,7 +59,8 @@ val pp_error : error Fmt.t
 module Extension : sig
   type t
 
-  val make : feature:string -> Riscv_family_encode.Extensions.Validated.t -> t
+  val make :
+    feature:string -> Rivet_riscv_family_encode.Extensions.Validated.t -> t
   (** [feature] is the Rivet feature that enables [definition]'s rows, the one
       {!Rv32_kernel_insn.extension} names. *)
 
@@ -70,4 +71,6 @@ val module_ :
   ?extensions:Extension.t list ->
   profile:Rv32_profile.t ->
   Rv32_kernel.t ->
-  (Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_, error) Err.t
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
+    error )
+  Err.t

@@ -42,8 +42,13 @@ let backtrace_path_valid (e : string Err.Error.t) =
 
 let run () =
   print_endline "=== core ===";
-  let failed : (int, string) Err.t = Err.fail "boom" in
-  let bridged : (int, string) Err.t = Err.of_option "absent" None in
+  (* Made under [with_stacks]: the start-up policy captures no stack, and the
+     check below is about the stack path. *)
+  let failed, bridged =
+    Err.Config.with_config Err.Config.with_stacks (fun () ->
+        ( (Err.fail "boom" : (int, string) Err.t),
+          (Err.of_option "absent" None : (int, string) Err.t) ))
+  in
   let ok : (int, string) Err.t = Err.return 7 in
   List.iter
     (fun (label, r) ->

@@ -11,7 +11,7 @@
  (name machine_rivet_x86_64)
  (libraries
   elf
-  err_trace
+  err_trace.err
   fmt
   machine_ir
   machine_model
@@ -21,7 +21,7 @@
   rivet.driver_direct
   rivet.foundation
   rivet.image
-  rivet.native_exec
+  rivet-native-exec
   rivet.x86_64_encode
   rivet.x86_family_encode
   unix)

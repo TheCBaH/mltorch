@@ -3,7 +3,7 @@
 (library
  (name timm_fixture)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw

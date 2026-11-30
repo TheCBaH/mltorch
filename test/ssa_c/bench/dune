@@ -6,7 +6,7 @@
 (executable
  (name ssa_bundle_bench)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   loop_c_exec
   loop_ir

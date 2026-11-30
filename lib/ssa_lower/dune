@@ -8,4 +8,4 @@
 
 (library
  (name ssa_lower)
- (libraries core err_trace expr fmt native ssa_ir))
+ (libraries core err_trace.err expr fmt native ssa_ir))

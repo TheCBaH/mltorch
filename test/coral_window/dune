@@ -6,7 +6,7 @@
  (name coral_window_test)
  (libraries
   contraction
-  err_trace
+  err_trace.err
   fmt
   loop_ir
   native

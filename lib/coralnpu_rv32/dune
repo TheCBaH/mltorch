@@ -9,7 +9,7 @@
   coralnpu
   core
   elf
-  err_trace
+  err_trace.err
   fmt
   machine_rivet_riscv32
   rivet.asm_core

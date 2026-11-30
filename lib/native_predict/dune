@@ -10,4 +10,4 @@
 (library
  (name native_predict)
  (wrapped false)
- (libraries err_trace fmt native))
+ (libraries err_trace.err fmt native))

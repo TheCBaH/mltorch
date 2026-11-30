@@ -6,4 +6,10 @@
 
 (library
  (name attention_layer_block)
- (libraries attention_block contraction err_trace f32_math fmt norm_block))
+ (libraries
+  attention_block
+  contraction
+  err_trace.err
+  f32_math
+  fmt
+  norm_block))

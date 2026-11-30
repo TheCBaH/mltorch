@@ -4,7 +4,7 @@
 (library
  (name pt2_checkpoint_map_unix_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   pt2
   pt2_checkpoint_map

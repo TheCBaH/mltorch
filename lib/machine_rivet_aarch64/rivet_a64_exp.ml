@@ -9,9 +9,9 @@
 
 open Machine_ir
 module F = Rivet_a64_form
-module A = Aarch64_encode
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
+module A = Rivet_aarch64_encode
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
 
 let symbol = "exp"
 let data = "mltorch_exp_data"
@@ -19,7 +19,7 @@ let origin = F.origin
 let insn i = N.Instruction { insn = i; origin }
 let dir directive = N.Directive { directive; origin }
 let lbl name = N.Label { name; origin }
-let const n = Asm_core.Expr.Const (Foundation.Bigint.of_int64 n)
+let const n = Rivet_asm_core.Expr.Const (Rivet_foundation.Bigint.of_int64 n)
 
 (* The data block: the model's constants, then four scalars the code needs,
    then the table. *)
@@ -50,7 +50,7 @@ let module_ =
   let d n = A.Operand.Freg { A.Freg.num = n; double = true } in
   let xzr = x 31 in
   let imm n = F.imm (Int64.of_int n) in
-  let target name = A.Operand.Sym (Asm_core.Expr.Symbol name) in
+  let target name = A.Operand.Sym (Rivet_asm_core.Expr.Symbol name) in
   let at ?(base = 9) off =
     A.Operand.Mem
       {
@@ -68,8 +68,9 @@ let module_ =
   let text =
     [
       dir
-        (D.Section { name = ".text"; perms = Asm_core.Perms.rx; nobits = false });
-      dir (D.Align { boundary = 4 });
+        (D.Section
+           { name = ".text"; perms = Rivet_asm_core.Perms.rx; nobits = false });
+      dir (D.Align { boundary = 4; fill = None; max_skip = None });
       dir (D.Global { name = symbol });
       dir (D.Sym_type { name = symbol; kind = D.Function });
       lbl symbol;
@@ -104,7 +105,8 @@ let module_ =
           x 9;
           x 9;
           A.Operand.Sym
-            (Asm_core.Expr.Modifier ("lo12", Asm_core.Expr.Symbol data));
+            (Rivet_asm_core.Expr.Modifier
+               ("lo12", Rivet_asm_core.Expr.Symbol data));
         ];
       i A.Opcode.Ldr [ d 1; at one ];
       i A.Opcode.Fadd [ d 0; d 0; d 1 ];
@@ -116,7 +118,8 @@ let module_ =
           x 9;
           x 9;
           A.Operand.Sym
-            (Asm_core.Expr.Modifier ("lo12", Asm_core.Expr.Symbol data));
+            (Rivet_asm_core.Expr.Modifier
+               ("lo12", Rivet_asm_core.Expr.Symbol data));
         ];
       (* z = x * N/ln2; ki = z rounded half away from zero, kd = ki *)
       i A.Opcode.Ldr [ d 1; at (Word.of_int 0) ];
@@ -198,8 +201,8 @@ let module_ =
     [
       dir
         (D.Section
-           { name = ".rodata"; perms = Asm_core.Perms.ro; nobits = false });
-      dir (D.Align { boundary = 16 });
+           { name = ".rodata"; perms = Rivet_asm_core.Perms.ro; nobits = false });
+      dir (D.Align { boundary = 16; fill = None; max_skip = None });
       dir (D.Global { name = data });
       lbl data;
       dir (D.Data { width = 8; values = Array.to_list (Array.map const words) });

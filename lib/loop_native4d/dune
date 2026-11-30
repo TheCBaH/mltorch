@@ -9,4 +9,4 @@
 
 (library
  (name loop_native4d)
- (libraries err_trace loop_ir native native4d))
+ (libraries err_trace.err loop_ir native native4d))

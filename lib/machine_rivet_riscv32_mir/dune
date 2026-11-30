@@ -10,7 +10,7 @@
   contraction
   core
   coralnpu_kernels
-  err_trace
+  err_trace.err
   fmt
   machine_alloc
   machine_interp

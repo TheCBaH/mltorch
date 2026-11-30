@@ -18,7 +18,7 @@ let asm_of ~numerics g =
   E.close p;
   match T.compile_to_asm ~name:"model.c" source with
   | Ok asm -> asm
-  | Error e -> Fmt.failwith "%a" Compcert_embed.pp_error e
+  | Error e -> Fmt.failwith "%a" Rivet_compcert_embed.pp_error e
 
 let census text =
   match Err.payload (Asm_census.of_text Asm_census.Isa.Aarch64 text) with
@@ -61,7 +61,7 @@ let%expect_test "an injected double cast is caught by the census" =
   let asm body =
     match T.compile_to_asm ~name:"mutation.c" (unit_of body) with
     | Ok s -> s
-    | Error e -> Fmt.failwith "%a" Compcert_embed.pp_error e
+    | Error e -> Fmt.failwith "%a" Rivet_compcert_embed.pp_error e
   in
   Fmt.pr "binary32:  %s@." (census (asm "return a * b;"));
   Fmt.pr "injected:  %s@."

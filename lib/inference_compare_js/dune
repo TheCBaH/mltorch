@@ -9,7 +9,7 @@
 (library
  (name inference_compare_js)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_js_wire
   inference_compare_pt2

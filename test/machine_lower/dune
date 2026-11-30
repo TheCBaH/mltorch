@@ -3,7 +3,7 @@
 
 (library
  (name machine_lower_test)
- (libraries core err_trace expr fmt machine_ir machine_lower ssa_ir)
+ (libraries core err_trace.err expr fmt machine_ir machine_lower ssa_ir)
  (inline_tests)
  (preprocess
   (pps ppx_expect)))

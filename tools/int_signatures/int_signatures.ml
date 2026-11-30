@@ -264,6 +264,28 @@ let drop_alias_prefix s =
   go 0;
   Buffer.contents b
 
+(* [Err_trace.t] -> [Err.t]: the repo names err_trace's module through the
+   [err_trace.err] alias, and [ocamlc -i] prints the alias's target. *)
+let err_alias s =
+  let from = "Err_trace." and n = String.length s in
+  let k = String.length from in
+  let b = Buffer.create n in
+  let rec go i =
+    if i >= n then ()
+    else if
+      i + k <= n
+      && String.sub s i k = from
+      && (i = 0 || not (is_ident s.[i - 1] || s.[i - 1] = '.'))
+    then (
+      Buffer.add_string b "Err.";
+      go (i + k))
+    else (
+      Buffer.add_char b s.[i];
+      go (i + 1))
+  in
+  go 0;
+  Buffer.contents b
+
 (* The text [ocamlc -i] prints for [ml] (a path relative to [root]) in library
    directory [dir]: the library's object directories on the include path, its
    alias module opened as dune does, its external libraries as packages. *)
@@ -333,7 +355,7 @@ let inferred_text root dir ml =
   Sys.remove out;
   if code <> 0 then
     failwith (Printf.sprintf "%s: ocamlc -i failed:\n%s" ml text);
-  drop_alias_prefix text
+  err_alias (drop_alias_prefix text)
 
 let mls root dir =
   let rec go rel =

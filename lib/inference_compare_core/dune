@@ -7,7 +7,7 @@
 (library
  (name inference_compare_core)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_codecs
   inference_compare_extract

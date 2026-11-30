@@ -12,7 +12,7 @@
  (name loop_c_embed_compcert_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   loop_c_embed
   loop_c_embed_compcert

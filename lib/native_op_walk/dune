@@ -4,4 +4,4 @@
 
 (library
  (name native_op_walk)
- (libraries err_trace native walk_core))
+ (libraries err_trace.err native walk_core))

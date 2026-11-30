@@ -13,7 +13,7 @@
   inference_compare_sha256
   inference_compare_codecs
   pair_harness
-  err_trace
+  err_trace.err
   native
   unix
   pt2)
@@ -26,7 +26,7 @@
  (name inference_compare_compiled_test)
  (modules compiled_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_codecs
   inference_compare_compiled

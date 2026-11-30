@@ -9,7 +9,7 @@
   attention_layer_block
   contraction
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   norm_block

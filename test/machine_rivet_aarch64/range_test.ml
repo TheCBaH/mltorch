@@ -1,16 +1,16 @@
 (* Branch ranges. AArch64 declares no relaxation ladder, so a branch that cannot
    reach is a bind error, never a truncated word. *)
 
-open Asm_core
+open Rivet_asm_core
 module Image = Machine_rivet_aarch64.Rivet_a64_image
 
-let origin = Foundation.Origin.synthesized ~pass:"range_test" ()
+let origin = Rivet_foundation.Origin.synthesized ~pass:"range_test" ()
 
 (* [b.eq far] over [bytes] bytes of filler, and a return at [far]. *)
 let across ~cond bytes =
   let i op ops =
     Normalized_ast.Instruction
-      { insn = { Aarch64.Instruction.op; ops }; origin }
+      { insn = { Rivet_aarch64.Instruction.op; ops }; origin }
   in
   let d directive = Normalized_ast.Directive { directive; origin } in
   (* zero fill: a quarter of a million instructions would exhaust the stack of
@@ -23,17 +23,20 @@ let across ~cond bytes =
         d
           (Directive.Section
              { name = ".text"; perms = Perms.rx; nobits = false });
-        d (Directive.Align { boundary = 4 });
+        d (Directive.Align { boundary = 4; fill = None; max_skip = None });
         d (Directive.Global { name = "f" });
         Normalized_ast.Label { name = "f"; origin };
         (if cond then
-           i (Aarch64.Opcode.Bcond Aarch64.Cond.Eq)
-             [ Aarch64.Operand.Sym (Expr.Symbol "far") ]
-         else i Aarch64.Opcode.B [ Aarch64.Operand.Sym (Expr.Symbol "far") ]);
+           i (Rivet_aarch64.Opcode.Bcond Rivet_aarch64.Cond.Eq)
+             [ Rivet_aarch64.Operand.Sym (Expr.Symbol "far") ]
+         else
+           i Rivet_aarch64.Opcode.B
+             [ Rivet_aarch64.Operand.Sym (Expr.Symbol "far") ]);
       ]
       @ filler
       @ [
-          Normalized_ast.Label { name = "far"; origin }; i Aarch64.Opcode.Ret [];
+          Normalized_ast.Label { name = "far"; origin };
+          i Rivet_aarch64.Opcode.Ret [];
         ];
   }
 

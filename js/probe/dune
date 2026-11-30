@@ -15,13 +15,13 @@
  (name probes_pure)
  (wrapped false)
  (modules probe_walk_core probe_core probe_js_ast)
- (libraries walk_core core err_trace fmt js_ast jsont))
+ (libraries walk_core core err_trace.err fmt js_ast jsont))
 
 (library
  (name probes_native)
  (wrapped false)
  (modules probe_tensor_json probe_native)
- (libraries probes_pure native native_op_walk walk_core core err_trace))
+ (libraries probes_pure native native_op_walk walk_core core err_trace.err))
 
 ; A THIRD library, for the same reason there is a second one: it records a real
 ; boundary rather than grouping by convenience. Everything here reaches PyTorch
@@ -37,7 +37,7 @@
  (libraries
   probes_pure
   core
-  err_trace
+  err_trace.err
   fmt
   pt2
   pt2_safetensors
@@ -93,7 +93,7 @@
  (name order_probe)
  (modes exe byte)
  (modules order_probe)
- (libraries expr err_trace))
+ (libraries expr err_trace.err))
 
 ; The tail-call conversion's plain-value probe (see probe_expr.ml and .ai/):
 ; native/jsoo/Melange all build this same source; `make expr_probe.runtest`
@@ -127,4 +127,4 @@
 (executable
  (name safetensors_path)
  (modules safetensors_path)
- (libraries err_trace fmt pt2_safetensors_unix))
+ (libraries err_trace.err fmt pt2_safetensors_unix))

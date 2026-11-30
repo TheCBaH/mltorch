@@ -75,7 +75,8 @@ let successors t k =
 
 let target = function
   | Item.Branch { label; _ } -> Some label
-  | Item.Insn { mnemonic = "j"; ops = [ Op.Sym (Asm_core.Expr.Symbol l) ] } ->
+  | Item.Insn
+      { mnemonic = "j"; ops = [ Op.Sym (Rivet_asm_core.Expr.Symbol l) ] } ->
       Some l
   | _ -> None
 
@@ -101,7 +102,8 @@ let mentions names run =
       | Item.Insn { ops; _ } ->
           List.exists
             (function
-              | Op.Sym (Asm_core.Expr.Symbol n) -> List.mem n names | _ -> false)
+              | Op.Sym (Rivet_asm_core.Expr.Symbol n) -> List.mem n names
+              | _ -> false)
             ops
       | Item.Branch _ | Item.Label _ -> false)
     run
@@ -249,7 +251,10 @@ let split t ~name chosen =
                 Item.Label over;
               ]
           | Item.Insn
-              { mnemonic = "j"; ops = [ Op.Sym (Asm_core.Expr.Symbol l) ] }
+              {
+                mnemonic = "j";
+                ops = [ Op.Sym (Rivet_asm_core.Expr.Symbol l) ];
+              }
             when not (List.mem l own) ->
               [ jump (export l) ]
           | it -> [ it ]

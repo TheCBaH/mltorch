@@ -19,7 +19,7 @@
  (libraries
   bytesrw
   core
-  err_trace
+  err_trace.err
   expr_js
   fmt
   jsont

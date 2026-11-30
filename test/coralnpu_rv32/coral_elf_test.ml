@@ -49,22 +49,22 @@ let build ?(move = Fun.id) p slots =
   in
   let segments =
     List.map
-      (fun (s : Image.segment_plan) ->
+      (fun (s : Rivet_image.segment_plan) ->
         {
           Coral_layout.Segment.align = Int64.of_int s.alignment;
           executable = s.perms.execute;
           name = s.seg_name;
           size = Int64.of_int (s.init_size + s.zero_fill);
         })
-      (Image.plan_of laid).segments
+      (Rivet_image.plan_of laid).segments
   in
   let l =
     or_fail Coral_layout.pp_error
       (Err.payload (Coral_layout.place p segments slots))
   in
   let l = move l in
-  match Image.bind_image laid ~addresses:l.segments with
-  | Error e -> Error (Foundation.Diag.render e)
+  match Rivet_image.bind_image laid ~addresses:l.segments with
+  | Error e -> Error (Rivet_foundation.Diag.render e)
   | Ok image ->
       Result.map_error
         (Fmt.str "%a" Coral_elf.pp_error)
@@ -115,7 +115,7 @@ let%expect_test "an image per profile" =
     fromhost_ready  0x00010100 size 8
     _start          0x00000000 size 16
     kernel          0x00000010 size 16
-    table           0x00010000 size 16
+    table           0x00010000 size 12
     -- tiny-rtl
     entry 0x0 flags 0x2
     LOAD vaddr 0x00000000 filesz 256 memsz 256 flags 5
@@ -126,7 +126,7 @@ let%expect_test "an image per profile" =
     fromhost_ready  0x00010100 size 8
     _start          0x00000000 size 16
     kernel          0x00000010 size 16
-    table           0x00010000 size 16 |}]
+    table           0x00010000 size 12 |}]
 
 (* A layout that put data in RAM: refused on the RTL profile, whose manifest
    leaves its RAM's host_load unknown, and accepted on MPACT. *)
@@ -152,7 +152,7 @@ let%expect_test "a segment outside the loadable regions" =
   [%expect
     {|
     tiny-mpact: written
-    tiny-rtl: segment .data (16 bytes at 0x20000000) is outside every loadable region |}]
+    tiny-rtl: segment .data (12 bytes at 0x20000000) is outside every loadable region |}]
 
 (* The runtime around a kernel: the layout settles, and a slot too large for
    DTCM goes to RAM. *)

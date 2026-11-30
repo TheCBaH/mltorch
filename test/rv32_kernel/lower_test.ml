@@ -118,8 +118,8 @@ let samples =
   ]
 
 let rivet_string = function
-  | Asm_core.Normalized_ast.Instruction { insn; _ } ->
-      Fmt.str "%a" Riscv32_encode.Instruction.pp insn
+  | Rivet_asm_core.Normalized_ast.Instruction { insn; _ } ->
+      Fmt.str "%a" Rivet_riscv32_encode.Instruction.pp insn
   | _ -> assert false
 
 let lower_profile = Rv32_profile.Rv32imf_zve32f_zvfbfwma_ilp32f
@@ -135,7 +135,7 @@ let%expect_test "each variant lowers to the form Rv32_asm makes" =
       match lower items with
       | Error e -> Fmt.pr "REFUSED: %a@." Lower.pp_error e
       | Ok m -> (
-          match m.Asm_core.Normalized_ast.items with
+          match m.Rivet_asm_core.Normalized_ast.items with
           | [ _; got ] ->
               if rivet_string got <> rivet_string expected then
                 Fmt.pr "DIFFERS: %s vs %s@." (rivet_string got)
@@ -179,7 +179,7 @@ let%expect_test "the error's detection origin is Rivet's, not the adapter's" =
         |> Option.map (Fmt.str "%a" Err.Source.pp)
       in
       Fmt.pr "%s@." (Option.value source ~default:"no source"));
-  [%expect {| targets/riscv_family/riscv_family_encode.ml:490:25-32 |}]
+  [%expect {| targets/riscv_family/rivet_riscv_family_encode.ml:499:25-32 |}]
 
 let plan items =
   match lower items with
@@ -256,11 +256,11 @@ let%expect_test "a bss panel and its address lower to directives" =
   | Ok m ->
       List.iter
         (function
-          | Asm_core.Normalized_ast.Directive { directive; _ } ->
-              Fmt.pr "directive %a@." Asm_core.Directive.pp directive
+          | Rivet_asm_core.Normalized_ast.Directive { directive; _ } ->
+              Fmt.pr "directive %a@." Rivet_asm_core.Directive.pp directive
           | Label { name; _ } -> Fmt.pr "label %s@." name
           | Instruction _ -> Fmt.pr "instruction@.")
-        m.Asm_core.Normalized_ast.items);
+        m.Rivet_asm_core.Normalized_ast.items);
   [%expect
     {|
     directive section .text r-x

@@ -5,4 +5,4 @@
 
 (library
  (name inference_compare_js_wire)
- (libraries err_trace native))
+ (libraries err_trace.err native))

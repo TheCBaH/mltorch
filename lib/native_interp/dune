@@ -5,4 +5,10 @@
 (library
  (name native_interp)
  (wrapped false)
- (libraries err_trace native native_graph pt2 pytorch_types schema_runtime))
+ (libraries
+  err_trace.err
+  native
+  native_graph
+  pt2
+  pytorch_types
+  schema_runtime))

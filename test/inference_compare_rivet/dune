@@ -7,7 +7,7 @@
  (name inference_compare_rivet_test)
  (modules rivet_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   inference_compare_generated_test
   inference_compare_pt2

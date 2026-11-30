@@ -49,7 +49,7 @@ val module_ :
   ?mutation:Mutation.t ->
   ?plan:Coral_transfer.Transfer_plan.Witness.t ->
   Contraction.t ->
-  ( Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_,
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Kernel_refusal.t )
   result
 (** The function under {!symbol}, or why it cannot be made (a seed the kernel

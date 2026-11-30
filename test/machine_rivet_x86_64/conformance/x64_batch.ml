@@ -8,9 +8,9 @@ open Machine_ir
 open Machine_target_x86_64
 module Loc = Mir_phys.Loc
 module F = Machine_rivet_x86_64.Rivet_x64_form
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
-module Fam = X86_family_encode
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
+module Fam = Rivet_x86_family_encode
 open X64_forms
 open X64_model
 
@@ -249,8 +249,9 @@ let build_inner ?mutation (f : X64_forms.t) (vs : vector list) =
   let text =
     [
       dir
-        (D.Section { name = ".text"; perms = Asm_core.Perms.rx; nobits = false });
-      dir (D.Align { boundary = 16 });
+        (D.Section
+           { name = ".text"; perms = Rivet_asm_core.Perms.rx; nobits = false });
+      dir (D.Align { boundary = 16; fill = None; max_skip = None });
       dir (D.Global { name = "_start" });
       lbl "_start";
       i "leaq"
@@ -260,7 +261,7 @@ let build_inner ?mutation (f : X64_forms.t) (vs : vector list) =
               Fam.Mem.base = Some Fam.rip_reg;
               index = None;
               scale = 1;
-              disp = Fam.Disp.Sym (Asm_core.Expr.Symbol records);
+              disp = Fam.Disp.Sym (Rivet_asm_core.Expr.Symbol records);
             };
           reg "r12";
         ];
@@ -277,7 +278,7 @@ let build_inner ?mutation (f : X64_forms.t) (vs : vector list) =
         i "movq" [ reg "rax"; mem off_out_flags ];
         i "addq" [ F.imm (Int64.of_int stride); reg "r12" ];
         i "subq" [ F.imm 1L; reg "r13" ];
-        i "jne" [ Fam.Operand.Sym (Asm_core.Expr.Symbol "loop") ];
+        i "jne" [ Fam.Operand.Sym (Rivet_asm_core.Expr.Symbol "loop") ];
         i "movl" [ F.imm 1L; reg "eax" ];
         i "movl" [ F.imm 1L; reg "edi" ];
         i "leaq"
@@ -287,7 +288,7 @@ let build_inner ?mutation (f : X64_forms.t) (vs : vector list) =
                 Fam.Mem.base = Some Fam.rip_reg;
                 index = None;
                 scale = 1;
-                disp = Fam.Disp.Sym (Asm_core.Expr.Symbol records);
+                disp = Fam.Disp.Sym (Rivet_asm_core.Expr.Symbol records);
               };
             reg "rsi";
           ];
@@ -300,14 +301,15 @@ let build_inner ?mutation (f : X64_forms.t) (vs : vector list) =
   in
   let words =
     List.init (total / 8) (fun w ->
-        Asm_core.Expr.Const
-          (Foundation.Bigint.of_int64 (Bytes.get_int64_le data (w * 8))))
+        Rivet_asm_core.Expr.Const
+          (Rivet_foundation.Bigint.of_int64 (Bytes.get_int64_le data (w * 8))))
   in
   let data_items =
     [
       dir
-        (D.Section { name = ".data"; perms = Asm_core.Perms.rw; nobits = false });
-      dir (D.Align { boundary = 16 });
+        (D.Section
+           { name = ".data"; perms = Rivet_asm_core.Perms.rw; nobits = false });
+      dir (D.Align { boundary = 16; fill = None; max_skip = None });
       dir (D.Global { name = records });
       lbl records;
       dir (D.Data { width = 8; values = words });

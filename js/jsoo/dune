@@ -51,4 +51,9 @@
  (name pt2_run)
  (modes js)
  (modules pt2_run)
- (libraries err_trace infer_report native_interp_js native_predict_js pt2))
+ (libraries
+  err_trace.err
+  infer_report
+  native_interp_js
+  native_predict_js
+  pt2))

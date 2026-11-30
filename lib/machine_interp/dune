@@ -7,4 +7,4 @@
 
 (library
  (name machine_interp)
- (libraries core err_trace expr fmt machine_ir))
+ (libraries core err_trace.err expr fmt machine_ir))

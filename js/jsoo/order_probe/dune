@@ -10,4 +10,4 @@
  (name order_probe)
  (modes js)
  (modules order_probe expr)
- (libraries expr_js err_trace))
+ (libraries expr_js err_trace.err))

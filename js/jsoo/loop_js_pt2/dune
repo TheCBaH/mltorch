@@ -6,7 +6,7 @@
  (modes js)
  (modules loop_js_pt2)
  (libraries
-  err_trace
+  err_trace.err
   infer_report
   loop_bundle_exec_js
   loop_ir_js

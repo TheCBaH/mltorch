@@ -3,7 +3,7 @@
 
 (library
  (name arena_eval_test)
- (libraries arena_eval err_trace fmt interval_alloc native)
+ (libraries arena_eval err_trace.err fmt interval_alloc native)
  (inline_tests)
  (preprocess
   (pps ppx_expect)))

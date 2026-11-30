@@ -248,19 +248,20 @@ let entry_items ~kernel =
     insn "ret" [];
   ]
 
-let const_expr n = Asm_core.Expr.Const (Foundation.Bigint.of_int64 n)
+let const_expr n =
+  Rivet_asm_core.Expr.Const (Rivet_foundation.Bigint.of_int64 n)
 
 let data_items (s : Art.Symbol.t) =
   match s.Art.Symbol.kind with
   | Art.Symbol.Data { align; section = Art.Section.Rodata bytes; _ } ->
       let name = s.Art.Symbol.name in
       [
-        A.section ".rodata" Asm_core.Perms.ro false;
+        A.section ".rodata" Rivet_asm_core.Perms.ro false;
         A.align (Int64.to_int align);
         A.global name;
         A.label name;
         A.dir
-          (Asm_core.Directive.Data
+          (Rivet_asm_core.Directive.Data
              {
                width = 1;
                values =

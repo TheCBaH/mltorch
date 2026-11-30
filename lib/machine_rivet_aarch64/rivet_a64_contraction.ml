@@ -10,9 +10,9 @@
    numerics, are typed refusals. *)
 
 module F = Rivet_a64_form
-module A = Aarch64_encode
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
+module A = Rivet_aarch64_encode
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
 module C = Contraction
 module R = Rivet_a64_refusal
 
@@ -85,7 +85,7 @@ let function_items ?mutation esc (d : C.t) =
         pre = true;
       }
   in
-  let target l = A.Operand.Sym (Asm_core.Expr.Symbol l) in
+  let target l = A.Operand.Sym (Rivet_asm_core.Expr.Symbol l) in
   let load rd v = List.map insn (F.materialize (reg rd) v) in
   (* [rd] advanced by [step] bytes *)
   let advance rd step =
@@ -131,8 +131,9 @@ let function_items ?mutation esc (d : C.t) =
   in
   [
     dir
-      (D.Section { name = ".text"; perms = Asm_core.Perms.rx; nobits = false });
-    dir (D.Align { boundary = 4 });
+      (D.Section
+         { name = ".text"; perms = Rivet_asm_core.Perms.rx; nobits = false });
+    dir (D.Align { boundary = 4; fill = None; max_skip = None });
     dir (D.Global { name });
     dir (D.Sym_type { name; kind = D.Function });
     lbl name;
@@ -169,10 +170,10 @@ let function_items ?mutation esc (d : C.t) =
            {
              name;
              size =
-               Asm_core.Expr.Binary
-                 ( Asm_core.Expr.Sub,
-                   Asm_core.Expr.Current_location,
-                   Asm_core.Expr.Symbol name );
+               Rivet_asm_core.Expr.Binary
+                 ( Rivet_asm_core.Expr.Sub,
+                   Rivet_asm_core.Expr.Current_location,
+                   Rivet_asm_core.Expr.Symbol name );
            });
     ]
 

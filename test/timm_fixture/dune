@@ -1,7 +1,7 @@
 (test
  (name contract_test)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   pt2
   pt2_checkpoint_map

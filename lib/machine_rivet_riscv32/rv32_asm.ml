@@ -2,11 +2,12 @@
    the encoder's surface constructor (a mnemonic and typed operands, never
    assembly text). *)
 
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
-module E = Riscv32_encode
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
+module E = Rivet_riscv32_encode
 
-let origin = Foundation.Origin.synthesized ~pass:"machine_rivet_riscv32" ()
+let origin =
+  Rivet_foundation.Origin.synthesized ~pass:"machine_rivet_riscv32" ()
 
 exception Refused of string
 
@@ -15,14 +16,14 @@ let reg name =
   | Some r -> E.Operand.Reg r
   | None -> raise (Refused ("register " ^ name))
 
-let imm n = E.Operand.Imm (Foundation.Bigint.of_int n)
-let const n = Asm_core.Expr.Const (Foundation.Bigint.of_int n)
-let sym name = E.Operand.Sym (Asm_core.Expr.Symbol name)
+let imm n = E.Operand.Imm (Rivet_foundation.Bigint.of_int n)
+let const n = Rivet_asm_core.Expr.Const (Rivet_foundation.Bigint.of_int n)
+let sym name = E.Operand.Sym (Rivet_asm_core.Expr.Symbol name)
 
 let sym_at name off =
   E.Operand.Sym
-    (Asm_core.Expr.Binary
-       (Asm_core.Expr.Add, Asm_core.Expr.Symbol name, const off))
+    (Rivet_asm_core.Expr.Binary
+       (Rivet_asm_core.Expr.Add, Rivet_asm_core.Expr.Symbol name, const off))
 
 (* [off(base)]. *)
 let mem base off =
@@ -41,11 +42,11 @@ let insn mnemonic ops =
 let dir directive = N.Directive { directive; origin }
 let label name = N.Label { name; origin }
 let global name = dir (D.Global { name })
-let align boundary = dir (D.Align { boundary })
+let align boundary = dir (D.Align { boundary; fill = None; max_skip = None })
 let section name perms nobits = dir (D.Section { name; perms; nobits })
-let text = section ".text" Asm_core.Perms.rx false
-let data = section ".data" Asm_core.Perms.rw false
-let bss = section ".bss" Asm_core.Perms.rw true
+let text = section ".text" Rivet_asm_core.Perms.rx false
+let data = section ".data" Rivet_asm_core.Perms.rw false
+let bss = section ".bss" Rivet_asm_core.Perms.rw true
 let zero length = dir (D.Zero { length })
 let words values = dir (D.Data { width = 4; values = List.map const values })
 

@@ -8,7 +8,7 @@
 (library
  (name loop_wasm_host_js)
  (libraries
-  err_trace
+  err_trace.err
   expr_js
   fmt
   js_of_ocaml

@@ -5,4 +5,4 @@
 
 (library
  (name loop_bundle_exec)
- (libraries err_trace fmt js_ast js_of_ocaml loop_ir loop_js_exec native))
+ (libraries err_trace.err fmt js_ast js_of_ocaml loop_ir loop_js_exec native))

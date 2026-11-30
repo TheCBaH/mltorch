@@ -62,7 +62,9 @@ val rvv_module :
   ?mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
   ?plan:Coral_transfer.Transfer_plan.Witness.t ->
   Contraction.t ->
-  (Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_, string) result
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
+    string )
+  result
 
 val helper_modules :
   ?kernel_mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
@@ -71,17 +73,17 @@ val helper_modules :
     (Coral_transfer.Transfer_plan.Witness.t option, string) result) ->
   ?other:
     (Contraction.t ->
-    ( Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_,
+    ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
       string )
     result
     option) ->
   ?attention:
     (Attention_block.t ->
-    ( Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_,
+    ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
       string )
     result) ->
   ('a, 'b) Art.t ->
-  ( Riscv32_encode.Instruction.t Asm_core.Normalized_ast.module_ list,
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_ list,
     string )
   result
 

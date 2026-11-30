@@ -20,13 +20,16 @@ let lower ?(profile = K.rv32_profile) ~extensions i =
 
 (* The one word a single-instruction kernel lowers to. *)
 let word m =
-  match m.Asm_core.Normalized_ast.items with
+  match m.Rivet_asm_core.Normalized_ast.items with
   | [
    _;
    Directive
-     { directive = Data { width = 4; values = [ Asm_core.Expr.Const n ] }; _ };
+     {
+       directive = Data { width = 4; values = [ Rivet_asm_core.Expr.Const n ] };
+       _;
+     };
   ] ->
-      Option.get (Foundation.Bigint.to_int64_opt n)
+      Option.get (Rivet_foundation.Bigint.to_int64_opt n)
   | _ -> failwith "not one word"
 
 let zvt = match K.zvt with Ok x -> x | Error e -> failwith e

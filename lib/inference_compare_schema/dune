@@ -10,4 +10,4 @@
 
 (library
  (name inference_compare_schema)
- (libraries err_trace fmt jsont jsont.bytesrw))
+ (libraries err_trace.err fmt jsont jsont.bytesrw))

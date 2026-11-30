@@ -6,7 +6,7 @@
 (library
  (name me_bytes_test)
  (modules me_bytes_test)
- (libraries core err_trace model_explorer_export)
+ (libraries core err_trace.err model_explorer_export)
  (inline_tests
   (modes best js))
  (preprocess
@@ -15,7 +15,7 @@
 (library
  (name me_limits_test)
  (modules me_limits_test)
- (libraries core err_trace model_explorer_export pt2)
+ (libraries core err_trace.err model_explorer_export pt2)
  (inline_tests
   (modes best js))
  (preprocess
@@ -24,7 +24,7 @@
 (library
  (name me_diagnostic_test)
  (modules me_diagnostic_test)
- (libraries core err_trace jsont jsont.bytesrw model_explorer_export)
+ (libraries core err_trace.err jsont jsont.bytesrw model_explorer_export)
  (inline_tests
   (modes best js))
  (preprocess
@@ -33,7 +33,7 @@
 (library
  (name me_ids_test)
  (modules me_ids_test)
- (libraries core err_trace fmt model_explorer_export native native_graph)
+ (libraries core err_trace.err fmt model_explorer_export native native_graph)
  (inline_tests
   (modes best js))
  (preprocess
@@ -42,7 +42,7 @@
 (library
  (name me_flow_test)
  (modules me_flow_test)
- (libraries core err_trace fmt model_explorer_export native)
+ (libraries core err_trace.err fmt model_explorer_export native)
  (inline_tests
   (modes best js))
  (preprocess
@@ -53,7 +53,7 @@
  (modules me_session_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw
@@ -70,7 +70,7 @@
  (modules me_pt2_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   model_explorer_export
   native
@@ -84,7 +84,13 @@
 (library
  (name me_build_test)
  (modules me_build_test)
- (libraries core err_trace fmt model_explorer model_explorer_export native)
+ (libraries
+  core
+  err_trace.err
+  fmt
+  model_explorer
+  model_explorer_export
+  native)
  (inline_tests
   (modes best js))
  (preprocess
@@ -95,7 +101,7 @@
  (modules me_source_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   model_explorer
   model_explorer_export
@@ -118,7 +124,13 @@
 (library
  (name me_verify_test)
  (modules me_verify_test)
- (libraries core err_trace fmt model_explorer model_explorer_export native)
+ (libraries
+  core
+  err_trace.err
+  fmt
+  model_explorer
+  model_explorer_export
+  native)
  (inline_tests
   (modes best js))
  (preprocess
@@ -129,7 +141,7 @@
  (modules me_classify_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   model_explorer_export
   native
@@ -143,7 +155,14 @@
 (library
  (name me_wire_limits_test)
  (modules me_wire_limits_test)
- (libraries core err_trace fmt jsont jsont.bytesrw model_explorer_export pt2)
+ (libraries
+  core
+  err_trace.err
+  fmt
+  jsont
+  jsont.bytesrw
+  model_explorer_export
+  pt2)
  (inline_tests
   (modes best js))
  (preprocess
@@ -154,7 +173,7 @@
  (modules me_request_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw
@@ -170,7 +189,7 @@
  (modules me_response_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw
@@ -186,7 +205,7 @@
  (modules me_export_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw
@@ -202,7 +221,7 @@
  (modules me_detail_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   jsont
@@ -220,7 +239,13 @@
 (library
  (name me_kernel_test)
  (modules me_kernel_test)
- (libraries core err_trace fmt model_explorer model_explorer_export native)
+ (libraries
+  core
+  err_trace.err
+  fmt
+  model_explorer
+  model_explorer_export
+  native)
  (inline_tests
   (modes best js))
  (preprocess

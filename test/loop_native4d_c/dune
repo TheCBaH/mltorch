@@ -11,7 +11,7 @@
  (name loop_native4d_c_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   loop_c_exec
   loop_ir

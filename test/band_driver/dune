@@ -8,7 +8,7 @@
   band_driver
   band_schedule
   contraction
-  err_trace
+  err_trace.err
   f32_math
   fmt
   machine_ir
@@ -29,7 +29,7 @@
  (libraries
   band_driver
   band_schedule
-  err_trace
+  err_trace.err
   f32_math
   fmt
   machine_ir

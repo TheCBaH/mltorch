@@ -109,9 +109,10 @@ let run ?(sram = false) ?(pad = 0) ?(fill = '\000') ?args
       retired = o.Coral_run.minstret;
       segments =
         List.map
-          (fun (g : Image.segment) ->
-            (g.Image.name, String.length g.Image.bytes + g.Image.zero_fill))
-          image.Coral_image.image.Image.segments;
+          (fun (g : Rivet_image.segment) ->
+            ( g.Rivet_image.name,
+              String.length g.Rivet_image.bytes + g.Rivet_image.zero_fill ))
+          image.Coral_image.image.Rivet_image.segments;
     }
 
 let f32_bytes xs =

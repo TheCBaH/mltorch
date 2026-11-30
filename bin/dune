@@ -1,12 +1,12 @@
 (executable
  (name inline_test_libraries)
  (modules inline_test_libraries)
- (libraries err_trace unix))
+ (libraries err_trace.err unix))
 
 (executable
  (name schema_gen)
  (modules schema_gen)
- (libraries err_trace pytorch_schema))
+ (libraries err_trace.err pytorch_schema))
 
 (executable
  (name pt2_census)
@@ -59,7 +59,7 @@
 (executable
  (name pt2_spec_gen)
  (modules pt2_spec_gen)
- (libraries core err_trace pt2 pt2_spec_gen))
+ (libraries core err_trace.err pt2 pt2_spec_gen))
 
 ; CLI wrapper around the existing generated ATen-vs-native walk modules
 ; (lib/aten_op_walk, see the `.ai/` native walk design) — same machinery
@@ -91,7 +91,7 @@
  (libraries
   cmdliner
   core
-  err_trace
+  err_trace.err
   err_host
   jsont
   jsont.bytesrw
@@ -122,7 +122,7 @@
   arena_eval
   cmdliner
   core
-  err_trace
+  err_trace.err
   err_host
   fmt
   interval_alloc
@@ -143,7 +143,7 @@
  (libraries
   cmdliner
   core
-  err_trace
+  err_trace.err
   err_host
   fmt
   jsont
@@ -161,7 +161,7 @@
  (modules pt2_json_model_support)
  (libraries
   core
-  err_trace
+  err_trace.err
   err_host
   jsont
   jsont.bytesrw
@@ -174,7 +174,7 @@
  (modules aten_graph_ref)
  (libraries
   core
-  err_trace
+  err_trace.err
   interp
   jsont
   jsont.bytesrw
@@ -190,7 +190,7 @@
  (name loop_c_pt2)
  (modules loop_c_pt2)
  (libraries
-  err_trace
+  err_trace.err
   infer_report
   loop_c_exec
   loop_ir
@@ -207,7 +207,7 @@
  (name loop_wasm_pt2)
  (modules loop_wasm_pt2)
  (libraries
-  err_trace
+  err_trace.err
   infer_report
   loop_c_exec
   loop_ir
@@ -228,7 +228,7 @@
  (name machine_model_census)
  (modules machine_model_census)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   loop_ir
   machine_ir
@@ -246,12 +246,12 @@
 (executable
  (name ssa_vector_census)
  (modules ssa_vector_census)
- (libraries err_trace fmt loop_ir native native_interp pt2 ssa_backends))
+ (libraries err_trace.err fmt loop_ir native native_interp pt2 ssa_backends))
 
 (executable
  (name loop_vector_census)
  (modules loop_vector_census)
- (libraries err_trace fmt loop_ir native native_interp pt2))
+ (libraries err_trace.err fmt loop_ir native native_interp pt2))
 
 ; The native C benchmark of binary64 against binary32 SIMD kernels (see the
 ; header of loop_fp32_bench.ml). MANUAL: `make fp32.bench`, never in runtest.
@@ -261,7 +261,7 @@
  (modules loop_fp32_bench)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   loop_c_exec
   loop_ir
@@ -279,7 +279,7 @@
  (modules machine_rivet_a64_census)
  (libraries
   asm_census
-  err_trace
+  err_trace.err
   fmt
   loop_ir
   machine_model
@@ -302,7 +302,7 @@
  (name machine_rivet_x64_census)
  (modules machine_rivet_x64_census)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   loop_ir
   machine_ir
@@ -329,7 +329,7 @@
  (libraries
   contraction
   core
-  err_trace
+  err_trace.err
   fmt
   loop_ir
   machine_ir
@@ -351,7 +351,7 @@
 (executable
  (name coral_capacity_census)
  (modules coral_capacity_census)
- (libraries core err_trace fmt loop_ir native native_interp pt2))
+ (libraries core err_trace.err fmt loop_ir native native_interp pt2))
 
 ; A model's convolutions and linears by class, with multiply-add shares. MANUAL,
 ; needs the model data.
@@ -359,7 +359,7 @@
 (executable
  (name conv_census)
  (modules conv_census)
- (libraries core err_trace fmt loop_ir native native_interp pt2))
+ (libraries core err_trace.err fmt loop_ir native native_interp pt2))
 
 ; A model on a Coral NPU simulator: every invocation an image with its
 ; tensors in RAM, its matrix products optionally generated helper calls, its
@@ -372,7 +372,7 @@
  (libraries
   coralnpu
   core
-  err_trace
+  err_trace.err
   fmt
   loop_ir
   machine_model
@@ -395,7 +395,7 @@
  (name transformers_map_check)
  (modules transformers_map_check)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw
@@ -408,17 +408,17 @@
 (executable
  (name transformers_source)
  (modules transformers_source)
- (libraries err_trace fmt transformers_metadata unix))
+ (libraries err_trace.err fmt transformers_metadata unix))
 
 (executable
  (name transformers_cohort)
  (modules transformers_cohort)
- (libraries err_trace fmt transformers_metadata pt2_fixture_unix unix))
+ (libraries err_trace.err fmt transformers_metadata pt2_fixture_unix unix))
 
 (executable
  (name transformers_assets)
  (modules transformers_assets)
- (libraries err_trace fmt transformers_metadata pt2_fixture_unix unix))
+ (libraries err_trace.err fmt transformers_metadata pt2_fixture_unix unix))
 
 ; Fetch and open the released checkpoint fixtures a cohort manifest pins. See
 ; lib/pt2_fixture_unix. `fetch` goes to the network (curl, HTTPS only);
@@ -428,7 +428,7 @@
  (name transformers_fixture)
  (modules transformers_fixture)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   pt2
   pt2_checkpoint_map
@@ -443,7 +443,7 @@
  (name transformers_replay)
  (modules transformers_replay)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   pt2_fixture
   pt2_fixture_aten_replay
@@ -457,7 +457,7 @@
  (name transformers_matrix)
  (modules transformers_matrix)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   transformers_metadata
   transformers_reports
@@ -471,7 +471,7 @@
  (name transformers_policies)
  (modules transformers_policies)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   transformers_metadata
   transformers_reports
@@ -481,7 +481,7 @@
  (name transformers_tasks)
  (modules transformers_tasks)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   jsont
   transformers_metadata
@@ -500,7 +500,7 @@
  (libraries
   transformers_tasks
   transformers_metadata
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw
@@ -519,7 +519,7 @@
  (name transformers_generate_demo)
  (modules transformers_generate_demo)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   native
   native_interp
@@ -541,7 +541,7 @@
   transformers_tasks
   transformers_metadata
   clip_input
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw
@@ -562,7 +562,7 @@
   transformers_tasks
   transformers_metadata
   clip_input
-  err_trace
+  err_trace.err
   fmt
   jsont
   jsont.bytesrw
@@ -603,7 +603,7 @@
  (name timm_fixture_tool)
  (modules timm_fixture_tool)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   native_interp
   pt2
@@ -623,7 +623,7 @@
  (modules asm_census_pt2)
  (libraries
   asm_census
-  err_trace
+  err_trace.err
   fmt
   loop_c_embed
   loop_c_embed_compcert

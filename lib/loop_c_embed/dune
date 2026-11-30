@@ -5,4 +5,4 @@
 
 (library
  (name loop_c_embed)
- (libraries err_trace fmt loop_c_exec loop_ir native unix))
+ (libraries err_trace.err fmt loop_c_exec loop_ir native unix))

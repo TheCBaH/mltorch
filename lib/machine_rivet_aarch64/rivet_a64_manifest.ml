@@ -35,9 +35,9 @@ let digest_of modul =
   Digest.to_hex
     (Digest.string
        (Fmt.str "%a"
-          (Asm_core.Gnu_module.pp
-             { Asm_core.Gnu_module.type_char = '%' }
-             ~instruction:Aarch64_encode.Instruction.pp_gnu)
+          (Rivet_asm_core.Gnu_module.pp
+             { Rivet_asm_core.Gnu_module.type_char = '%' }
+             ~instruction:Rivet_aarch64_encode.Instruction.pp_gnu)
           modul))
 
 (* The owned helper's code, the same in every process. *)
@@ -80,9 +80,9 @@ let make ~runtime ~binding artifact =
       Digest.to_hex
         (Digest.string
            (Fmt.str "%a"
-              (Asm_core.Gnu_module.pp
-                 { Asm_core.Gnu_module.type_char = '%' }
-                 ~instruction:Aarch64_encode.Instruction.pp_gnu)
+              (Rivet_asm_core.Gnu_module.pp
+                 { Rivet_asm_core.Gnu_module.type_char = '%' }
+                 ~instruction:Rivet_aarch64_encode.Instruction.pp_gnu)
               modul));
   }
 

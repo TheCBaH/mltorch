@@ -3,9 +3,10 @@
 Libraries: err_host
 Status: 2026-11-12 — ownership recorded; the body was not re-audited against the code
 
-The repo's recoverable-error framework is `Err`, the single module of the
-`err_trace` opam package (installed from upstream main by the devcontainer; its
-melange build is `err_trace-melange`). It replaced `lib/core`'s hand-rolled `Core.Error.t` / `Core.result`.
+The repo's recoverable-error framework is `Err`: the `err_trace` opam package's
+single module, `Err_trace`, under the name its `err_trace.err` alias library gives
+it. Dune files depend on `err_trace.err` (melange: `err_trace-melange.err`); the
+devcontainer pins the package to a release tag. It replaced `lib/core`'s hand-rolled `Core.Error.t` / `Core.result`.
 
 `lib/core` still exists and still holds `Core.Pretty`. That is Fmt glue, and the
 dependency runs one way only: `Core` may print an `Err.Error.t`, and `Err` may

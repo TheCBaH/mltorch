@@ -423,7 +423,7 @@ let image ?mutation ?kernel_mutation ?home ?(engine = true) ?engine_mutation
 let candidate (i : Coral_image.t) : Coral_capacity.Image.t =
   let code =
     List.fold_left
-      (fun n (s : Image.segment) ->
+      (fun n (s : Rivet_image.segment) ->
         if s.perms.execute then
           Int64.add n (Int64.of_int (String.length s.bytes))
         else n)

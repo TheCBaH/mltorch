@@ -16,7 +16,7 @@
  (modules a64_forms a64_c a64_model)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   machine_interp
   machine_ir
@@ -29,7 +29,7 @@
  (libraries
   a64_native_model
   core
-  err_trace
+  err_trace.err
   fmt
   machine_interp
   machine_ir

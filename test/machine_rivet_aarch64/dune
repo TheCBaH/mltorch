@@ -7,7 +7,7 @@
  (name machine_rivet_aarch64_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   band_driver
   band_chains
   band_schedule

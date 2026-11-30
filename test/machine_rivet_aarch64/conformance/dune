@@ -8,7 +8,7 @@
  (libraries
   a64_native_model
   core
-  err_trace
+  err_trace.err
   fmt
   machine_interp
   machine_ir

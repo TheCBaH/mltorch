@@ -82,8 +82,8 @@ let rivet_expansion v =
   let words =
     Rv32_asm.load_imm "a0" v
     |> List.map (function
-      | Asm_core.Normalized_ast.Instruction { insn; _ } ->
-          Fmt.str "%a" Riscv32_encode.Instruction.pp insn
+      | Rivet_asm_core.Normalized_ast.Instruction { insn; _ } ->
+          Fmt.str "%a" Rivet_riscv32_encode.Instruction.pp insn
       | _ -> assert false)
     |> String.concat "; " |> String.split_on_char ' '
   in

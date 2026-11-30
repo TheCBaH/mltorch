@@ -66,7 +66,7 @@ let () =
               E.close p;
               match T.compile_to_asm ~name:"model.c" source with
               | Error e ->
-                  Fmt.epr "asm_census_pt2: %a@." Compcert_embed.pp_error e;
+                  Fmt.epr "asm_census_pt2: %a@." Rivet_compcert_embed.pp_error e;
                   exit 1
               | Ok asm -> (
                   census (Filename.basename path ^ " model") asm;
@@ -76,7 +76,8 @@ let () =
                         (fun (n, text) -> census ("  helper " ^ n) text)
                         units
                   | Error e ->
-                      Fmt.pr "  helpers: %a@." Compcert_embed.pp_error e))))
+                      Fmt.pr "  helpers: %a@." Rivet_compcert_embed.pp_error e))
+          ))
   | _ ->
       prerr_endline "usage: asm_census_pt2 <model.pt2> [--numerics=NAME]";
       exit 2

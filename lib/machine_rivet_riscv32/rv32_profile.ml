@@ -39,8 +39,8 @@ let name = function
    component it has (C, B, V and more), which no profile here claims. Each set
    is the profile's ISA string, closed under Rivet's requirements (F brings
    Zicsr, M Zmmul, Zve32f Zve32x, Zvfbfwma Zvfbfmin). *)
-let features : t -> Target_config.spec =
-  let open Target_config in
+let features : t -> Rivet_target_features.Config.spec =
+  let open Rivet_target_features.Config in
   function
   | Rv32imafd_ilp32d ->
       [ None_; Enable "m"; Enable "a"; Enable "f"; Enable "d" ]
@@ -61,13 +61,16 @@ let features : t -> Target_config.spec =
 (* The resolved feature set. The specs are fixed, so a failure means the
    installed Rivet predates its component model. *)
 let config p =
-  match Target_config.resolve Riscv32_encode.components (features p) with
+  match
+    Rivet_target_features.Config.resolve Rivet_riscv32_encode.components
+      (features p)
+  with
   | Ok config -> config
   | Error m -> invalid_arg ("Rv32_profile.config: " ^ m)
 
 (* The encoder state typed modules are lowered from. Rivet's text pipeline has
    a state of its own, made from the same [config]. *)
-let state p = Riscv32_encode.initial_state (config p)
+let state p = Rivet_riscv32_encode.initial_state (config p)
 
 (* The ISA string is Rivet's for [config], under the 20191213 unprivileged
    specification that GNU as and LLVM default to, so it names exactly what the
@@ -79,7 +82,7 @@ let elf_abi p =
     | Rv32imf_ilp32f | Rv32imf_zve32f_ilp32f | Rv32imf_zve32f_zvfbfwma_ilp32f ->
         Elf.Riscv.Single
   in
-  match Riscv_family_encode.Riscv_isa.to_string ~xlen:32 (config p) with
+  match Rivet_riscv_family_encode.Riscv_isa.to_string ~xlen:32 (config p) with
   | Ok arch -> { Elf.Riscv.rv32im_ilp32 with float_abi; arch }
   | Error m -> invalid_arg ("Rv32_profile.elf_abi: " ^ m)
 

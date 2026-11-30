@@ -6,4 +6,4 @@
 
 (library
  (name asm_census)
- (libraries err_trace fmt))
+ (libraries err_trace.err fmt))

@@ -1,6 +1,6 @@
-module N = Asm_core.Normalized_ast
-module D = Asm_core.Directive
-module E = Riscv32_encode
+module N = Rivet_asm_core.Normalized_ast
+module D = Rivet_asm_core.Directive
+module E = Rivet_riscv32_encode
 module Item = Rv32_kernel_item
 module Insn = Rv32_kernel_insn
 module Label = Rv32_kernel_label
@@ -150,14 +150,15 @@ let operands ~spelling : Insn.t -> Operand.t list = function
 let to_rivet : Operand.t -> E.Operand.t = function
   | Fpr r -> E.Operand.Reg (Fpr.to_rivet r)
   | Gpr r -> E.Operand.Reg (Gpr.to_rivet r)
-  | Imm n -> E.Operand.Imm (Foundation.Bigint.of_int n)
+  | Imm n -> E.Operand.Imm (Rivet_foundation.Bigint.of_int n)
   | Mem { base; offset } ->
       E.Operand.Mem
         {
-          E.Mem.offset = Asm_core.Expr.Const (Foundation.Bigint.of_int offset);
+          E.Mem.offset =
+            Rivet_asm_core.Expr.Const (Rivet_foundation.Bigint.of_int offset);
           base = Gpr.to_rivet base;
         }
-  | Sym name -> E.Operand.Sym (Asm_core.Expr.Symbol name)
+  | Sym name -> E.Operand.Sym (Rivet_asm_core.Expr.Symbol name)
   | Vreg r -> E.Operand.Reg (Vreg.to_rivet r)
 
 module Extension = struct
@@ -165,7 +166,7 @@ module Extension = struct
     feature : string;
     encode :
       Rv32_profile.t ->
-      origin:Foundation.Origin.t ->
+      origin:Rivet_foundation.Origin.t ->
       mnemonic:string ->
       Operand.t list ->
       (string, [ `Profile_lacks of string list | `Rivet of string ]) result;
@@ -178,8 +179,8 @@ module Extension = struct
      Rivet's diagnostics are rendered, being another encoder instance's. *)
   let make ~feature definition =
     let module Z =
-      Riscv_family_encode.Make_with
-        (Riscv32_encode.Profile)
+      Rivet_riscv_family_encode.Make_with
+        (Rivet_riscv32_encode.Profile)
         (struct
           let definition = definition
         end)
@@ -187,15 +188,16 @@ module Extension = struct
     let operand : Operand.t -> Z.Operand.t = function
       | Fpr r -> Z.Operand.Reg (Z.Reg.f (Fpr.index r))
       | Gpr r -> Z.Operand.Reg (Z.Reg.x (Gpr.index r))
-      | Imm n -> Z.Operand.Imm (Foundation.Bigint.of_int n)
+      | Imm n -> Z.Operand.Imm (Rivet_foundation.Bigint.of_int n)
       | Mem { base; offset } ->
           Z.Operand.Mem
             {
               Z.Mem.offset =
-                Asm_core.Expr.Const (Foundation.Bigint.of_int offset);
+                Rivet_asm_core.Expr.Const
+                  (Rivet_foundation.Bigint.of_int offset);
               base = Z.Reg.x (Gpr.index base);
             }
-      | Sym name -> Z.Operand.Sym (Asm_core.Expr.Symbol name)
+      | Sym name -> Z.Operand.Sym (Rivet_asm_core.Expr.Symbol name)
       | Vreg r -> Z.Operand.Reg (Z.Reg.v (Vreg.index r))
     in
     let render r =
@@ -211,17 +213,19 @@ module Extension = struct
       let ( let* ) = Result.bind in
       let* base =
         rivet
-          (Target_config.resolve Z.components (Rv32_profile.features profile))
+          (Rivet_target_features.Config.resolve Z.components
+             (Rv32_profile.features profile))
       in
       let* config =
         rivet
-          (Target_config.apply Z.components base
-             [ Target_config.Enable feature ])
+          (Rivet_target_features.Config.apply Z.components base
+             [ Rivet_target_features.Config.Enable feature ])
       in
       match
         List.filter
-          (fun f -> f <> feature && not (Target_config.enabled base f))
-          (Target_config.features config)
+          (fun f ->
+            f <> feature && not (Rivet_target_features.Config.enabled base f))
+          (Rivet_target_features.Config.features config)
       with
       | [] -> Ok config
       | missing -> Error (`Profile_lacks missing)
@@ -240,7 +244,7 @@ module Extension = struct
         (fun acc l ->
           let* acc = acc in
           match render (Z.encode_in state l) with
-          | Ok (`Fixed { Asm_core.Lowered_ast.bytes; fixups = []; _ }) ->
+          | Ok (`Fixed { Rivet_asm_core.Lowered_ast.bytes; fixups = []; _ }) ->
               Ok (acc ^ bytes)
           | Ok (`Fixed _ | `Relax _) ->
               Error
@@ -258,8 +262,8 @@ let words bytes =
   List.init
     (String.length bytes / 4)
     (fun k ->
-      Asm_core.Expr.Const
-        (Foundation.Bigint.of_int64
+      Rivet_asm_core.Expr.Const
+        (Rivet_foundation.Bigint.of_int64
            (Int64.logand
               (Int64.of_int32 (String.get_int32_le bytes (4 * k)))
               0xFFFF_FFFFL)))
@@ -283,7 +287,7 @@ let module_ ?(extensions = []) ~profile kernel =
     let at = { Item.At.index; note } in
     let note' = match item with Item.Note n -> n | _ -> note in
     let origin =
-      Foundation.Origin.producer ~tool:"rv32_kernel"
+      Rivet_foundation.Origin.producer ~tool:"rv32_kernel"
         ~item:
           (Fmt.str "%s#%d%a" name
              (Item.Position.to_int index)
@@ -294,13 +298,18 @@ let module_ ?(extensions = []) ~profile kernel =
     let directive directive = N.Directive { directive; origin } in
     let next items = Ok (Item.Position.succ index, note', items @ rev) in
     match item with
-    | Item.Align boundary -> next [ directive (D.Align { boundary }) ]
+    | Item.Align boundary ->
+        next [ directive (D.Align { boundary; fill = None; max_skip = None }) ]
     | Bss ->
         next
           [
             directive
               (D.Section
-                 { name = ".bss"; perms = Asm_core.Perms.rw; nobits = true });
+                 {
+                   name = ".bss";
+                   perms = Rivet_asm_core.Perms.rw;
+                   nobits = true;
+                 });
           ]
     | Zero length -> next [ directive (D.Zero { length }) ]
     | Export { name; _ } -> next [ directive (D.Global { name }) ]
@@ -311,7 +320,11 @@ let module_ ?(extensions = []) ~profile kernel =
           [
             directive
               (D.Section
-                 { name = ".text"; perms = Asm_core.Perms.rx; nobits = false });
+                 {
+                   name = ".text";
+                   perms = Rivet_asm_core.Perms.rx;
+                   nobits = false;
+                 });
           ]
     | Insn i -> (
         match Insn.extension i with

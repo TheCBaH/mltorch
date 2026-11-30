@@ -18,9 +18,12 @@
    Surrounding whitespace is ignored, and the spellings above are the ones
    [Err.Config.pp] emits, so a logged policy can be fed back verbatim.
 
-   Unset variables take [Err]'s own defaults, and if NONE of the five is set
-   the policy is left alone entirely rather than reset to those defaults — so a
-   host that has already chosen one keeps it.
+   Unset variables take [Err]'s own defaults ([Err.Config.deterministic]), and
+   if NONE of the five is set the policy is left alone entirely rather than
+   reset to those defaults — so a host that has already chosen one keeps it.
+   One exception: a BACKTRACE other than [off] with MAX_FRAMES unset takes
+   [Err.Config.with_stacks]'s frame limit, since the deterministic one is 0
+   and would capture nothing.
 
    [MLTORCH_ERROR_TRACE=boundaries] with [MLTORCH_ERROR_BACKTRACE=off] is
    [Err.Config.deterministic]: identical diagnostics on every backend wherever

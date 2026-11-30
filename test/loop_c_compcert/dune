@@ -53,7 +53,7 @@
  (name loop_c_compcert_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   js_ast

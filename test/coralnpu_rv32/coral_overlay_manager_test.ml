@@ -23,11 +23,11 @@ let text ~state ~table =
       with
       | Error e -> Fmt.failwith "%a" Rv32_image.Error.pp e
       | Ok laid -> (
-          match Image.bind_image laid ~addresses:[ (".text", 0L) ] with
+          match Rivet_image.bind_image laid ~addresses:[ (".text", 0L) ] with
           | Error e -> failwith (Rv32_image.render e)
           | Ok img ->
               (List.find
-                 (fun (s : Image.segment) -> s.name = ".text")
+                 (fun (s : Rivet_image.segment) -> s.name = ".text")
                  img.segments)
                 .bytes))
 

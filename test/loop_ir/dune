@@ -8,7 +8,7 @@
  (modules :standard \ loop_js_gen loop_bench_native)
  (libraries
   core
-  err_trace
+  err_trace.err
   expr
   fmt
   js_ast
@@ -32,7 +32,7 @@
 (executable
  (name loop_js_gen)
  (modules loop_js_gen)
- (libraries err_trace expr fmt loop_ir loop_ir_test native))
+ (libraries err_trace.err expr fmt loop_ir loop_ir_test native))
 
 ; The native route of the loop_js bench (see loop_bench_run.ml). Depends on
 ; loop_ir_test the same way loop_js_gen does, to reuse loop_bench_program.ml
@@ -41,7 +41,7 @@
 (executable
  (name loop_bench_native)
  (modules loop_bench_native)
- (libraries err_trace fmt loop_ir loop_ir_test native))
+ (libraries err_trace.err fmt loop_ir loop_ir_test native))
 
 (rule
  (alias loop-js-gate)

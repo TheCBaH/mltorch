@@ -13,7 +13,7 @@
  (name loop_c_embed_compcert_coral_core_mini_highmem_axi_test)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   loop_c_embed
   loop_c_embed_compcert_coral

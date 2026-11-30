@@ -6,4 +6,4 @@
 
 (library
  (name machine_target_x86_64)
- (libraries core err_trace expr fmt machine_interp machine_ir))
+ (libraries core err_trace.err expr fmt machine_interp machine_ir))

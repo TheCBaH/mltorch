@@ -9,7 +9,7 @@
  (libraries
   coralnpu
   coralnpu_rv32
-  err_trace
+  err_trace.err
   fmt
   loop_c_embed
   loop_c_embed_compcert_rv32

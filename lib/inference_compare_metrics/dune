@@ -7,4 +7,8 @@
 
 (library
  (name inference_compare_metrics)
- (libraries err_trace fmt inference_compare_codecs inference_compare_schema))
+ (libraries
+  err_trace.err
+  fmt
+  inference_compare_codecs
+  inference_compare_schema))

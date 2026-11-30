@@ -9,4 +9,4 @@
  (name native_graph_js)
  (modules pt2_native_graph)
  (wrapped false)
- (libraries err_trace native_js pt2 pytorch_types schema_runtime))
+ (libraries err_trace.err native_js pt2 pytorch_types schema_runtime))

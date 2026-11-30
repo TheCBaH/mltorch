@@ -8,7 +8,7 @@
  (name pt2_safetensors_unix)
  (wrapped false)
  (libraries
-  err_trace
+  err_trace.err
   fmt
   hf-hub
   hf-hub-safetensors

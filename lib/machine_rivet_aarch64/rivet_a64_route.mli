@@ -44,7 +44,7 @@ val modules :
 
 val load :
   entry:string ->
-  Aarch64_encode.Instruction.t Asm_core.Normalized_ast.module_ list ->
+  Rivet_aarch64_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_ list ->
   (I.t, string) result
 
 val image :

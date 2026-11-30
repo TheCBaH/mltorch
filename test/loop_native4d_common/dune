@@ -9,7 +9,7 @@
  (name loop_native4d_common)
  (libraries
   core
-  err_trace
+  err_trace.err
   fmt
   loop_ir
   loop_native4d
