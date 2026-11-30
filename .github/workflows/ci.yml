@@ -29,6 +29,8 @@ on:
 #   native-test    build, `make runtest`, the native benchmarks, formatting, profiling
 #   native-models  the downloaded models through the native evaluator and C backend
 #   native-ssa     the same models with every kernel made by the SSA backend
+#   native-fp32    every kernel binary32: each model within tolerance of the reference
+#   native-fp32-exact  every pair of binary32 engines exactly equal, model by model
 #   native-corpus  the payload-free sweeps over the producer submodule's models
 #   native-verify  whole-graph inference and transform verification against ATen
 #   compcert       the in-process host through an embedded CompCert
@@ -87,6 +89,8 @@ jobs:
         - jsoo-models
         - melange
         - native-corpus
+        - native-fp32
+        - native-fp32-exact
         - native-models
         - native-ssa
         - native-test
@@ -110,6 +114,8 @@ jobs:
         - {suite: jsoo-models, submodules: true}
         - {suite: melange, submodules: false, post_create: 'false'}
         - {suite: native-corpus, submodules: true, native: true}
+        - {suite: native-fp32, submodules: true, native: true, models: true}
+        - {suite: native-fp32-exact, submodules: true, native: true, models: true}
         - {suite: native-models, submodules: true, native: true, models: true}
         - {suite: native-ssa, submodules: true, native: true, models: true}
         - {suite: native-test, submodules: true, native: true}
@@ -456,13 +462,6 @@ jobs:
       if: matrix.suite == 'native-ssa'
       run: |
         ${{ env.EXEC }} make c.pt2.ssa.perf
-    # Every kernel binary32 (Fp32_ordered): each model through generated C and
-    # Wasm, Loop and SSA kernels, within the frozen tolerance of the reference,
-    # and every pair of fp32 engines exactly equal unit by unit.
-    - name: whole-model binary32 policy across engines (all downloaded models)
-      if: matrix.suite == 'native-ssa'
-      run: |
-        ${{ env.EXEC }} make fp32.pt2.runtest
 
     # The Native4D dialect (mobilenetv2_050): canonical passes and the four-axis
     # lowering, bitwise against Eval_direct4 with the workspace poisoned.
@@ -470,6 +469,22 @@ jobs:
       if: matrix.suite == 'native-ssa'
       run: |
         ${{ env.EXEC }} make c.pt2.native4d.runtest c.pt2.native4d.ssa.runtest
+
+    # {2 native-fp32, native-fp32-exact}
+    #
+    # Every kernel binary32 (Fp32_ordered), the two halves of fp32.pt2.runtest as
+    # separate jobs: each model through generated C and Wasm, Loop and SSA kernels,
+    # within the frozen tolerance of the reference; then every pair of fp32
+    # engines exactly equal unit by unit (more pairs on arm64, where the Rivet
+    # AArch64 engines run).
+    - name: whole-model binary32 policy, within tolerance (all downloaded models)
+      if: matrix.suite == 'native-fp32'
+      run: |
+        ${{ env.EXEC }} make fp32.pt2.shadow
+    - name: whole-model binary32 policy, engine pairs exact (all downloaded models)
+      if: matrix.suite == 'native-fp32-exact'
+      run: |
+        ${{ env.EXEC }} make fp32.pt2.exact
 
     # {2 native-corpus}
     #
