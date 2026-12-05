@@ -23,6 +23,7 @@ module Class = struct
     | Iteration
     | Load of Region.t
     | Local
+    | Scalar_iteration
     | Store of Region.t
     | Vec_f32_div
     | Vec_f32_fma
@@ -33,6 +34,7 @@ module Class = struct
     | Vec_other
     | Vec_store of Region.t
     | Vec_store_strided of Region.t
+    | Vec_sum_step
     | View_address
 
   let compare = Stdlib.compare
@@ -63,6 +65,7 @@ module Class = struct
     | Iteration -> "iteration"
     | Load r -> "load_" ^ Region.name r
     | Local -> "local"
+    | Scalar_iteration -> "scalar_iteration"
     | Store r -> "store_" ^ Region.name r
     | Vec_f32_div -> "vec_f32_div"
     | Vec_f32_fma -> "vec_f32_fma"
@@ -73,6 +76,7 @@ module Class = struct
     | Vec_other -> "vec_other"
     | Vec_store r -> "vec_store_" ^ Region.name r
     | Vec_store_strided r -> "vec_store_strided_" ^ Region.name r
+    | Vec_sum_step -> "vec_sum_step"
     | View_address -> "view_address"
 end
 
@@ -393,7 +397,7 @@ let rec walk ~region:reg acc w env (r : Ssa_region.t) =
     (fun env s -> stmt ~region:reg acc w env s)
     env r.Ssa_region.body
 
-and loop ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
+and loop ?(sum = 0.) ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
   let get (v : Ssa_value.t) = Ssa_id.Value.Map.find_opt v.Ssa_value.id env in
   let induction =
     match body.Ssa_region.params with v :: _ -> Some v | [] -> None
@@ -408,8 +412,20 @@ and loop ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
         let w' = w *. Int64.to_float trips in
         let outer = acc.classes in
         acc.classes <- M.empty;
-        bump acc Class.Iteration w';
+        bump acc Class.Vec_sum_step (w' *. sum);
         ignore (walk ~region:reg acc w' env body);
+        let vector =
+          M.exists
+            (fun c _ ->
+              match c with
+              | Class.Vec_f32_div | Vec_f32_fma | Vec_f32_op | Vec_load _
+              | Vec_load_strided _ | Vec_math _ | Vec_other | Vec_store _
+              | Vec_store_strided _ | Vec_sum_step | View_address ->
+                  true
+              | _ -> false)
+            acc.classes
+        in
+        bump acc (if vector then Class.Iteration else Class.Scalar_iteration) w';
         let sub = acc.classes in
         acc.classes <- M.union (fun _ a b -> Some (a +. b)) outer sub;
         (* the same body run again (an outer loop's trips) is one body *)
@@ -426,6 +442,7 @@ and loop ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
         let rec go k =
           if k < hi then (
             bump acc Class.Iteration w;
+            bump acc Class.Vec_sum_step (w *. sum);
             let env =
               match induction with
               | Some v -> Ssa_id.Value.Map.add v.Ssa_value.id k env
@@ -438,6 +455,7 @@ and loop ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
   | _ ->
       acc.unknown <- acc.unknown + 1;
       bump acc Class.Iteration w;
+      bump acc Class.Vec_sum_step (w *. sum);
       ignore (walk ~region:reg acc w env body)
 
 and stmt ~region:reg acc w env = function
@@ -447,8 +465,24 @@ and stmt ~region:reg acc w env = function
   | Ssa_stmt.For { lo; hi; step; body; _ } ->
       loop ~region:reg acc w env ~lo ~hi ~step body;
       env
-  | Ssa_stmt.Ordered_sum { lo; hi; body; _ } ->
-      loop ~region:reg acc w env ~lo ~hi ~step:1L body;
+  | Ssa_stmt.Ordered_sum { lo; hi; seed; body; _ } ->
+      (* the chain a trip adds to: the accumulate, after each vector
+         operation of the term (a depthwise window's multiply) *)
+      let sum =
+        match seed.Ssa_value.ty with
+        | Ssa_type.Vec _ ->
+            let term =
+              List.fold_left
+                (fun n -> function
+                  | Ssa_stmt.Instr { Ssa_instr.op = Ssa_op.Lanewise _; _ } ->
+                      n + 1
+                  | _ -> n)
+                0 body.Ssa_region.body
+            in
+            groups seed.Ssa_value.ty *. float_of_int (1 + term)
+        | _ -> 0.
+      in
+      loop ~sum ~region:reg acc w env ~lo ~hi ~step:1L body;
       env
   | Ssa_stmt.If { cond; then_; else_; _ } -> (
       bump acc Class.Branch w;

@@ -16,9 +16,14 @@ module Role = struct
   type t = Check | Fit
 end
 
-(* Where every tensor lives. Alphabetical. *)
+(* Where the tensors live. Alphabetical. *)
 module Home = struct
-  type t = Default | Ram
+  type t =
+    | Bound_ram
+        (** the bound tensors in RAM, the rest (scratch) placed as the layout
+            places it: the whole-model driver's rule *)
+    | Default
+    | Ram  (** every slot *)
 end
 
 type t = {
@@ -34,6 +39,7 @@ type t = {
   oracle : T.oracle;
   input : salt:int -> int -> Tensor_sig.t -> Tensor.packed;
   home : Home.t;
+  stage : bool;  (** much-read inputs copied into DTCM at entry *)
 }
 
 let pipeline c =
@@ -41,8 +47,8 @@ let pipeline c =
     { numerics = Ssa_ir.Ssa_numerics.Fp32_ordered; target = c.target }
 
 let base ?(role = Role.Fit) ?(target = Ssa_ir.Ssa_target.zve32f128)
-    ?(contractions = false) ?(bf16_pairs = false) ?(home = Home.Default) name
-    graph =
+    ?(contractions = false) ?(bf16_pairs = false) ?(home = Home.Default)
+    ?(stage = false) name graph =
   {
     name;
     role;
@@ -55,9 +61,63 @@ let base ?(role = Role.Fit) ?(target = Ssa_ir.Ssa_target.zve32f128)
     oracle = T.Fp32;
     input = (fun ~salt i sg -> T.in_format sg (T.values ~salt:(salt + i) sg));
     home;
+    stage;
   }
 
 let scalar = Ssa_ir.Ssa_target.scalar
+
+(* A depthwise convolution over [h] x [h] x [c], [k] x [k], padded to keep the
+   size: its weight is read once per output pixel, by strided vector loads. *)
+let depthwise ~h ~c ~k =
+  F.build "depthwise"
+    Graph_builder.(
+      let* x = input ~shape:(F.nhwc ~h ~w:h ~c) () in
+      let* weight = constant ~shape:(F.s c 1 1 k k 1) () in
+      let* bias = constant ~shape:(F.s1c c) () in
+      let axis = F.conv_axis ~kernel:k ~stride:1 ~pad:(k / 2) in
+      conv2d
+        {
+          Conv.Conv2d.h = axis;
+          w = axis;
+          in_channels = Dim.extent c;
+          groups = Op_config.Pos.of_int c;
+        }
+        ~x ~weight ~bias ())
+
+(* In RAM, then with its weight and bias staged into DTCM. *)
+let depthwise_pair ~role ~h ~c ~k () =
+  let name = Fmt.str "depthwise %dx%d %dx%dx%d" k k h h c in
+  [
+    base ~role ~home:Home.Ram (name ^ ", in RAM") (depthwise ~h ~c ~k);
+    base ~role ~home:Home.Bound_ram ~stage:true (name ^ ", staged")
+      (depthwise ~h ~c ~k);
+  ]
+
+(* The same kernel with every tensor where it fits: in DTCM. *)
+let depthwise_dtcm ~role ~h ~c ~k () =
+  base ~role
+    (Fmt.str "depthwise %dx%d %dx%dx%d, in DTCM" k k h h c)
+    (depthwise ~h ~c ~k)
+
+(* A [k] x [k] average over [h] x [h] x [c], padded to keep the size: the
+   window's vector ordered sum without a weight. *)
+let avg_pool ~home ~h ~c ~k =
+  let hw : 'a. 'a -> 'a Op_config.Hw.t = fun n -> { h = n; w = n } in
+  base ~home
+    (Fmt.str "avg pool %dx%d %dx%dx%d%s" k k h h c
+       (match home with Home.Ram -> ", in RAM" | _ -> ", in DTCM"))
+    (F.build "avg_pool"
+       Graph_builder.(
+         let* x = input ~shape:(F.nhwc ~h ~w:h ~c) () in
+         avg_pool2d
+           {
+             Pool.AvgPool2d.ceil_mode = false;
+             count_include_pad = true;
+             kernel = hw (Dim.extent k);
+             stride = hw (Op_config.Pos.of_int 1);
+             pad = hw (Op_config.Nonneg.of_int (k / 2));
+           }
+           x))
 
 let unary ~h ~w name f =
   F.build name
@@ -332,6 +392,20 @@ let fit =
       layer ~role:Role.Fit "layer, bare 32x64"
         { bare with LF.Config.tokens = 32; width = 64; heads = 2 };
     ]
+  (* window sums, each memory: a vector ordered sum runs at its accumulate's
+     latency, so DTCM gains less than its loads' rates say *)
+  @ depthwise_pair ~role:Role.Fit ~h:8 ~c:32 ~k:3 ()
+  @ depthwise_pair ~role:Role.Fit ~h:8 ~c:32 ~k:7 ()
+  @ [
+      depthwise_dtcm ~role:Role.Fit ~h:8 ~c:32 ~k:3 ();
+      depthwise_dtcm ~role:Role.Fit ~h:8 ~c:32 ~k:7 ();
+    ]
+  @ List.concat_map
+      (fun (h, k) ->
+        List.map
+          (fun home -> avg_pool ~home ~h ~c:32 ~k)
+          [ Home.Default; Home.Ram ])
+      [ (10, 3); (8, 7) ]
 
 (* The check set: shapes and compositions the rates were not fitted to. *)
 let check =
@@ -372,6 +446,10 @@ let check =
       input = (fun ~salt i sg -> T.values ~salt:(salt + i) sg);
     };
   ]
+  (* held out: larger images and channel counts than the fitted window sums *)
+  @ depthwise_pair ~role:Role.Check ~h:14 ~c:32 ~k:3 ()
+  @ depthwise_pair ~role:Role.Check ~h:10 ~c:32 ~k:7 ()
+  @ depthwise_pair ~role:Role.Check ~h:28 ~c:48 ~k:3 ()
 
 (* Measured by other suites (too long for the calibration run): checked
    against the cycles their goldens record. *)

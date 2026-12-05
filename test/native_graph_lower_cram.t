@@ -10,7 +10,7 @@ with a typed reason.
   node n0: 1 outputs, 2 edges, 0 synthetics
   asm        emits 144 lines
   c          emits 15 lines
-  coral      emits 4 lines
+  coral      emits 5 lines
   js         emits 9 lines
   loop       emits 5 lines
   machine_ir emits 117 lines
@@ -102,7 +102,7 @@ the plan keeps as loops, so it has a count and no kernel; n424 is a matrix
 product, which has a transfer plan and an RVV and a Zvt kernel (tabs shown as ~).
 
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact coral | tail -2
-  estimated cycles: 1757860
+  estimated cycles: 1900416
   note: every buffer assumed in dtcm
 
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact coral:rvv_kernel
@@ -111,7 +111,7 @@ product, which has a transfer plan and an RVV and a Zvt kernel (tabs shown as ~)
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral | tail -3
   contract contract.f32.b1.m3136.n16.k48.a0_48_1.b0_48_1.c50176_16_1.zero.ordered (dtcm dtcm dtcm) x1
-  estimated cycles: 1218128
+  estimated cycles: 1213198
   note: every buffer assumed in dtcm
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:transfer_plan

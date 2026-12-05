@@ -41,9 +41,13 @@ module Class : sig
         (** an index division by a literal, lowered to a 64-bit divide and
             remainder and an adjustment *)
     | Int_op  (** index and int64 arithmetic, conversions, checks *)
-    | Iteration  (** one trip of a loop *)
+    | Iteration
+        (** one trip of a loop with vector work or another loop inside *)
     | Load of Region.t
     | Local  (** a scratch cell read or written *)
+    | Scalar_iteration
+        (** one trip of an innermost loop with no vector work, whose index
+            arithmetic and branch nothing hides *)
     | Store of Region.t
     | Vec_f32_div
     | Vec_f32_fma
@@ -54,6 +58,10 @@ module Class : sig
     | Vec_other  (** splat, extract, insert, iota, masks *)
     | Vec_store of Region.t
     | Vec_store_strided of Region.t
+    | Vec_sum_step
+        (** a vector ordered sum's accumulate, one a trip and register group:
+            each waits on the one before it, so a window's sum runs at the add's
+            latency however fast its loads are *)
     | View_address
         (** the integer operations that place a view call's operands: the
             address arithmetic, apart from a loop's own index arithmetic *)

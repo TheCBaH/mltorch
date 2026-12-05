@@ -106,7 +106,7 @@ let%expect_test "metric names round-trip and are in order" =
     scalar_loops
     vector_loops
     unknown: true
-    coral_cycles -> 201.336
+    coral_cycles -> 151.5
     scalar_loops -> 0
     vector_loops -> 1 |}]
 

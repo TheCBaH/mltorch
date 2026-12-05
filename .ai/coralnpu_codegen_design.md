@@ -1250,7 +1250,9 @@ per output pixel, strided vector loads) and gains 7.6%, 5.3% and 8.5% at
 included; 9.1% at 28x28x48 if the copy were free). A vector copy would lower
 the threshold, but these weights have no axis long enough to vectorize over
 in their own layout. Off by default: it changes the code of every kernel it
-applies to, which the estimate's rates were not measured on.
+applies to, which the estimate's rates were not measured on, and the
+estimate overstates its gain (about 1.6x since strided loads got waveform
+priors; see the estimate's design record).
 
 Whole model (2026-12-04): test_convnext2 on `rvv-core-mini-highmem-axi`
 (RTL, `--contractions --prepack`), 112,122,351 cycles unstaged and

@@ -478,3 +478,98 @@ has a prior of 7 cycles, the strided load's ratio to a unit-stride one applied
 to the store; it is an estimate, not read from a waveform. Both choices were
 made with the held-out softmax over W (-6.6% without them) in view, and its
 margin under its limit is small.
+
+## Depthwise convolutions and placement (2026-12-04)
+
+Six held-out cases (`depthwise_pair` in `test/coral_estimate_cases`): a
+depthwise convolution at 3x3 14x14x32, 7x7 10x10x32 and 3x3 28x28x48, each
+with every tensor in RAM and with its weight and bias staged into DTCM by the
+route's `stage` option (`Ssa_stage`; home `Bound_ram`: bound tensors pinned
+to RAM, the copies placed by the layout). All twelve RTL runs are bitwise.
+
+| case | in RAM | staged | measured gain | estimated gain |
+|---|---:|---:|---:|---:|
+| 3x3 14x14x32 | 304,001 | 280,957 | 7.6% | 20.0% |
+| 7x7 10x10x32 | 520,423 | 492,583 | 5.3% | 17.9% |
+| 3x3 28x28x48 | 1,903,635 | 1,741,299 | 8.5% | 21.2% |
+
+The estimate puts the kernels 8% to 19% low in RAM and 20% to 30% low
+staged: it prices a strided vector load 10.1 cycles a register group from RAM
+and 6.3 from DTCM, where these kernels show about 2 cycles between them, and
+their vector arithmetic (rated 0) hides nothing in the overlap feature. The
+cases stay out of the fit: with them in it (with or without a 1.8-cycle prior
+on vector arithmetic, the waveforms' figure) the predicted gain does not
+fall, and unrelated rates move (`zvt.f32.call` 20 to 60-88,
+`class.local` 0 to 12-23, the elementwise fit cases 7 points worse). A
+placement decision priced by this estimate overstated DTCM by about three
+times for strided-weight kernels.
+
+The waveforms (`coralview commits --profile-by=pc` on the 3x3 14x14x32 pair)
+say why. A `vlse32.v` retires every 8.0 cycles a register group from RAM and
+6.0 from DTCM, in the depthwise kernel and in "transpose 32x32, in RAM"
+alike; the fit had drifted to 10.1 from RAM because the strided class rises
+with the others in every case. Both are now priors (as the other memory
+classes are), and the refit gives 8.1 and 6.0: the predicted staging gain
+falls to 11.8%, 8.6% and 13.2% (measured 7.6%, 5.3%, 8.5%), and two softmax
+limits widen by half a point. Other rates that moved more than 5%:
+`class.f32_op` 1.98 to 1.32, `class.iteration` 3.35 to 4.00, and the
+per-call `zvt.f32.call` 21 to 49. What is left is the arithmetic: each term of
+the kernel's vector ordered sum waits on the load before it, so its `vfmul`
+and `vfadd` cost about 6 cycles each (86.8 k of the RAM case's 306.6 k
+cycles), where the census prices vector arithmetic at nothing and an ordered
+sum's accumulate not at all. A class for the accumulate, tried, fits at 0.7
+to 1.7 cycles and, with the depthwise cases in the fit, pushes `class.local`
+to 61 and `softmax over C 64x64` past its limit: the fit set has almost no
+vector reductions to separate a dependent chain from independent
+arithmetic, so the cases stay held out.
+
+Window sums (2026-12-05). Ten fitted cases now supply those reductions. Depthwise
+3 x 3 and 7 x 7 at 8 x 8 x 32 in RAM, staged and all in DTCM, and the same
+windows as average pools with no weight, in DTCM and in RAM. They show a
+window's sum running at its accumulate chain's pace. An average pool's
+load and add cost about 7.1 cycles a tap from RAM and still 6.3 from
+DTCM, where the loads' rates say 6.2 and 3.5. All in DTCM, the 7 x 7
+depthwise kernel is 18% faster than all in RAM, where the old rates said
+31%. Three changes price it:
+
+- `Vec_sum_step`: a vector ordered sum's trip adds one step per register
+  group for the accumulate and one for each lanewise operation of its term
+  (a depthwise tap is two: multiply, then add). It is vector compute in the
+  overlap, so the RAM loads hide under it and the DTCM ones do not. It fits
+  at 2.1, the overlap at 0.47 (from 0.79).
+- `Scalar_iteration`: a trip of an innermost loop with no vector work. Inside
+  a vector loop the core hides the index arithmetic and branch (113 k ALU
+  instructions cost 8.2 k cycles in the depthwise waveform), and with the
+  window sums in the fit `class.iteration` falls to 0. A scalar loop's trip
+  (staging's copy, a softmax's lane fold) is not hidden, and fits at 5.4.
+  Without the split, the copy that staging adds was priced too cheaply.
+- A prior of 4 for `class.local` (a stack word in DTCM, like lw/sw): only
+  the softmax cases carry it, and unanchored it drifted to 60.
+
+Errors, fresh fit against the old rates: the 7 x 7 kernels are within 6%
+(from 17 to 32% low). The 3 x 3 ones are about 10 to 14% low (from 26 to
+40%); the rest is their per-pixel window bounds. The pools are within 10%.
+The held-out depthwise pairs are now gated, not named gaps. The predicted
+staging gain is still high: 10.7%, 8.1% and 12.1% against 7.6%, 5.3% and
+8.5% measured, and 6.9% and 4.9% against 3.2% and 1.4% at 8 x 8. So a
+staging decision taken from the estimate still needs a margin.
+
+Rates that moved more than 5% from the previous fit:
+
+- `class.iteration` 4.0 to 0, `class.int_op` 0 to 5.1.
+- `class.f32_op` 1.3 to 0, `class.vec_other` 13.3 to 10.0.
+- `class.int_div` 22 to 9.5, `class.bf16_round` 13.1 to 8.1.
+- `zvt.f32.call` 49 to 0.
+
+Softmax alone carries `vec_other` and the scalar lane folds, so it lost
+about 5%. Its two limits widen: 64 x 64 to 5, W 16 x 16 to 7.
+
+The same work found the fit reading the calibration golden wrongly: the last
+line of each expect block ends in its closing delimiter, which the parser
+kept, so the last case of a block lost its recorded placement. "layer, bare
+32x64" (the fit set's last case, fifteen buffers in RAM) had been fitted as
+all DTCM. With it read correctly the refit moves the attention and packed
+bfloat16 rates (`attend.kblocks.ram` 291 to 879, `zvt.bf16.packed.call`
+2,663 to 3,142) and little else; fit-set mean error 4.1% to 4.0%, and the
+held-out `sdpa bf16 41x61 d32` from -10.0% to -10.4%, its limit widened to
+11%.

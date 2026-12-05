@@ -13,6 +13,7 @@
   loop_ir
   machine_model
   machine_model_test
+  machine_rivet_riscv32_coral
   native
   native_test
   ssa_backends

@@ -896,12 +896,13 @@ let%expect_test "Coral: a pointwise node is estimated and has no kernel" =
   [%expect
     {|
     == coral
-    [coral_estimate, 5 lines]
+    [coral_estimate, 6 lines]
     f32_op 24
-    iteration 20
+    iteration 8
+    scalar_iteration 12
     load_dtcm 12
     store_dtcm 12
-    estimated cycles: 201
+    estimated cycles: 152
     note: every buffer assumed in dtcm
     == coral:rvv_kernel
     refused: the invocation's plan holds no matrix product
@@ -919,13 +920,14 @@ let%expect_test "Coral: a contraction has a plan and two kernels" =
   [%expect
     {|
     == coral
-    [coral_estimate, 6 lines]
+    [coral_estimate, 7 lines]
     f32_op 200
-    iteration 205
+    iteration 5
+    scalar_iteration 200
     load_dtcm 200
     store_dtcm 200
     contract contract.f32.b1.m5.n40.k7.a0_7_1.b0_7_1.c200_40_1.zero.ordered (dtcm dtcm dtcm) x1
-    estimated cycles: 3416
+    estimated cycles: 3414
     note: every buffer assumed in dtcm
     == coral:transfer_plan
     [coral_plan, 2 lines]

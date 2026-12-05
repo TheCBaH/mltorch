@@ -211,11 +211,16 @@ let%expect_test "pointwise-then-window chains are refused by code size" =
 
 (* Three candidates for one segment: [dear] and [cheap] fit, [big] is over the
    ITCM budget; [twin] costs what [cheap] does. Cost is the fitted VME rates
-   over a census of f32 operations alone. *)
+   over a census of DTCM loads alone (a class a waveform prior keeps
+   positive). *)
 let census ops =
   {
     Coral_estimate.Coral_census.counts =
-      [ (Coral_estimate.Coral_census.Class.F32_op, ops) ];
+      [
+        ( Coral_estimate.Coral_census.Class.Load
+            Coral_estimate.Coral_census.Region.Dtcm,
+          ops );
+      ];
     contracts = [];
     attends = [];
     bodies = [];
@@ -253,10 +258,10 @@ let%expect_test "select: the cheapest candidate that fits" =
   | Error _ -> Fmt.pr "none fit@.");
   [%expect
     {|
-    chose cheap (19.97)
-      cheap 19.97
-      twin 19.97
-      dear 1997.00
+    chose cheap (41.09)
+      cheap 41.09
+      twin 41.09
+      dear 4109.00
     rejected big: code: 8193 bytes needed, 8192 budget |}];
   match Err.payload (select [ List.hd cands ]) with
   | Error (`None_fit [ { Capacity.Admission.name; _ } ]) ->

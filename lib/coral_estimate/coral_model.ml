@@ -96,7 +96,8 @@ let merge l =
    in flight, so in one loop body the shorter of the operations' cycles and
    the memory instructions' is partly hidden by the longer. *)
 let vector_compute = function
-  | Coral_census.Class.Vec_f32_div | Vec_f32_fma | Vec_f32_op | Vec_math _ ->
+  | Coral_census.Class.Vec_f32_div | Vec_f32_fma | Vec_f32_op | Vec_math _
+  | Vec_sum_step ->
       true
   | _ -> false
 

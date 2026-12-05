@@ -17,7 +17,7 @@ let config =
   }
 
 (* For a waveform study (not the golden): [CORAL_ESTIMATE_ONLY] runs the cases
-   of that name alone, and [CORAL_ESTIMATE_FLAGS] adds simulator flags, each
+   of those names alone (separated by [|]), and [CORAL_ESTIMATE_FLAGS] adds simulator flags, each
    [{case}] in them the case's name made a file name ([--trace_file=],
    [--trace_select=]). *)
 let only = Sys.getenv_opt "CORAL_ESTIMATE_ONLY"
@@ -70,12 +70,18 @@ let run (c : Cases.t) =
   in
   let home =
     match c.Cases.home with
+    | Cases.Home.Bound_ram ->
+        Some
+          (fun (s : Machine_rivet_common.Rivet_table.slot) ->
+            match s.Machine_rivet_common.Rivet_table.section with
+            | Machine_model.Mir_artifact.Section.Bound -> Coral_layout.Home.Ram
+            | _ -> Coral_layout.Home.Any)
     | Cases.Home.Default -> None
     | Cases.Home.Ram -> Some (fun _ -> Coral_layout.Home.Ram)
   in
   T.check
     ~route:
-      (C.route ?home ~on_run ~on_image ~label:c.Cases.name
+      (C.route ?home ~stage:c.Cases.stage ~on_run ~on_image ~label:c.Cases.name
          (config_for c.Cases.name))
     ~on_program ~contractions:c.Cases.contractions
     ~bf16_pairs:c.Cases.bf16_pairs ?attention:c.Cases.attention
@@ -270,7 +276,9 @@ let parallel cases =
   let cases =
     match only with
     | None -> cases
-    | Some n -> List.filter (fun (c : Cases.t) -> c.Cases.name = n) cases
+    | Some n ->
+        let names = String.split_on_char '|' n in
+        List.filter (fun (c : Cases.t) -> List.mem c.Cases.name names) cases
   in
   let dir = Filename.temp_file "coral_calibrate_" "" in
   Sys.remove dir;
@@ -518,7 +526,27 @@ let%expect_test "the fit set" =
     layer, bare 16x32 (1 invocations): bitwise
       [0] cycles 117502 instret 80479 ram 7,8,9,10,11,12,13,14,15
     layer, bare 32x64 (1 invocations): bitwise
-      [0] cycles 560662 instret 349048 ram 0,1,2,3,4,5,7,8,9,10,11,12,13,14,15 |}]
+      [0] cycles 560662 instret 349048 ram 0,1,2,3,4,5,7,8,9,10,11,12,13,14,15
+    depthwise 3x3 8x8x32, in RAM (1 invocations): bitwise
+      [0] cycles 93761 instret 69656 ram 0,1,2,3
+    depthwise 3x3 8x8x32, staged (1 invocations): bitwise
+      [0] cycles 90781 instret 73027 ram 0,1,2,3
+    depthwise 7x7 8x8x32, in RAM (1 invocations): bitwise
+      [0] cycles 304445 instret 220732 ram 0,1,2,3
+    depthwise 7x7 8x8x32, staged (1 invocations): bitwise
+      [0] cycles 300134 instret 236647 ram 0,1,2,3
+    depthwise 3x3 8x8x32, in DTCM (1 invocations): bitwise
+      [0] cycles 77433 instret 69656
+    depthwise 7x7 8x8x32, in DTCM (1 invocations): bitwise
+      [0] cycles 249309 instret 220732
+    avg pool 3x3 10x10x32, in DTCM (1 invocations): bitwise
+      [0] cycles 63814 instret 61321 ram 1
+    avg pool 3x3 10x10x32, in RAM (1 invocations): bitwise
+      [0] cycles 70242 instret 61321 ram 0,1
+    avg pool 7x7 8x8x32, in DTCM (1 invocations): bitwise
+      [0] cycles 118191 instret 120786
+    avg pool 7x7 8x8x32, in RAM (1 invocations): bitwise
+      [0] cycles 130975 instret 120786 ram 0,1 |}]
 
 let%expect_test "the check set" =
   parallel Cases.check;
@@ -560,7 +588,19 @@ let%expect_test "the check set" =
       [10] cycles 2623 instret 2074
       [11] cycles 134824 instret 79138
       [12] cycles 13922 instret 4945 ram 17,18
-      [13] cycles 2628 instret 2119 |}]
+      [13] cycles 2628 instret 2119
+    depthwise 3x3 14x14x32, in RAM (1 invocations): bitwise
+      [0] cycles 304001 instret 225110 ram 0,1,2,3
+    depthwise 3x3 14x14x32, staged (1 invocations): bitwise
+      [0] cycles 280957 instret 228001 ram 0,1,2,3
+    depthwise 7x7 10x10x32, in RAM (1 invocations): bitwise
+      [0] cycles 520423 instret 374166 ram 0,1,2,3
+    depthwise 7x7 10x10x32, staged (1 invocations): bitwise
+      [0] cycles 492583 instret 390289 ram 0,1,2,3
+    depthwise 3x3 28x28x48, in RAM (1 invocations): bitwise
+      [0] cycles 1903635 instret 1419650 ram 0,1,2,3
+    depthwise 3x3 28x28x48, staged (1 invocations): bitwise
+      [0] cycles 1741299 instret 1420621 ram 0,1,2,3 |}]
 
 let%expect_test "the view-call set" =
   View.all ();

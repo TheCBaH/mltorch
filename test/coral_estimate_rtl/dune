@@ -22,6 +22,7 @@
   fmt
   machine_model
   machine_model_test
+  machine_rivet_common
   machine_rivet_riscv32_coral
   native
   native_test

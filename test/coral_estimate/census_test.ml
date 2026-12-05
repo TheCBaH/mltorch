@@ -19,7 +19,7 @@ let censuses ?(ram = fun _ -> []) (c : Cases.t) =
   let region i (b : Ssa_ir.Ssa_id.Buffer.t) =
     match c.Cases.home with
     | Cases.Home.Ram -> CE.Region.Ram
-    | Cases.Home.Default ->
+    | Cases.Home.Bound_ram | Cases.Home.Default ->
         if List.mem (b :> int) (ram i) then CE.Region.Ram else CE.Region.Dtcm
   in
   let out = ref [] in
@@ -38,7 +38,13 @@ let censuses ?(ram = fun _ -> []) (c : Cases.t) =
                      vector = true;
                    }
                  p)
-            |> Result.map_error (Fmt.str "%a" Ssa_ir.Ssa_contract_plan.pp_error));
+            |> Result.map_error (Fmt.str "%a" Ssa_ir.Ssa_contract_plan.pp_error)
+            (* the route's staging on the VME core's 32 KiB DTCM *)
+            |> Result.map (fun p ->
+                if c.Cases.stage then
+                  Machine_rivet_riscv32_coral.Rv32_mir_coral.stage_program
+                    ~dtcm:32768L p
+                else p));
         exec = (fun ~sites:_ g -> Ok (R.generic g));
       }
   in
@@ -176,6 +182,16 @@ let%expect_test "every case plans" =
     sdpa bf16 9x29 d64 masked: 1 invocation(s)
     layer, bare 16x32: 1 invocation(s)
     layer, bare 32x64: 1 invocation(s)
+    depthwise 3x3 8x8x32, in RAM: 1 invocation(s)
+    depthwise 3x3 8x8x32, staged: 1 invocation(s)
+    depthwise 7x7 8x8x32, in RAM: 1 invocation(s)
+    depthwise 7x7 8x8x32, staged: 1 invocation(s)
+    depthwise 3x3 8x8x32, in DTCM: 1 invocation(s)
+    depthwise 7x7 8x8x32, in DTCM: 1 invocation(s)
+    avg pool 3x3 10x10x32, in DTCM: 1 invocation(s)
+    avg pool 3x3 10x10x32, in RAM: 1 invocation(s)
+    avg pool 7x7 8x8x32, in DTCM: 1 invocation(s)
+    avg pool 7x7 8x8x32, in RAM: 1 invocation(s)
     exp 64x64: 1 invocation(s)
     softmax over C 64x64: 1 invocation(s)
     softmax over W 16x16: 1 invocation(s)
@@ -187,7 +203,13 @@ let%expect_test "every case plans" =
     layer, all flags: 1 invocation(s)
     layer, pre layer norm, rope: 1 invocation(s)
     layer, post rms: 1 invocation(s)
-    layer decomposed, bare: 14 invocation(s), 1024 unknown |}]
+    layer decomposed, bare: 14 invocation(s), 1024 unknown
+    depthwise 3x3 14x14x32, in RAM: 1 invocation(s)
+    depthwise 3x3 14x14x32, staged: 1 invocation(s)
+    depthwise 7x7 10x10x32, in RAM: 1 invocation(s)
+    depthwise 7x7 10x10x32, staged: 1 invocation(s)
+    depthwise 3x3 28x28x48, in RAM: 1 invocation(s)
+    depthwise 3x3 28x28x48, staged: 1 invocation(s) |}]
 
 (* Each innermost loop body is counted apart, trips included: what the
    overlap term pairs. The softmax's three row loops stay three bodies. *)
@@ -213,7 +235,7 @@ let%expect_test "innermost loop bodies" =
   [%expect
     {|
     div 32x128: iteration=256 vec_f32_div=1024 vec_load_dtcm=2048 vec_store_dtcm=1024
-    softmax over C 16x16: f32_op=256 iteration=256 load_dtcm=256
+    softmax over C 16x16: f32_op=256 scalar_iteration=256 load_dtcm=256
     softmax over C 16x16: f32_op=256 int_op=32 iteration=16 vec_f32_op=64 vec_other=256 vec_load_dtcm=64 vec_exp=64
     softmax over C 16x16: iteration=16 vec_f32_div=64 vec_f32_op=64 vec_load_dtcm=64 vec_exp=64 vec_store_dtcm=64 |}]
 
