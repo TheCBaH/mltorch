@@ -842,10 +842,16 @@ configurations; configuration IDs changed with the provenance.
 
 Release v0.0.12 adds 1 GiB of simulated DDR at `0x80000000`: five more
 configurations (`mpact-v2-ddr`, `mpact-m3-ddr`, `mpact-m4-ddr` and DDR builds
-of the RVV highmem and VME RTL cores), with their own fixtures. The DDR
-fixtures run here like the others except `ddr_htif` and `ddr_htif_tcm1m`,
-which `ddr-tests.sh` drives with stdin and a file in the working directory.
-Results are unchanged; RTL cycle counts move by under 1%, apart from the
+of the RVV highmem and VME RTL cores), with their own fixtures, all run here.
+`ddr_htif` and `ddr_htif_tcm1m` put the HTIF packet, buffers and file name
+in DDR. They read 16 bytes of stdin and round-trip a 4 KiB file through the
+working directory, so the runner gives every fixture a scratch directory and
+these two the input `ddr-tests.sh` gives them, and checks the file's size.
+With no stdin they stop at their third step (`CORAL_DDR_HTIF_FAIL s=3`).
+They run without the trailing `B` that asks for the bounds checks: on MPACT
+a write whose buffer crosses the end of DDR is not refused but performed,
+16 bytes of it read from past the top as zeros (`s=12`); only the RTL
+testbench validates HTIF buffer ranges. Results are unchanged; RTL cycle counts move by under 1%, apart from the
 core's own RVV copies and writes on the subsystem, which gain a fixed 19 to
 53 cycles each (`coralnpu_dma/dma.t`).
 
