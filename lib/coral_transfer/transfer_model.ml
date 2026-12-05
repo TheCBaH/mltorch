@@ -27,47 +27,44 @@ module Rates = struct
     c_beat_dtcm : float;
   }
 
-  (* Fitted by Nelder-Mead on relative squared error to the 85 plans of the
+  (* Fitted by Nelder-Mead on relative squared error to the 169 plans of the
      16 shapes in the transfer grid (test/machine_rivet_riscv32_coral_transfer,
-     subsystem-vector-normal, v0.0.5), the DMA's own rate and start held at
-     the DMA suite's measurements; the bfloat16 widening is its two
-     instructions, unmeasured. Worst error 8.8% in the fit; left out a shape at
-     a time, 6.1% at the median shape and 19.1% at the worst, an ordered one:
-     the model ranks plans better than it times them. Fitted before the k
-     loop was pipelined; against the pipelined function the same rates are
-     9.5% off at worst and still choose the best plan of every shape, and a
-     refit does no better (11.6%), so they stand. The fit put a
-     contiguous row's own SRAM access and a group's own instructions at zero:
-     the step and C's stores carry them.
+     subsystem-vector-normal, v0.0.12, coralnpu.transfer.full.runtest), the
+     DMA's own rate and start, the shared copy's and C's stores to DTCM held
+     at the DMA suite's measurements; the bfloat16 widening is its two
+     instructions, unmeasured. Worst error 12.3% in the fit, and the measured
+     best plan chosen on fifteen shapes, the sixteenth within 1.0% of it;
+     left out a shape at a time, 7.5% at the median shape and 23.5%
+     at the worst, an ordered one (ordered shapes are a third of the grid
+     and the hardest to pin down). The fit puts a fused row's fixed vector part, B's row
+     from SRAM and the contention at zero, and a group's own instructions
+     (231 cycles) carry most of what C's beats did.
 
-     v0.0.10 moved the vector and tile accesses to external RAM onto TileLink-UL,
-     a beat a cycle where they were one in four. The five SRAM rates (A's
-     value, B's beat and element, C's beat; B's row stays zero) were refitted
-     to the 26 plans of the three-shape CI cut alone, not the full grid:
-     worst error 11.2% there, and the best plan chosen for each shape. The
-     other rates are the v0.0.5 fit; a full-grid refit (about five hours,
-     coralnpu.transfer.full.runtest) would test them against v0.0.10. *)
+     v0.0.12 reads a strided B in place from SRAM about three times faster
+     than v0.0.10 (b_element_sram 7.8 to 1.0): against the v0.0.10 rates the
+     grid was 427% off at worst. Refitting that rate alone leaves 14.9% and
+     five shapes off their best by up to 1.2%. *)
   let fitted =
     {
-      vector_fused = 0.177;
-      vector_ordered = 0.235;
-      vector_row_fused = 1.671;
-      vector_row_ordered = 5.708;
-      step = 14.103;
-      a_dtcm = 1.814;
-      a_sram = 4.775;
+      vector_fused = 0.517;
+      vector_ordered = 0.457;
+      vector_row_fused = 0.;
+      vector_row_ordered = 5.702;
+      step = 7.527;
+      a_dtcm = 2.592;
+      a_sram = 5.483;
       a_bf16 = 2.;
-      b_beat_dtcm = 0.318;
+      b_beat_dtcm = 0.675;
       b_row_sram = 0.;
-      b_beat_sram = 0.788;
-      b_element_dtcm = 0.843;
-      b_element_sram = 7.838;
-      group = 0.;
-      c_beat = 2.922;
+      b_beat_sram = 1.142;
+      b_element_dtcm = 0.913;
+      b_element_sram = 1.016;
+      group = 230.912;
+      c_beat = 0.413;
       dma = 16. /. 14.;
-      dma_beside = 0.8;
+      dma_beside = 0.706;
       dma_start = 57.;
-      contention = 0.216;
+      contention = 0.;
       (* the DMA suite's measured rates for the shared copy; C's stores to
          DTCM a beat a cycle, as B's loads from it, unmeasured *)
       core_copy = 2.42;

@@ -149,10 +149,10 @@ let%expect_test "contractions over SRAM, staged by DMA" =
     {|
     linear 9x32 k64, in SRAM (1 invocations): bitwise
     linear 9x32 k64, staged (1 invocations): bitwise
-      cycles 11805 -> 12994 (0.91x)
+      cycles 11805 -> 11805 (1.00x)
     linear 7x29 k63 bias, in SRAM (1 invocations): bitwise
     linear 7x29 k63 bias, staged (1 invocations): bitwise
-      cycles 11853 -> 12953 (0.92x)
+      cycles 11853 -> 11853 (1.00x)
     bmm 1x9x32 k64, in SRAM (1 invocations): bitwise
     bmm 1x9x32 k64, staged (1 invocations): bitwise
       cycles 7128 -> 7128 (1.00x)
@@ -196,10 +196,10 @@ let%expect_test "prepacked weights over SRAM" =
     {|
     linear 9x32 k64, staged (1 invocations): bitwise
     linear 9x32 k64, packed (1 invocations, 1 packed): bitwise
-      cycles 12994 -> 7203 (1.80x)
+      cycles 11805 -> 7203 (1.64x)
     linear 7x29 k63 bias, staged (1 invocations): bitwise
     linear 7x29 k63 bias, packed (1 invocations, 1 packed): bitwise
-      cycles 12953 -> 8027 (1.61x) |}]
+      cycles 11853 -> 8027 (1.48x) |}]
 
 (* Staging within DTCM: a Linear whose A (200 rows of 64) is larger than the
    five eighths of the 32 KiB DTCM its functions share stages B and streams

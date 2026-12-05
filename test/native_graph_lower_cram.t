@@ -116,8 +116,8 @@ product, which has a transfer plan and an RVV and a Zvt kernel (tabs shown as ~)
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:transfer_plan
   native/n424/coral:transfer_plan
-  A streamed by 58 rows, B shared, C by the DMA
-  predicted cycles: 2376493
+  A streamed by 76 rows, B shared
+  predicted cycles: 2437165
   note: DTCM budget: 32768 bytes
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:rvv_kernel | tr "\t" "~" | sed -n 2,5p
