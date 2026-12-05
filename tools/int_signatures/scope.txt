@@ -17,6 +17,7 @@ ml:lib/f32_math
 ml:lib/interval_alloc
 ml:lib/js_ast
 ml:lib/loop_ir
+ml:lib/memplan
 ml:lib/machine_alloc
 ml:lib/machine_check
 ml:lib/machine_interp

@@ -1,0 +1,15 @@
+; A two-level offline memory planner: for one run of a dataflow graph in a
+; fixed order it chooses which buffers stay in a small fast memory, how much
+; fast scratch each node gets, and the address of every buffer in fast and in
+; slow memory, against a black-box cost model; a checker re-derives every
+; invariant of a plan. See .ai/ (memory planner design).
+;
+; Standalone by construction, to be extractable into a repository of its own:
+; it depends on [err_trace] and [fmt] only (both opam packages), never on a
+; library of this repo, so `dune build lib/memplan` proves the boundary. Byte
+; quantities are [int64]-backed and residency masks stay below 2^30, so
+; nothing here assumes a 63-bit [int] (its tests also run under node).
+
+(library
+ (name memplan)
+ (libraries err_trace.err fmt))

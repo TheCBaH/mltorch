@@ -436,6 +436,9 @@ Layering the listing does not show:
   executable or inline-test suite, never a native one.
 - `interval_alloc` depends on `err_trace` and `fmt` only and uses `int64` sizes and
   offsets, so it is js_of_ocaml-safe.
+- `memplan` (two-level memory planner) is kept extractable into its own repository:
+  it depends on `err_trace` and `fmt` only — never on a library of this repo, `core`
+  included — and defines its own units. A client adapts to it.
 - `pt2_aten` bridges `pt2`'s raw tensors to `Aten_tensor.t` and is separate so
   `pt2`'s own tests need no C++ build; `pt2_safetensors` is pure (js_of_ocaml
   reachable) and `pt2_safetensors_unix` is native only.

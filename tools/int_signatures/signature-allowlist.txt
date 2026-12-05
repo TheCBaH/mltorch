@@ -619,6 +619,17 @@ lib/machine_target_x86_64/x64_op.ml	wire	type t = Alu of Alu.t * Sz.t * v * v | 
 lib/machine_target_x86_64/x64_reg.ml	defn	val range : int -> int -> Num.t list
 lib/machine_target_x86_64/x64_reg.ml	defn	val of_ints : int list -> Num.t list
 lib/machine_target_x86_64/x64_stage.ml	budget	val run : ?fuel:Int64.t -> ?max_depth:int -> ?models:Machine_interp.Mir_helper_model.t list -> S.Verified.t -> Machine_interp.Mir_memory.t -> Machine_interp.Mir_interp.Binding.t -> args:Machine_interp.Mir_datum.t list -> run end
+lib/memplan/order.mli	tally	val length : t -> int
+lib/memplan/planner.mli	budget	type t = { iterations : int }
+lib/memplan/problem.mli	budget	val max_operands : int
+lib/memplan/problem.mli	tally	val node_count : t -> int
+lib/memplan/problem.mli	tally	val buffer_count : t -> int
+lib/memplan/units.mli	hash	val compare : t -> t -> int
+lib/memplan/units.mli	hash	val compare : t -> t -> int
+lib/memplan/units.mli	defn	type t = private int
+lib/memplan/units.mli	defn	val of_int : int -> t
+lib/memplan/units.mli	defn	val to_int : t -> int
+lib/memplan/units.mli	hash	val compare : t -> t -> int
 lib/native/alloc_script.mli	hash	val compare : t -> t -> int
 lib/native/arena_schedule.mli	hash	val compare : t -> t -> int
 lib/native/arena_schedule.mli	budget	type t = private { width : int; expansions : int; state_bytes : Byte_size.t }

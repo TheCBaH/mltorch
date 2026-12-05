@@ -27,6 +27,7 @@
   (alias ../../lib/coralnpu_kernels/check)
   (alias ../../lib/coralnpu_kernels_zvt/check)
   (alias ../../lib/interval_alloc/check)
+  (alias ../../lib/memplan/check)
   (alias ../../lib/js_ast/check)
   (alias ../../lib/loop_ir/check)
   (alias ../../lib/machine_alloc/check)
