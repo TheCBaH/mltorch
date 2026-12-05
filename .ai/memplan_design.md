@@ -143,7 +143,11 @@ and none is worse at 30 iterations than at 3.
   weight), 2,270,015 to 2,029,423, 10.6% against an estimated 22.0%. So the whole-model figure is nearer 5% than
   12.5% on mobilenetv2. The host's input frame fills a bound slot before
   the cycle counter starts, so the in-kernel copy a deployment would pay
-  (a few KiB) is not in these figures.
+  (a few KiB) is not in these figures. Paid in-kernel by the Coral route's
+  opt-in staging (a scalar copy, see the Coral codegen record): 7.6%, 5.3%
+  and 8.5% at 3x3 14x14x32, 7x7 10x10x32 and 3x3 28x28x48; on the whole of
+  test_convnext2 (high-memory core) 4.4%, 5.0% once the threshold stopped
+  staging 7 x 7 windows' activations.
 - Whole-lifetime residency only; use windows with prefetch and evict copies
   would fit DMA staging better.
 - No comparison yet against a price-free greedy plan, the source design's

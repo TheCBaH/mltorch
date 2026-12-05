@@ -98,8 +98,41 @@ let capabilities ~engine profile =
    pointwise-then-window chain: 22 KB of 24 KB at block 2), and proven
    operations are a few instructions each. Off by default: it changes the code
    of every kernel with checked index arithmetic, which the estimate's fitted
-   rates were measured on. *)
-let finalize ?(engine = true) ?(prove = false) c p =
+   rates were measured on.
+
+   [stage] then copies each binary32 input the kernel reads at least
+   [stage_reuse] times per element into a scratch buffer at entry
+   ({!Ssa_ir.Ssa_stage}), within half the DTCM: a scratch slot is placed in
+   DTCM when it fits and the bound tensors are not, so the repeated reads
+   (a depthwise convolution's weights, once per output pixel) are DTCM
+   reads, for one RAM read and one DTCM write per element. Each slot is its
+   own allocation, so buffers do not overlap. Off by default for the same
+   reason as [prove].
+
+   The threshold sits between a window's reads and a weight's: a k x k
+   window reads an activation element at most k * k times (49 at 7 x 7,
+   counted at that bound however much the padding clips it), and its
+   unit-stride vector loads gain too little from DTCM to repay the scalar
+   copy, while a depthwise weight is read once per output pixel (100 and more
+   in the models measured). *)
+let stage_reuse = 64.
+
+let dtcm_bytes profile =
+  List.fold_left
+    (fun acc (r : Coral_profile.Region.t) ->
+      match r.Coral_profile.Region.role with
+      | Coral_profile.Role.Dtcm -> Int64.add acc r.Coral_profile.Region.size
+      | _ -> acc)
+    0L profile.Coral_profile.regions
+
+(* What [stage] does to a planned program on a core with [dtcm] bytes of DTCM;
+   the estimate's calibration re-plans its cases through the same rule. *)
+let stage_program ~dtcm p =
+  fst
+    (Ssa_ir.Ssa_stage.program ~budget:(Int64.div dtcm 2L) ~reuse:stage_reuse
+       ~policy:Ssa_ir.Ssa_effects.Distinct_buffers p)
+
+let finalize ?(engine = true) ?(prove = false) ?(stage = false) c p =
   match Err.payload (Coral_profile.load ~dir:c.Config.dir c.configuration) with
   | Error e -> Error (Fmt.str "%a" Coral_profile.pp_error e)
   | Ok profile ->
@@ -119,9 +152,12 @@ let finalize ?(engine = true) ?(prove = false) c p =
           Ssa_ir.Ssa_precision.to_f32 ~exact:true
             (Ssa_ir.Ssa_expand_contract.program p)
       in
-      Result.map_error
-        (Fmt.str "%a" Ssa_ir.Ssa_contract_plan.pp_error)
-        (Err.payload (Ssa_ir.Ssa_contract_plan.program ~capabilities p))
+      let* p =
+        Result.map_error
+          (Fmt.str "%a" Ssa_ir.Ssa_contract_plan.pp_error)
+          (Err.payload (Ssa_ir.Ssa_contract_plan.program ~capabilities p))
+      in
+      Ok (if stage then stage_program ~dtcm:(dtcm_bytes profile) p else p)
 
 let image ?mutation ?kernel_mutation ?home ?(engine = true) ?engine_mutation
     ?transfer ?dma ?itcm (c : Config.t) ({ Q.artifact; record } : Q.published) =
@@ -633,13 +669,13 @@ let exec_of ?mutation ?kernel_mutation ?route_mutation ?registers ?engine
    overlays); [dma] says whether the functions may use the DMA engine
    ({!Dma}; default [Forbidden]), where [transfer] is a rule of one's own,
    which excludes it; [prove] removes the provably dead index guards first
-   (see {!finalize}). *)
+   and [stage] copies much-read inputs into DTCM (see {!finalize}). *)
 let route ?mutation ?kernel_mutation ?route_mutation ?registers ?engine ?prove
-    ?engine_mutation ?transfer ?dma ?itcm ?on_run ?on_elf ?on_image
+    ?stage ?engine_mutation ?transfer ?dma ?itcm ?on_run ?on_elf ?on_image
     ?on_candidate ?home ?budget ?label ?expect_cycles (c : Config.t) =
   Route.Route.Custom
     {
-      Route.Custom.plan = finalize ?engine ?prove c;
+      Route.Custom.plan = finalize ?engine ?prove ?stage c;
       Route.Custom.name = "riscv32 coral " ^ c.Config.configuration;
       exec =
         (fun ~sites g ->

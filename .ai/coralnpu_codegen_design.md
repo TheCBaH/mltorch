@@ -1227,3 +1227,51 @@ configuration that holds the candidate and admit against the target's
 profile. The gated suite in `test/machine_rivet_riscv32_coral` pins a linear
 fixture's measured size (matrix 1608, vector 1680 bytes) and the boundary at
 exactly that size.
+
+## Staged inputs (`Ssa_stage`, opt-in)
+
+`Rv32_mir_coral.route ~stage` (and `machine_rivet_coral_model --stage`)
+copies each binary32 input a kernel reads at least 64 times per element into
+a scratch buffer at entry, within half the DTCM, and redirects its loads and
+bounds checks to the copy. The layout puts the copy in DTCM where it fits,
+while the bound tensors stay in RAM. The copy is exact and the reads are the
+same, so the program is bitwise the unstaged one; it is refused under
+`Conservative` aliasing and for a buffer any other operation names (a
+contraction's operands keep their transfer plans). Reads are counted
+statically, trip counts from the range analysis where bounds are not
+constants (a padded window's clamped bounds).
+
+The copy is a scalar loop, about 12.6 cycles an element from RAM, so the
+threshold is high: at 8 reads an element it also staged a 3x3 convolution's
+activation (9 reads, unit-stride vector loads, little to gain) and lost 31%
+at 8x8x16. At 32 it takes a depthwise convolution's weight and bias (one read
+per output pixel, strided vector loads) and gains 7.6%, 5.3% and 8.5% at
+3x3 14x14x32, 7x7 10x10x32 and 3x3 28x28x48 on the VME core (RTL, copy
+included; 9.1% at 28x28x48 if the copy were free). A vector copy would lower
+the threshold, but these weights have no axis long enough to vectorize over
+in their own layout. Off by default: it changes the code of every kernel it
+applies to, which the estimate's rates were not measured on.
+
+Whole model (2026-12-04): test_convnext2 on `rvv-core-mini-highmem-axi`
+(RTL, `--contractions --prepack`), 112,122,351 cycles unstaged and
+107,164,772 staged, 4.4% less, both outputs equal to the oracle. 21 of 49
+invocations gain (to 14.5% on one); two lose, by 2.1% and 12.4%. Both are
+7 x 7 depthwise convolutions whose activation was staged too: a window
+reads an activation element at most 49 times, counted at that bound
+however much the padding clips it (about 21 to 34 real reads on these 5 x 5
+and 10 x 10 images), and its unit-stride vector loads gain too little to
+repay the scalar copy. A depthwise weight is read once per output pixel,
+100 times and more in this model, so the threshold is now 64. Each of the
+four 7 x 7 kernels alone on the same core (the probe reproduces the
+whole-model figures to the cycle), unstaged / at 32 / at 64:
+
+| shape | unstaged | reuse 32 | reuse 64 |
+|---|---|---|---|
+| 40x40x32 | 10,886,837 | 10,050,180 | 9,770,097 (-10.3%) |
+| 20x20x64 | 4,994,609 | 4,738,050 | 4,533,387 (-9.2%) |
+| 10x10x96 | 1,556,659 | 1,589,225 | 1,492,559 (-4.1%) |
+| 5x5x128 | 342,126 | 384,567 | 342,126 (nothing staged) |
+
+Every other staged input in the model is read 100 times or more per
+element, so the rest is unchanged: the model comes to about 106.5 M
+cycles, 5.0% below unstaged (summed, not rerun whole).

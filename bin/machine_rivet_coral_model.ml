@@ -8,14 +8,16 @@
    every invocation are reported.
 
    [--prepack] reads each Linear's weight as a packed copy with contiguous
-   columns, built once before the first invocation.
+   columns, built once before the first invocation. [--stage] copies each
+   invocation's much-read binary32 inputs (a depthwise convolution's weights)
+   into DTCM at entry ([Rv32_mir_coral.finalize]).
 
    The graph is the canonical one (permutes and batch norms removed, weights
    folded), the graph the profile and the capacity census are taken on;
    [--lowered] runs the PT2 import unchanged instead.
 
    argv: <model.pt2> --dir=<extracted emulators archive>
-   --configuration=<name> [--contractions] [--prepack] [--lowered]
+   --configuration=<name> [--contractions] [--prepack] [--stage] [--lowered]
    [--deadline=SECONDS]   (per invocation, default 3600) *)
 
 open Loop_ir
@@ -66,12 +68,14 @@ let () =
         | [ "--prepack" ] ->
             prepack := true;
             false
+        | [ "--stage" ] -> false
         | [ "--lowered" ] ->
             lowered_graph := true;
             false
         | _ -> true)
       (List.tl (Array.to_list Sys.argv))
   in
+  let stage = Array.mem "--stage" Sys.argv in
   match (args, !dir, !configuration) with
   | [ path ], Some dir, Some configuration -> (
       let result =
@@ -154,7 +158,7 @@ let () =
           let t0 = Unix.gettimeofday () in
           match
             M.prepare
-              ~route:(C.route ~home ~on_run config)
+              ~route:(C.route ~home ~stage ~on_run config)
               ~contractions:!contractions ~prepack:!prepack ~pipeline b
           with
           | Error refusals ->
