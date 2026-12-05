@@ -17,9 +17,9 @@ RVV C is best left to the DMA.
   $ ./dma_bench.exe "$CORALNPU_SUBSYSTEM_DATA" subsystem-matrix-normal gemm rvv-i8 b-by-dma c-by-dma 128 64 256
   rvv i8 resident-b b-by-dma c-by-dma M=256 N=64 K=256: C as expected, 287810 cycles, 29.1 ops/cycle; 13747 waiting for B and the first block, 2646 for the rest
   $ ./dma_bench.exe "$CORALNPU_SUBSYSTEM_DATA" subsystem-matrix-normal gemm rvv-i8 b-shared c-by-dma 128 64 256
-  rvv i8 resident-b b-shared c-by-dma M=256 N=64 K=256: C as expected, 277916 cycles, 30.2 ops/cycle; 1491 waiting for B and the first block, 2646 for the rest
+  rvv i8 resident-b b-shared c-by-dma M=256 N=64 K=256: C as expected, 277920 cycles, 30.2 ops/cycle; 1475 waiting for B and the first block, 2646 for the rest
   $ ./dma_bench.exe "$CORALNPU_SUBSYSTEM_DATA" subsystem-matrix-normal gemm rvv-i8 b-shared c-by-core 128 64 256
-  rvv i8 resident-b b-shared c-by-core M=256 N=64 K=256: C as expected, 278539 cycles, 30.1 ops/cycle; 1491 waiting for B and the first block, 2413 for the rest
+  rvv i8 resident-b b-shared c-by-core M=256 N=64 K=256: C as expected, 278543 cycles, 30.1 ops/cycle; 1475 waiting for B and the first block, 2413 for the rest
 
 The control: the peak kernel itself at the same shape, A, B and C left in SRAM
 for the core's loads and stores, no DMA. Each B row then costs an SRAM load

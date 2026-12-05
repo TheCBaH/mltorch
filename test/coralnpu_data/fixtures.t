@@ -17,6 +17,10 @@ The packaged guest programs, on each MPACT configuration that lists them.
   mpact-m3 scalar.elf: CORAL_SCALAR_PASS
   mpact-m3 trap_address.elf: CORAL_TRAP_ADDRESS_PASS
   mpact-m3 x0_load.elf: CORAL_X0_LOAD_PASS
+  mpact-m3-ddr ddr_payload.elf: CORAL_DDR_PAYLOAD_PASS
+  mpact-m3-ddr ddr_payload_tcm1m.elf: CORAL_DDR_PAYLOAD_PASS
+  mpact-m3-ddr ddr_rvv_tcm1m.elf: CORAL_DDR_RVV_PASS
+  mpact-m3-ddr rvv_matmul_ddr_int8.elf: CORAL_RVV_MATMUL_DDR_INT8_PASS
   mpact-m4 host_io.elf: CORAL_HOST_IO_PASS
   mpact-m4 kernel_residual_add_bf16.elf: CORAL_KERNEL_RESIDUAL_ADD_BF16_PASS
   mpact-m4 kernel_residual_add_f32.elf: CORAL_KERNEL_RESIDUAL_ADD_F32_PASS
@@ -43,6 +47,10 @@ The packaged guest programs, on each MPACT configuration that lists them.
   mpact-m4 vme_transpose_test.elf: CORAL_VME_TEST_PASS
   mpact-m4 vme_vset_mtype_reset_test.elf: CORAL_VME_TEST_PASS
   mpact-m4 x0_load.elf: CORAL_X0_LOAD_PASS
+  mpact-m4-ddr ddr_payload.elf: CORAL_DDR_PAYLOAD_PASS
+  mpact-m4-ddr ddr_payload_tcm1m.elf: CORAL_DDR_PAYLOAD_PASS
+  mpact-m4-ddr ddr_rvv_tcm1m.elf: CORAL_DDR_RVV_PASS
+  mpact-m4-ddr rvv_matmul_ddr_int8.elf: CORAL_RVV_MATMUL_DDR_INT8_PASS
   mpact-v2 external_payload.elf: CORAL_EXTERNAL_PAYLOAD_PASS
   mpact-v2 host_io.elf: CORAL_HOST_IO_PASS
   mpact-v2 memory.elf: CORAL_MEMORY_PASS
@@ -50,3 +58,4 @@ The packaged guest programs, on each MPACT configuration that lists them.
   mpact-v2 scalar.elf: CORAL_SCALAR_PASS
   mpact-v2 trap_address.elf: CORAL_TRAP_ADDRESS_PASS
   mpact-v2 x0_load.elf: CORAL_X0_LOAD_PASS
+  mpact-v2-ddr ddr_payload.elf: CORAL_DDR_PAYLOAD_PASS

@@ -111,7 +111,7 @@ product, which has a transfer plan and an RVV and a Zvt kernel (tabs shown as ~)
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral | tail -3
   contract contract.f32.b1.m3136.n16.k48.a0_48_1.b0_48_1.c50176_16_1.zero.ordered (dtcm dtcm dtcm) x1
-  estimated cycles: 1213198
+  estimated cycles: 1213232
   note: every buffer assumed in dtcm
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:transfer_plan

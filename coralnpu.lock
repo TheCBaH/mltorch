@@ -1,6 +1,6 @@
-tag v0.0.10
+tag v0.0.12
 repo TheCBaH/devcontainer.coralnpu
-dde1775c19624e3a723158ebe2ae9a6ed14eebc20ecb786c08a95c7be6336573  coralnpu-emulators-linux-aarch64.tar.gz
-6b6798f748cfd1f54caf10f7038246a9b3c23b2647f5c6813da78a1921b57d66  coralnpu-emulators-linux-x86_64.tar.gz
-4ad6aa33283889c0b54d4533727a74b27bad9e93bd58213ba34fb8a37207c01e  coralnpu-subsystem-linux-aarch64.tar.gz
-da3cbc5ae0f3346e888f137baef6a799e7ac6bf3f8e328b18e8e4a5c72db286c  coralnpu-subsystem-linux-x86_64.tar.gz
+f9a6803db4dd59fda47ad1c4e5a6bcfbc5591c07aa5051ee4d605a224dc93c8e  coralnpu-emulators-linux-aarch64.tar.gz
+b85b96179d48052a9dd13481b49ec5364b4161128256047eab2297d5334139da  coralnpu-emulators-linux-x86_64.tar.gz
+40370b8bd676cf9c920b20a54fdf05646cecc49a21660de136961744b49548e4  coralnpu-subsystem-linux-aarch64.tar.gz
+82352be9b699032ab79983458a80f81e4d1c1085648fb2d6eda2e5b293bcff53  coralnpu-subsystem-linux-x86_64.tar.gz

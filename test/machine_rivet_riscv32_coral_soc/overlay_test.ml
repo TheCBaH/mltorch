@@ -176,4 +176,4 @@ let%expect_test "as overlays, both attentions run bitwise" =
     {|
     attention 0: bitwise
     attention 1: bitwise
-    178814 cycles |}]
+    178833 cycles |}]

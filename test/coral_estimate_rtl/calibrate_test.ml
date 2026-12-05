@@ -441,9 +441,9 @@ let%expect_test "the fit set" =
     add 16x64, scalar, in RAM (1 invocations): bitwise
       [0] cycles 22802 instret 11562 ram 0,1,2
     softmax over C 16x16 (1 invocations): bitwise
-      [0] cycles 34255 instret 16820
+      [0] cycles 34249 instret 16820
     softmax over C 32x32 (1 invocations): bitwise
-      [0] cycles 134651 instret 65594
+      [0] cycles 134615 instret 65594
     sum over C 16x64 (1 invocations): bitwise
       [0] cycles 1828 instret 1741
     sum over C 32x128 (1 invocations): bitwise
@@ -466,87 +466,87 @@ let%expect_test "the fit set" =
       [0] cycles 261618 instret 143294 ram 1
       [1] cycles 10318 instret 5481 ram 2
     linear 9x32 k64 (1 invocations): bitwise
-      [0] cycles 4844 instret 2145
+      [0] cycles 4843 instret 2145
     linear 16x64 k64 (1 invocations): bitwise
-      [0] cycles 13922 instret 4945 ram 2,3
+      [0] cycles 13921 instret 4945 ram 2,3
     linear 64x64 k64 (1 invocations): bitwise
-      [0] cycles 57286 instret 19534 ram 1,2,3
+      [0] cycles 57285 instret 19534 ram 1,2,3
     linear 16x128 k32 (1 invocations): bitwise
-      [0] cycles 18302 instret 6785 ram 2,3
+      [0] cycles 18301 instret 6785 ram 2,3
     linear 32x32 k128 (1 invocations): bitwise
-      [0] cycles 23374 instret 7973 ram 1,3
+      [0] cycles 23373 instret 7973 ram 1,3
     linear 48x80 k32 (1 invocations): bitwise
-      [0] cycles 34395 instret 13360 ram 2,3
+      [0] cycles 34393 instret 13360 ram 2,3
     linear bf16 9x32 k64 (1 invocations): bitwise
-      [0] cycles 4191 instret 1800
+      [0] cycles 4196 instret 1800
     linear bf16 16x64 k64 (1 invocations): bitwise
-      [0] cycles 10403 instret 3965 ram 2,3
+      [0] cycles 10411 instret 3965 ram 2,3
     linear bf16 64x64 k64 (1 invocations): bitwise
-      [0] cycles 28186 instret 11662 ram 1,2,3
+      [0] cycles 28211 instret 11662 ram 1,2,3
     linear bf16 32x128 k32 (1 invocations): bitwise
-      [0] cycles 23631 instret 9943 ram 2,3
+      [0] cycles 23655 instret 9943 ram 2,3
     linear bf16 48x48 k48 (1 invocations): bitwise
-      [0] cycles 16482 instret 7673 ram 2,3
+      [0] cycles 16503 instret 7673 ram 2,3
     sdpa bf16 32x32 d32 (1 invocations): bitwise
-      [0] cycles 87661 instret 30256
+      [0] cycles 87679 instret 30256
     sdpa bf16 64x64 d64 (1 invocations): bitwise
-      [0] cycles 373801 instret 127358 ram 0,1,2,8
+      [0] cycles 373849 instret 127358 ram 0,1,2,8
     sdpa bf16 16x48 d32 (1 invocations): bitwise
-      [0] cycles 66169 instret 23479
+      [0] cycles 66192 instret 23479
     sdpa bf16 16x16 d32 bk16 (1 invocations): bitwise
-      [0] cycles 25113 instret 8690
+      [0] cycles 25118 instret 8690
     sdpa bf16 32x64 d64 bk16 (1 invocations): bitwise
-      [0] cycles 202773 instret 72454 ram 1,2,8
+      [0] cycles 202789 instret 72454 ram 1,2,8
     sdpa bf16 64x32 d32 (1 invocations): bitwise
-      [0] cycles 175305 instret 60394 ram 8
+      [0] cycles 175341 instret 60394 ram 8
     linear 9x32 k64, in RAM (1 invocations): bitwise
-      [0] cycles 5853 instret 2145 ram 0,1,2,3
+      [0] cycles 5852 instret 2145 ram 0,1,2,3
     linear 32x32 k64, in RAM (1 invocations): bitwise
-      [0] cycles 15120 instret 5157 ram 0,1,2,3
+      [0] cycles 15119 instret 5157 ram 0,1,2,3
     linear bf16 16x256 k64 (1 invocations): bitwise
-      [0] cycles 52692 instret 15385 ram 1,3
+      [0] cycles 52691 instret 15385 ram 1,3
     linear bf16 32x128 k128 (1 invocations): bitwise
-      [0] cycles 95847 instret 23269 ram 1,2,3
+      [0] cycles 95846 instret 23269 ram 1,2,3
     linear bf16 49x512 k64 (1 invocations): bitwise
-      [0] cycles 391657 instret 111523 ram 1,2,3
+      [0] cycles 391656 instret 111523 ram 1,2,3
     linear bf16 16x256 k64, in RAM (1 invocations): bitwise
-      [0] cycles 58806 instret 15385 ram 0,1,2,3
+      [0] cycles 58805 instret 15385 ram 0,1,2,3
     linear bf16 16x64 k64, in RAM (1 invocations): bitwise
-      [0] cycles 10595 instret 3965 ram 0,1,2,3
+      [0] cycles 10603 instret 3965 ram 0,1,2,3
     linear bf16 64x64 k64, in RAM (1 invocations): bitwise
-      [0] cycles 28314 instret 11662 ram 0,1,2,3
+      [0] cycles 28339 instret 11662 ram 0,1,2,3
     sdpa bf16 32x32 d32, in RAM (1 invocations): bitwise
-      [0] cycles 88109 instret 30256 ram 0,1,2,7,8
+      [0] cycles 88127 instret 30256 ram 0,1,2,7,8
     sdpa bf16 16x16 d32 bk16, in RAM (1 invocations): bitwise
-      [0] cycles 25273 instret 8690 ram 0,1,2,7,8
+      [0] cycles 25278 instret 8690 ram 0,1,2,7,8
     sdpa bf16 64x64 d64, in RAM (1 invocations): bitwise
-      [0] cycles 373801 instret 127358 ram 0,1,2,7,8
+      [0] cycles 373849 instret 127358 ram 0,1,2,7,8
     sdpa bf16 9x29 d64 masked (1 invocations): bitwise
-      [0] cycles 44613 instret 15376 ram 2,4
+      [0] cycles 44625 instret 15376 ram 2,4
     layer, bare 16x32 (1 invocations): bitwise
-      [0] cycles 117502 instret 80479 ram 7,8,9,10,11,12,13,14,15
+      [0] cycles 117527 instret 80479 ram 7,8,9,10,11,12,13,14,15
     layer, bare 32x64 (1 invocations): bitwise
-      [0] cycles 560662 instret 349048 ram 0,1,2,3,4,5,7,8,9,10,11,12,13,14,15
+      [0] cycles 560746 instret 349048 ram 0,1,2,3,4,5,7,8,9,10,11,12,13,14,15
     depthwise 3x3 8x8x32, in RAM (1 invocations): bitwise
-      [0] cycles 93761 instret 69656 ram 0,1,2,3
+      [0] cycles 93696 instret 69656 ram 0,1,2,3
     depthwise 3x3 8x8x32, staged (1 invocations): bitwise
       [0] cycles 90781 instret 73027 ram 0,1,2,3
     depthwise 7x7 8x8x32, in RAM (1 invocations): bitwise
-      [0] cycles 304445 instret 220732 ram 0,1,2,3
+      [0] cycles 304380 instret 220732 ram 0,1,2,3
     depthwise 7x7 8x8x32, staged (1 invocations): bitwise
       [0] cycles 300134 instret 236647 ram 0,1,2,3
     depthwise 3x3 8x8x32, in DTCM (1 invocations): bitwise
-      [0] cycles 77433 instret 69656
+      [0] cycles 77304 instret 69656
     depthwise 7x7 8x8x32, in DTCM (1 invocations): bitwise
-      [0] cycles 249309 instret 220732
+      [0] cycles 249180 instret 220732
     avg pool 3x3 10x10x32, in DTCM (1 invocations): bitwise
-      [0] cycles 63814 instret 61321 ram 1
+      [0] cycles 63714 instret 61321 ram 1
     avg pool 3x3 10x10x32, in RAM (1 invocations): bitwise
-      [0] cycles 70242 instret 61321 ram 0,1
+      [0] cycles 70142 instret 61321 ram 0,1
     avg pool 7x7 8x8x32, in DTCM (1 invocations): bitwise
-      [0] cycles 118191 instret 120786
+      [0] cycles 118127 instret 120786
     avg pool 7x7 8x8x32, in RAM (1 invocations): bitwise
-      [0] cycles 130975 instret 120786 ram 0,1 |}]
+      [0] cycles 130911 instret 120786 ram 0,1 |}]
 
 let%expect_test "the check set" =
   parallel Cases.check;
@@ -555,52 +555,52 @@ let%expect_test "the check set" =
     exp 64x64 (1 invocations): bitwise
       [0] cycles 207173 instret 99366 ram 1
     softmax over C 64x64 (1 invocations): bitwise
-      [0] cycles 534046 instret 259130 ram 1
+      [0] cycles 533978 instret 259130 ram 1
     softmax over W 16x16 (1 invocations): bitwise
-      [0] cycles 70214 instret 38978
+      [0] cycles 70206 instret 38978
     layer norm over C 16x64 (1 invocations): bitwise
-      [0] cycles 21422 instret 9362
+      [0] cycles 21335 instret 9362
     rms norm over C 16x64 (1 invocations): bitwise
-      [0] cycles 12145 instret 5291
+      [0] cycles 12137 instret 5291
     linear 32x96 k48 (1 invocations): bitwise
-      [0] cycles 32529 instret 12366 ram 1,3
+      [0] cycles 32528 instret 12366 ram 1,3
     sdpa bf16 41x61 d32 (1 invocations): bitwise
-      [0] cycles 241225 instret 84947 ram 8
+      [0] cycles 241297 instret 84947 ram 8
     layer, bare (1 invocations): bitwise
-      [0] cycles 243406 instret 162152 ram 1,2,3,4,5,7,8,9,10,11,12,13,14,15
+      [0] cycles 243448 instret 162152 ram 1,2,3,4,5,7,8,9,10,11,12,13,14,15
     layer, all flags (1 invocations): bitwise
-      [0] cycles 282593 instret 189982 ram 1,3,5,7,10,11,12,13,14,15,16,17,18,19,20
+      [0] cycles 281627 instret 189982 ram 1,3,5,7,10,11,12,13,14,15,16,17,18,19,20
     layer, pre layer norm, rope (1 invocations): bitwise
-      [0] cycles 387522 instret 231631 ram 3,5,7,9,12,13,14,15,16,17,18,19,20,21,22,23,24
+      [0] cycles 387562 instret 231631 ram 3,5,7,9,12,13,14,15,16,17,18,19,20,21,22,23,24
     layer, post rms (1 invocations): bitwise
-      [0] cycles 323484 instret 210827 ram 2,4,6,8,11,12,13,14,15,16,17,18,19,20,21,22
+      [0] cycles 323526 instret 210827 ram 2,4,6,8,11,12,13,14,15,16,17,18,19,20,21,22
     layer decomposed, bare (14 invocations): bitwise
-      [0] cycles 13922 instret 4945 ram 5,6
+      [0] cycles 13921 instret 4945 ram 5,6
       [1] cycles 77696 instret 45811
       [2] cycles 2423 instret 1848
-      [3] cycles 13922 instret 4945 ram 8,9
+      [3] cycles 13921 instret 4945 ram 8,9
       [4] cycles 77696 instret 45811
       [5] cycles 2423 instret 1848
-      [6] cycles 13922 instret 4945 ram 11,12
+      [6] cycles 13921 instret 4945 ram 11,12
       [7] cycles 77696 instret 45811
       [8] cycles 2423 instret 1848
-      [9] cycles 956811 instret 567243
+      [9] cycles 956806 instret 567243
       [10] cycles 2623 instret 2074
       [11] cycles 134824 instret 79138
-      [12] cycles 13922 instret 4945 ram 17,18
+      [12] cycles 13921 instret 4945 ram 17,18
       [13] cycles 2628 instret 2119
     depthwise 3x3 14x14x32, in RAM (1 invocations): bitwise
-      [0] cycles 304001 instret 225110 ram 0,1,2,3
+      [0] cycles 303804 instret 225110 ram 0,1,2,3
     depthwise 3x3 14x14x32, staged (1 invocations): bitwise
       [0] cycles 280957 instret 228001 ram 0,1,2,3
     depthwise 7x7 10x10x32, in RAM (1 invocations): bitwise
-      [0] cycles 520423 instret 374166 ram 0,1,2,3
+      [0] cycles 520322 instret 374166 ram 0,1,2,3
     depthwise 7x7 10x10x32, staged (1 invocations): bitwise
       [0] cycles 492583 instret 390289 ram 0,1,2,3
     depthwise 3x3 28x28x48, in RAM (1 invocations): bitwise
-      [0] cycles 1903635 instret 1419650 ram 0,1,2,3
+      [0] cycles 1902458 instret 1419650 ram 0,1,2,3
     depthwise 3x3 28x28x48, staged (1 invocations): bitwise
-      [0] cycles 1741299 instret 1420621 ram 0,1,2,3 |}]
+      [0] cycles 1740123 instret 1420621 ram 0,1,2,3 |}]
 
 let%expect_test "the view-call set" =
   View.all ();
@@ -608,35 +608,35 @@ let%expect_test "the view-call set" =
   [%expect
     {|
     view pointwise 3 stages, 16 rows, block 2, looped (1 invocations): bitwise
-      [0] cycles 3979 instret 3247
+      [0] cycles 3939 instret 3247
     view pointwise 3 stages, 12 rows, block 1, looped (1 invocations): bitwise
-      [0] cycles 3773 instret 3223
+      [0] cycles 3736 instret 3223
     view pointwise 3 stages, 32 rows, block 1, looped (1 invocations): bitwise
-      [0] cycles 11803 instret 9655
+      [0] cycles 11706 instret 9655
     view pointwise 2 stages, 32 rows, block 4, looped (1 invocations): bitwise
-      [0] cycles 10352 instret 6275
+      [0] cycles 10320 instret 6275
     view pointwise 2 stages, 16 rows, block 2, looped (1 invocations): bitwise
-      [0] cycles 8568 instret 5571
+      [0] cycles 8536 instret 5571
     view pointwise 1 stage, 24 rows, block 2, looped (1 invocations): bitwise
-      [0] cycles 6564 instret 4611
+      [0] cycles 6540 instret 4611
     view window 1 stage, 3x3, 16 rows, block 2, looped (1 invocations): bitwise
-      [0] cycles 15972 instret 13169
+      [0] cycles 15916 instret 13169
     view window 1 stage, 3x3, 24 rows, block 1, looped (1 invocations): bitwise
-      [0] cycles 19500 instret 16969
+      [0] cycles 19412 instret 16969
     view window 1 stage, 3x3, 20 rows, block 4, looped (1 invocations): bitwise
-      [0] cycles 30876 instret 23775
+      [0] cycles 30804 instret 23775
     view window 1 stage, 3x3, 16 rows, block 2, wide (1 invocations): bitwise
-      [0] cycles 16546 instret 13043
+      [0] cycles 16490 instret 13043
     view chain pointwise then 3x3, 16 rows, block 2, proven (1 invocations): bitwise
-      [0] cycles 14480 instret 9975
+      [0] cycles 14417 instret 9975
     view chain pointwise then 3x3, 32 rows, block 4, proven (1 invocations): bitwise
-      [0] cycles 30488 instret 20917
+      [0] cycles 30413 instret 20917
     view chain 3x3 then pointwise, 16 rows, block 2 (1 invocations): bitwise
-      [0] cycles 15511 instret 11972
+      [0] cycles 15440 instret 11972
     view pointwise 3 stages, 20 rows, block 2, wide (1 invocations): bitwise
-      [0] cycles 8147 instret 5575
+      [0] cycles 8097 instret 5575
     view window 1 stage, 3x3, 18 rows, block 2, wide (1 invocations): bitwise
-      [0] cycles 27744 instret 19171 |}]
+      [0] cycles 27680 instret 19171 |}]
 
 let%expect_test "pointwise-then-window chains without proof exceed the ITCM" =
   View.refused ();

@@ -14,12 +14,12 @@ and INT8 with everything moved by the DMA does no better than RVV; letting the
 core write C helps a little.
 
   $ ./dma_bench.exe "$CORALNPU_SUBSYSTEM_DATA" subsystem-matrix-normal gemm zvt-i8 b-by-dma c-by-dma 4 32 128
-  zvt i8 resident-b b-by-dma c-by-dma M=128 N=32 K=128: C as expected, 29402 cycles, 35.7 ops/cycle; 6675 waiting for B and the first block, 17580 for the rest
+  zvt i8 resident-b b-by-dma c-by-dma M=128 N=32 K=128: C as expected, 29405 cycles, 35.7 ops/cycle; 6675 waiting for B and the first block, 17515 for the rest
   $ ./dma_bench.exe "$CORALNPU_SUBSYSTEM_DATA" subsystem-matrix-normal gemm zvt-i8 b-shared c-by-core 4 32 128
-  zvt i8 resident-b b-shared c-by-core M=128 N=32 K=128: C as expected, 16224 cycles, 64.6 ops/cycle; 3623 waiting for B and the first block, 5835 for the rest
+  zvt i8 resident-b b-shared c-by-core M=128 N=32 K=128: C as expected, 16240 cycles, 64.6 ops/cycle; 3607 waiting for B and the first block, 5751 for the rest
 
 The control, A, B and C left in SRAM, no DMA: at this size the core's own
 loads from SRAM keep up with what the DMA delivers, and the DMA gains nothing.
 
   $ ./dma_bench.exe "$CORALNPU_SUBSYSTEM_DATA" subsystem-matrix-normal direct zvt-i8 4 32 128
-  zvt i8 M=128 N=32 K=128, operands in SRAM, no DMA: C as expected, 7389 cycles, 141.9 ops/cycle
+  zvt i8 M=128 N=32 K=128, operands in SRAM, no DMA: C as expected, 7427 cycles, 141.2 ops/cycle

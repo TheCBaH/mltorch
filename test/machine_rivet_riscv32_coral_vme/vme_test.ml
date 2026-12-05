@@ -59,7 +59,7 @@ let%expect_test "matrix products on the matrix engine and the vector unit" =
     {|
     linear 9x32 k64, vector unit (1 invocations): bitwise
     linear 9x32 k64, matrix engine (1 invocations): bitwise
-      cycles 13644 -> 4844 (2.82x); 2.702 -> 7.610 ops/cycle
+      cycles 13643 -> 4843 (2.82x); 2.702 -> 7.612 ops/cycle
     linear 9x32 k64, contracted (vector unit) (1 invocations): bitwise
     linear 9x32 k64 bias, vector unit (1 invocations): bitwise
     linear 9x32 k64 bias, matrix engine (1 invocations): bitwise
@@ -67,7 +67,7 @@ let%expect_test "matrix products on the matrix engine and the vector unit" =
     linear 9x32 k64 bias, contracted (vector unit) (1 invocations): bitwise
     linear 7x29 k63 bias, vector unit (1 invocations): bitwise
     linear 7x29 k63 bias, matrix engine (1 invocations): bitwise
-      cycles 11509 -> 5822 (1.98x); 2.222 -> 4.393 ops/cycle
+      cycles 11507 -> 5820 (1.98x); 2.223 -> 4.395 ops/cycle
     linear 7x29 k63 bias, contracted (vector unit) (1 invocations): bitwise
     bmm 1x9x32 k64, vector unit (1 invocations): bitwise
     bmm 1x9x32 k64, matrix engine (1 invocations): bitwise
@@ -113,7 +113,7 @@ let%expect_test "1x1 convolutions on the matrix engine" =
     conv1x1 3x5 c19 to 29, loops (1 invocations): bitwise
     conv1x1 3x5 c19 to 29, vector unit (1 invocations): bitwise
     conv1x1 3x5 c19 to 29, matrix engine (1 invocations): bitwise
-      cycles 241580 / 10547 / 6160; 0.068 / 1.567 / 2.683 ops/cycle
+      cycles 241579 / 10543 / 6156; 0.068 / 1.568 / 2.685 ops/cycle
     conv1x1 7x7 c32 to 48, loops (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, vector unit (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, matrix engine (1 invocations): bitwise
@@ -170,10 +170,10 @@ let%expect_test "bfloat16 products on the vector unit" =
       cycles 271795 -> 18251 (14.89x)
     linear bf16 9x32 k64, ordered, loops (1 invocations): bitwise
     linear bf16 9x32 k64, ordered, vector unit (1 invocations): bitwise
-      cycles 210531 -> 15416 (13.66x)
+      cycles 206943 -> 15415 (13.42x)
     linear bf16 9x32 k64, contracted, loops (1 invocations): bitwise
     linear bf16 9x32 k64, contracted, vector unit (1 invocations): bitwise
-      cycles 204251 -> 11080 (18.43x) |}]
+      cycles 202199 -> 11079 (18.25x) |}]
 
 (* Prepacked weights on the vector unit (the contracted policy, so the RVV
    function): B's rows contiguous instead of strided, against the unpacked
@@ -213,13 +213,13 @@ let%expect_test "prepacked weights on the vector unit" =
     {|
     linear 9x32 k64, strided (1 invocations): bitwise
     linear 9x32 k64, packed (1 invocations, 1 packed): bitwise
-      cycles 9230 -> 4637 (1.99x)
+      cycles 9229 -> 4636 (1.99x)
     linear 7x29 k63 bias, strided (1 invocations): bitwise
     linear 7x29 k63 bias, packed (1 invocations, 1 packed): bitwise
-      cycles 9507 -> 5687 (1.67x)
+      cycles 9505 -> 5685 (1.67x)
     linear bf16 9x32 k64, strided (1 invocations): bitwise
     linear bf16 9x32 k64, packed (1 invocations, 1 packed): bitwise
-      cycles 11080 -> 6301 (1.76x) |}]
+      cycles 11079 -> 6300 (1.76x) |}]
 
 (* bfloat16 products granted the engine's pair rounding ([bf16_pairs]): the
    matrix engine's function against the descriptor's [Paired] reference over
@@ -314,15 +314,15 @@ let%expect_test "bfloat16 pairs from a model on the matrix engine" =
   [%expect
     {|
     linear bf16 9x32 k64, paired (1 invocations): bitwise
-      cycles 4191
+      cycles 4196
     linear bf16 64x64 k64, paired (1 invocations): bitwise
-      cycles 28186
+      cycles 28211
     bmm bf16 1x64x32 k64, paired (1 invocations): bitwise
-      cycles 14210
+      cycles 14224
     bmm bf16 3x7x29 k63, paired (1 invocations): bitwise
       cycles 10708
     linear bf16 9x32 k64, not granted (1 invocations): DIFFERS
-      cycles 11080 |}]
+      cycles 11079 |}]
 
 (* The generated (ungranted) [Sdpa] on the core: its kernel fits the 8 KiB
    instruction memory beside the runtime, which runs each slot's transfer as
@@ -359,9 +359,9 @@ let%expect_test "the per-op composition of Sdpa" =
   [%expect
     {|
     sdpa composition 16x16 d16 (5 invocations): bitwise
-      cycles 74007 = 1362 + 531 + 70062 + 725 + 1327
+      cycles 74004 = 1365 + 531 + 70056 + 725 + 1327
     sdpa composition 32x32 d32 (5 invocations): bitwise
-      cycles 293081 = 4103 + 1900 + 278426 + 2693 + 5959 |}]
+      cycles 293090 = 4118 + 1900 + 278420 + 2693 + 5959 |}]
 
 (* The generated binary32 [exp] and softmax at 16x16: see {!Exp_softmax}. *)
 let%expect_test "generated exp and softmax cycles per element" =
@@ -371,15 +371,15 @@ let%expect_test "generated exp and softmax cycles per element" =
     exp 16x16, planned (1 invocations): bitwise
       cycles 12757, 49.8 per element
     softmax over C 16x16, planned (1 invocations): bitwise
-      cycles 70082, 273.8 per element
+      cycles 70076, 273.7 per element
     softmax over W 16x16, planned (1 invocations): bitwise
-      cycles 70214, 274.3 per element
+      cycles 70206, 274.2 per element
     exp 16x16, forced vector (1 invocations): bitwise
       cycles 12757, 49.8 per element
     softmax over C 16x16, forced vector (1 invocations): bitwise
-      cycles 70082, 273.8 per element
+      cycles 70076, 273.7 per element
     softmax over W 16x16, forced vector (1 invocations): bitwise
-      cycles 70214, 274.3 per element |}]
+      cycles 70206, 274.2 per element |}]
 
 (* A granted [Sdpa] on the VME core: the node is one call of the fused
    function, bitwise against the granted streaming reference, with the cycles
@@ -507,6 +507,6 @@ let%expect_test "generated norm cycles per element" =
   [%expect
     {|
     layer norm over C 16x64 (1 invocations): bitwise
-      cycles 21422, 20.9 per element
+      cycles 21335, 20.8 per element
     rms norm over C 16x64 (1 invocations): bitwise
-      cycles 12145, 11.9 per element |}]
+      cycles 12137, 11.9 per element |}]

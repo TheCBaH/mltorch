@@ -4,12 +4,22 @@
    milliseconds where the RTL testbenches take minutes, so this is the
    functional check of the matrix, vector and bfloat16 extensions and of the
    packaged kernels; the cycle counts of the RTL are for the suites that need
-   them. Three fixtures are left out because the archive's own scripts drive
+   them. Five fixtures are left out because the archive's own scripts drive
    them rather than the bare launch command: [batch_limits.elf] (the
-   simulator's limits), [exit_status.elf] (status modes) and [host_ram.elf]
-   (16 bytes of stdin). Exits 1 when any fixture fails. *)
+   simulator's limits), [exit_status.elf] (status modes), [host_ram.elf]
+   (16 bytes of stdin) and [ddr_htif.elf] and [ddr_htif_tcm1m.elf] (stdin,
+   and a file they write in the working directory, from [ddr-tests.sh]).
+   Exits 1 when any fixture fails. *)
 
-let harness_driven = [ "batch_limits.elf"; "exit_status.elf"; "host_ram.elf" ]
+let harness_driven =
+  [
+    "batch_limits.elf";
+    "ddr_htif.elf";
+    "ddr_htif_tcm1m.elf";
+    "exit_status.elf";
+    "host_ram.elf";
+  ]
+
 let dir = Sys.argv.(1)
 
 let or_exit pp = function

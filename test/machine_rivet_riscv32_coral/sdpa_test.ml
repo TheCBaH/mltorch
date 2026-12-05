@@ -176,17 +176,17 @@ let%expect_test "shapes: whole blocks, ragged ones, both block sizes" =
     ];
   [%expect
     {|
-    16x32 d32 bk32: bitwise, 43939 cycles
-    32x32 d32 bk32: bitwise, 87633 cycles
-    64x64 d64 bk32: bitwise, 373773 cycles
-    9x29 d64 bk32: bitwise, 44198 cycles
-    41x61 d64 bk32: bitwise, 267620 cycles
-    16x36 d32 bk32: bitwise, 52432 cycles
-    23x40 d16 bk16: bitwise, 108489 cycles
-    5x7 d8 bk4: bitwise, 12333 cycles
-    41x61 d96 bk16: bitwise, 325669 cycles
-    16x32 d96 bk16: bitwise, 62013 cycles
-    9x29 d80 bk16: bitwise, 51219 cycles |}]
+    16x32 d32 bk32: bitwise, 43948 cycles
+    32x32 d32 bk32: bitwise, 87651 cycles
+    64x64 d64 bk32: bitwise, 373821 cycles
+    9x29 d64 bk32: bitwise, 44210 cycles
+    41x61 d64 bk32: bitwise, 267674 cycles
+    16x36 d32 bk32: bitwise, 52456 cycles
+    23x40 d16 bk16: bitwise, 108519 cycles
+    5x7 d8 bk4: bitwise, 12345 cycles
+    41x61 d96 bk16: bitwise, 325705 cycles
+    16x32 d96 bk16: bitwise, 62017 cycles
+    9x29 d80 bk16: bitwise, 51222 cycles |}]
 
 let%expect_test "masks: dense, per key, per query, a masked column" =
   List.iter
@@ -221,12 +221,12 @@ let%expect_test "masks: dense, per key, per query, a masked column" =
     t;
   [%expect
     {|
-    9x29 d64 bk32 dense: bitwise, 44585 cycles
-    41x61 d64 bk32 dense: bitwise, 271039 cycles
-    41x61 d32 bk32 [1, Tk]: bitwise, 244247 cycles
-    41x61 d32 bk32 [Tq, 1]: bitwise, 241862 cycles
-    41x61 d96 bk16 dense: bitwise, 329172 cycles
-    masked columns: bitwise, 92355 cycles |}]
+    9x29 d64 bk32 dense: bitwise, 44597 cycles
+    41x61 d64 bk32 dense: bitwise, 271093 cycles
+    41x61 d32 bk32 [1, Tk]: bitwise, 244319 cycles
+    41x61 d32 bk32 [Tq, 1]: bitwise, 241934 cycles
+    41x61 d96 bk16 dense: bitwise, 329208 cycles
+    masked columns: bitwise, 92387 cycles |}]
 
 let%expect_test "batches and heads, K and V shared by the heads" =
   show "2 batches x 3 heads, K/V per batch"
@@ -235,8 +235,8 @@ let%expect_test "batches and heads, K and V shared by the heads" =
     (make ~batch:2 ~heads:3 ~mask:Per_key ~tq:9 ~tk:29 ~d:32 ~bk:16 ());
   [%expect
     {|
-    2 batches x 3 heads, K/V per batch: bitwise, 235157 cycles
-    2 batches x 3 heads, masked, distinct K/V: bitwise, 251783 cycles |}]
+    2 batches x 3 heads, K/V per batch: bitwise, 235247 cycles
+    2 batches x 3 heads, masked, distinct K/V: bitwise, 251879 cycles |}]
 
 (* The key block is part of the grant: zero Q and K, 32 keys, d = 64, mask 0 on
    the first 16 keys and 1 on the last 16, V = 1 on the first 16 keys. *)
@@ -254,8 +254,8 @@ let%expect_test "the key block decides the answer" =
     [ 32; 16 ];
   [%expect
     {|
-    bk 32: bitwise, 44320 cycles
-    bk 16: bitwise, 47230 cycles |}]
+    bk 32: bitwise, 44326 cycles
+    bk 16: bitwise, 47234 cycles |}]
 
 (* V is staged, never read in place: a V that ends where the neighbour holds
    Inf or NaN bytes, in SRAM and in the DTCM, ragged and with a full last block *)
@@ -273,14 +273,14 @@ let%expect_test "V's neighbours" =
     [ (true, 29); (false, 29); (true, 64); (false, 64) ];
   [%expect
     {|
-    tk 29, SRAM, after-bytes ff: bitwise, 47063 cycles
-    tk 29, SRAM, after-bytes 7f: bitwise, 47063 cycles
-    tk 29, DTCM, after-bytes ff: bitwise, 47031 cycles
-    tk 29, DTCM, after-bytes 7f: bitwise, 47031 cycles
-    tk 64, SRAM, after-bytes ff: bitwise, 93627 cycles
-    tk 64, SRAM, after-bytes 7f: bitwise, 93627 cycles
-    tk 64, DTCM, after-bytes ff: bitwise, 93595 cycles
-    tk 64, DTCM, after-bytes 7f: bitwise, 93595 cycles |}]
+    tk 29, SRAM, after-bytes ff: bitwise, 47075 cycles
+    tk 29, SRAM, after-bytes 7f: bitwise, 47075 cycles
+    tk 29, DTCM, after-bytes ff: bitwise, 47043 cycles
+    tk 29, DTCM, after-bytes 7f: bitwise, 47043 cycles
+    tk 64, SRAM, after-bytes ff: bitwise, 93639 cycles
+    tk 64, SRAM, after-bytes 7f: bitwise, 93639 cycles
+    tk 64, DTCM, after-bytes ff: bitwise, 93607 cycles
+    tk 64, DTCM, after-bytes 7f: bitwise, 93607 cycles |}]
 
 (* Tq 16, Tk 34, d 64, zero Q and K, mask 0 on the first 32 keys and 200 on the
    last two, V feature 0 -1 then -0: the engine's zero sum is +0. *)
@@ -296,7 +296,7 @@ let%expect_test "a negative-zero seed meets a short last block" =
       Array.init tk (fun r -> if r < 32 then 0. else 200.) )
   in
   show "tk 34" ~inputs t;
-  [%expect {| tk 34: bitwise, 57842 cycles |}]
+  [%expect {| tk 34: bitwise, 57860 cycles |}]
 
 (* The function's size, the largest tile function's and the image's, against the
    instruction memory's 8 KiB *)
@@ -407,11 +407,11 @@ let%expect_test "each defect is detected" =
     rescale omitted: differs
     seed ignored: differs
     V not advanced: differs
-    V tail, unmutated: bitwise, 88785 cycles
+    V tail, unmutated: bitwise, 88803 cycles
     V tail unzeroed: differs
-    V tail d96, unmutated: bitwise, 56360 cycles
+    V tail d96, unmutated: bitwise, 56368 cycles
     V tail d96 unzeroed: differs
-    V in the DTCM, unmutated: bitwise, 38096 cycles
+    V in the DTCM, unmutated: bitwise, 38109 cycles
     V read in place in the DTCM: differs |}]
 
 (* Cycles by phase at 64x64 d64: the whole, then each phase left out in turn
@@ -451,8 +451,8 @@ let%expect_test "cycles by phase" =
       ];
   [%expect
     {|
-    whole: 373773
-    scores block: 26516
+    whole: 373821
+    scores block: 26564
     exp pass: 293680
     context block: 24056
     normalize: 18084 |}]
@@ -483,6 +483,6 @@ let%expect_test "d 128" =
     .text: 6580 bytes
     .data: 88 bytes
     .bss: 23296 bytes
-    41x61 d128 bk16 dense: bitwise, 362003 cycles
-    16x32 d128 bk16: bitwise, 69435 cycles
-    9x29 d112 bk16: bitwise, 57328 cycles |}]
+    41x61 d128 bk16 dense: bitwise, 362045 cycles
+    16x32 d128 bk16: bitwise, 69439 cycles
+    9x29 d112 bk16: bitwise, 57334 cycles |}]

@@ -60,4 +60,4 @@ let%expect_test "an instruction memory too small even for the overlays" =
   [%expect
     {|
     sdpa bf16 9x29 d64 masked, 4096 bytes of it (1 invocations): bitwise
-      cycles 855036, 7 slots placed |}]
+      cycles 855028, 7 slots placed |}]
