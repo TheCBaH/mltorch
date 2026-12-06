@@ -1348,7 +1348,13 @@ native navigation never needs a late document replacement. The normal session gr
 node, and byte limits bound this cost. When the operators outnumber the room the graph and
 detail-graph ceilings leave, `Me_export.session` installs the first that fit and records the
 rest in one `Over_limit` diagnostic rather than failing the session (a model with more than
-about a thousand canonical operators otherwise had no session at all). The omitted operators'
+about a thousand canonical operators otherwise had no session at all). `max_session_bytes`
+bounds the same prefix: the graph ceilings count graphs, not bytes, and a session over the
+byte ceiling is refused whole at encoding — 65 of the 100 catalogue models were, under
+`untrusted`'s 4 MiB, with expression graphs ~75% of the document. The prefix is chosen from
+each detail's encoded graph, view, node data and diagnostics against the room the
+detail-free session leaves, then checked by encoding the real session and shed from the tail
+until it fits (the `subGraphIds` links are not in the estimate). The omitted operators'
 nodes carry no `subGraphIds`; the on-demand `detail` path still builds them.
 
 **The delta carries no epoch and no key.** Three identities take part in a detail response —

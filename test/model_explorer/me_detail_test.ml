@@ -347,6 +347,53 @@ let%expect_test "the initial details degrade at the aggregate ceilings" =
     graph ceiling = total - 1: graphs=8 details=1 omitted-diagnostics=1
     graph ceiling = no room: graphs=7 details=0 omitted-diagnostics=1 |}]
 
+let%expect_test "the initial details degrade at the session byte ceiling" =
+  (* The graph ceilings above count graphs, not bytes, so a model whose
+     expression graphs are large reached [encode_bounded] over
+     [max_session_bytes] and had no session at all. *)
+  let encoded s =
+    Err.or_raise ~pp_error:Me_export.pp_error
+      (Me_export.encode_bounded ~max_bytes:max_int Me_session.Session.jsont s)
+    |> String.length
+  in
+  let ok tight =
+    Err.or_raise ~pp_error:Me_export.pp_error
+      (session_with (Err.or_raise ~pp_error:Me_limits.pp_error tight))
+  in
+  let details s =
+    List.length
+      (List.filter
+         (fun (v : Me_session.View.t) ->
+           String.starts_with ~prefix:"expr/" v.Me_session.View.id)
+         s.Me_session.Session.views)
+  in
+  let full = encoded session in
+  let bare =
+    let total =
+      List.length
+        (List.concat_map
+           (fun (c : ME.GraphCollection.t) -> c.ME.GraphCollection.graphs)
+           session.Me_session.Session.graph_collections)
+    in
+    encoded (ok (L.create ~max_graphs:(total - details session) limits))
+  in
+  let show label bytes =
+    let s = ok (L.create ~max_session_bytes:bytes limits) in
+    Format.printf "%s: details=%d fits=%b@." label (details s)
+      (encoded s <= bytes)
+  in
+  show "bytes = full" full;
+  show "bytes = full - 1" (full - 1);
+  show "bytes = no details" bare;
+  show "bytes = below no details" (bare - 1);
+  [%expect
+    {|
+    bytes = full: details=2 fits=true
+    bytes = full - 1: details=1 fits=true
+    bytes = no details: details=0 fits=true
+    bytes = below no details: details=0 fits=false
+    |}]
+
 (* --- the expression graph --- *)
 
 let%expect_test "an expression becomes one node per AST node" =

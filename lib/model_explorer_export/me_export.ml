@@ -105,6 +105,73 @@ let split_at n xs =
   in
   go n [] xs
 
+(* The encoded length of [v], or [None] once it passes [max_bytes]. *)
+let encoded_length ~max_bytes jsont v =
+  match encode_bounded ~max_bytes jsont v with
+  | Ok json -> Some (String.length json)
+  | Error _ -> None
+
+(* What installing [d] adds to a session, short of the [subGraphIds] links
+   [Me_detail.apply] writes onto existing nodes: its graph, view, node data and
+   diagnostics, each with the separator a list entry carries. An estimate, not
+   a bound — [fit_details] verifies against the real encoding. *)
+let detail_bytes ~max_bytes (d : Me_detail.Delta.t) =
+  let entry jsont v = Option.map succ (encoded_length ~max_bytes jsont v) in
+  List.fold_left
+    (fun acc n ->
+      match (acc, n) with Some a, Some b -> Some (a + b) | _ -> None)
+    (Some 0)
+    (entry Model_explorer.Graph.jsont d.Me_detail.Delta.graph
+     :: entry Me_session.View.jsont d.Me_detail.Delta.view
+     :: List.map
+          (entry Me_session.Node_data_set.jsont)
+          d.Me_detail.Delta.node_data
+    @ List.map (entry Me_limits.Diagnostic.jsont) d.Me_detail.Delta.diagnostics
+    )
+
+(* The eager details are bounded by [max_session_bytes] as well as by the graph
+   ceilings: a session over it is refused whole at encoding, so a model whose
+   expression graphs outgrow it would otherwise have no session at all. Installs
+   the longest prefix of [candidates] whose estimated bytes fit the room the
+   detail-free session leaves, then checks the real encoding and sheds from the
+   tail until it fits. [install] builds the session from the details it is
+   given. *)
+let fit_details ~limits ~install candidates =
+  let max_bytes = limits.Me_limits.Limits.max_session_bytes in
+  let* base = install [] in
+  match encoded_length ~max_bytes Me_session.Session.jsont base with
+  | None -> Err.return base
+  | Some base_bytes ->
+      let rec take room acc = function
+        | ((_, d) as x) :: rest -> (
+            match detail_bytes ~max_bytes:room d with
+            | Some b when b <= room -> take (room - b) ((x, b) :: acc) rest
+            | _ -> List.rev acc)
+        | [] -> List.rev acc
+      in
+      (* Drops from the tail until the estimates dropped cover [over]: at
+         least one, so [settle] terminates. *)
+      let shed over fitted =
+        let rec go dropped = function
+          | (_, b) :: rest when dropped < over -> go (dropped + b) rest
+          | rest -> List.rev rest
+        in
+        go 0 (List.rev fitted)
+      in
+      let rec settle = function
+        | [] -> Err.return base
+        | fitted -> (
+            let* session = install (List.map fst fitted) in
+            match
+              encoded_length ~max_bytes:Me_limits.Hard.max_session_bytes
+                Me_session.Session.jsont session
+            with
+            | Some n when n <= max_bytes -> Err.return session
+            | Some n -> settle (shed (n - max_bytes) fitted)
+            | None -> settle [])
+      in
+      settle (take (max_bytes - base_bytes) [] candidates)
+
 let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
     ~bytes =
   let* () =
@@ -152,21 +219,22 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
     Model_explorer.GraphCollection.create ~label ~graphs:shape.graphs ()
   in
   (* One expression graph per canonical operator is eager, but a model with
-     more operators than the graph ceiling leaves room for would otherwise
-     fail the whole session on the graph that crosses it. Install what fits
-     and say how many were left out; [detail] serves each omitted one on
-     demand. *)
-  let details, omitted_details =
+     more operators than the graph ceilings or the session bytes leave room
+     for would otherwise fail the whole session on the graph that crosses
+     them. Install what fits and say how many were left out; [detail] serves
+     each omitted one on demand. *)
+  let candidates, _ =
     let room =
       min limits.Me_limits.Limits.max_detail_graphs
         (limits.Me_limits.Limits.max_graphs - List.length shape.graphs)
     in
     split_at (max 0 room) shape.details
   in
+  let total_details = List.length shape.details in
   (* A diagnostic per unavailable-with-a-reason capability. The vector already
      says WHICH rows are missing; a diagnostic is what carries the free-text
      detail, bounded, in the one type that crosses every boundary here. *)
-  let diagnostics =
+  let diagnostics ~omitted =
     List.filter_map
       (fun (c : Me_session.Capability.t) ->
         match c.Me_session.Capability.status with
@@ -179,48 +247,54 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
       shape.capabilities
     @ shape.diagnostics
     @
-    match List.length omitted_details with
+    match omitted with
     | 0 -> []
     | n ->
         [
           Me_limits.Diagnostic.create ~limits ~graph:source_id
             Me_limits.Diagnostic.Code.Over_limit
             (Fmt.str "%d of %d operator expression graphs were not installed" n
-               (List.length shape.details));
+               total_details);
         ]
   in
-  let session =
-    {
-      Me_session.Session.schema_version = 1;
-      producer = { Me_session.Producer.tool = "mltorch"; session_schema = 1 };
-      model =
-        {
-          Me_session.Model_summary.name = options.Options.name;
-          (* the DETECTED kind, not a declared one: [--fold] on a
-             payload-free model.json is decided by what the bytes are *)
-          source_kind;
-          source_bytes = options.Options.source_bytes;
-          source_sha256 = options.Options.source_sha256;
-          pt2_graph_count = 1;
-          op_targets = op_targets pt2_graph;
-        };
-      graph_collections = [ collection ];
-      views = shape.views;
-      comparisons = shape.comparisons;
-      node_data_sets = shape.node_data_sets;
-      flow = shape.flow;
-      capabilities = shape.capabilities;
-      diagnostics;
-      default_view = shape.default_view;
-    }
+  let install details =
+    let diagnostics =
+      diagnostics ~omitted:(total_details - List.length details)
+    in
+    let session =
+      {
+        Me_session.Session.schema_version = 1;
+        producer = { Me_session.Producer.tool = "mltorch"; session_schema = 1 };
+        model =
+          {
+            Me_session.Model_summary.name = options.Options.name;
+            (* the DETECTED kind, not a declared one: [--fold] on a
+               payload-free model.json is decided by what the bytes are *)
+            source_kind;
+            source_bytes = options.Options.source_bytes;
+            source_sha256 = options.Options.source_sha256;
+            pt2_graph_count = 1;
+            op_targets = op_targets pt2_graph;
+          };
+        graph_collections = [ collection ];
+        views = shape.views;
+        comparisons = shape.comparisons;
+        node_data_sets = shape.node_data_sets;
+        flow = shape.flow;
+        capabilities = shape.capabilities;
+        diagnostics;
+        default_view = shape.default_view;
+      }
+    in
+    let* () =
+      wrap (fun e -> `Document e) (Me_session.Session.validate ~limits session)
+    in
+    Err.List.fold_left
+      (fun session (key, detail) ->
+        wrap (fun e -> `Detail e) (Me_detail.apply ~key ~limits session detail))
+      session details
   in
-  let* () =
-    wrap (fun e -> `Document e) (Me_session.Session.validate ~limits session)
-  in
-  Err.List.fold_left
-    (fun session (key, detail) ->
-      wrap (fun e -> `Detail e) (Me_detail.apply ~key ~limits session detail))
-    session details
+  fit_details ~limits ~install candidates
 
 let session ~limits ~options ~bytes =
   session_with_empty_caches ~empty_caches:None ~limits ~options ~bytes

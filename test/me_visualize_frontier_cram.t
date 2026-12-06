@@ -66,15 +66,23 @@ lowering, structurally in `native4d/verify_test.ml`'s "gelu tanh" cluster), so
   regnetx_002 stage:native4d available graph
   test_convnext2 stage:initial_native available graph
   test_convnext2 stage:native4d available graph
-  efficientnet_b0 blocked: native_graph: the encoded document is over the ceiling
-  fastvit_sa12 blocked: native_graph: the encoded document is over the ceiling
-  csatv2 blocked: native_graph: the encoded document is over the ceiling
+  efficientnet_b0 stage:initial_native available graph
+  efficientnet_b0 stage:native4d available graph
+  fastvit_sa12 stage:initial_native available graph
+  fastvit_sa12 stage:native4d available graph
+  csatv2 stage:initial_native available graph
+  csatv2 stage:native4d available graph
 
 `regnetx_002`'s `stage:native4d` used to be `unavailable outside_dialect_domain`
 (a 3-group convolution, neither 1 nor depthwise). `GroupedConv2D`
 (the `.ai/` native4d design §7.2/§8) now carries the general form, so that
 convolution legalizes and `regnetx_002` reaches `stage:native4d` too.
-`fastvit_sa12`'s `stage:native4d` stays `unavailable outside_dialect_domain`,
-pre-existing and unrelated to grouped convolution (this model uses SDPA, which
-`native4d_design.md` section 8 documents as an intentional domain rejection) --
-not a regression from this change.
+`efficientnet_b0`, `fastvit_sa12` and `csatv2` used to read "blocked: the
+encoded document is over the ceiling": their eager operator expression graphs
+pushed the session past `max_session_bytes`, which the graph ceilings that
+chose them do not count. The exporter now installs only the expression graphs
+that fit the byte ceiling too, so these rows show their capabilities, which
+agree with the committed payload-free support sweep -- both stages
+available. The prose above about `csatv2`'s `permute.default` and any
+`fastvit_sa12` domain rejection predates that and was hidden behind the
+blocked row.
