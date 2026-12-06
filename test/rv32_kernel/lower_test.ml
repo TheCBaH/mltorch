@@ -41,6 +41,12 @@ let samples =
     (Call { target = loop }, insn "jal" [ reg "ra"; sym ".Lk_loop" ]);
     ( Csrr { dst = Gpr.t2; csr = Insn.Csr.Mcycle },
       insn "csrr" [ reg "t2"; imm 0xB00 ] );
+    ( Csrw { csr = Insn.Csr.Frm; src = Gpr.t1 },
+      insn "csrw" [ imm 0x002; reg "t1" ] );
+    ( Fcvt_bf16_s { dst = Fpr.fa1; src = Fpr.fa0 },
+      insn "fcvt.bf16.s" [ reg "fa1"; reg "fa0" ] );
+    ( Fcvt_s_bf16 { dst = Fpr.fa2; src = Fpr.fa1 },
+      insn "fcvt.s.bf16" [ reg "fa2"; reg "fa1" ] );
     (Fence, insn "fence" [ sym "rw"; sym "rw" ]);
     (Fence_i, insn "fence.i" []);
     (J { target = loop }, insn "j" [ sym ".Lk_loop" ]);
@@ -50,6 +56,8 @@ let samples =
       insn "flh" [ reg "fa0"; mem "a1" 2 ] );
     ( Flw { dst = Fpr.fa4; base = Gpr.a1; offset = imm12 8 },
       insn "flw" [ reg "fa4"; mem "a1" 8 ] );
+    ( Fmv_x_w { dst = Gpr.a3; src = Fpr.fa2 },
+      insn "fmv.x.w" [ reg "a3"; reg "fa2" ] );
     (Li { dst = Gpr.a0; imm = Imm.Li.of_int 7 }, insn "li" [ reg "a0"; imm 7 ]);
     ( Lui { dst = Gpr.t3; imm = Imm.U20.of_int 1 },
       insn "lui" [ reg "t3"; imm 1 ] );
@@ -73,6 +81,10 @@ let samples =
       insn "vand.vi" [ reg "v4"; reg "v8"; imm 1 ] );
     ( Vfmacc_vf { acc = Vreg.v8; scalar = Fpr.fa4; src = Vreg.v0 },
       insn "vfmacc.vf" [ reg "v8"; reg "fa4"; reg "v0" ] );
+    ( Vfncvtbf16 { dst = Vreg.v4; src = Vreg.v8 },
+      insn "vfncvtbf16.f.f.w" [ reg "v4"; reg "v8" ] );
+    ( Vfwcvtbf16 { dst = Vreg.v8; src = Vreg.v4 },
+      insn "vfwcvtbf16.f.f.v" [ reg "v8"; reg "v4" ] );
     ( Vfwmaccbf16_vf { acc = Vreg.v8; scalar = Fpr.fa0; src = Vreg.v0 },
       insn "vfwmaccbf16.vf" [ reg "v8"; reg "fa0"; reg "v0" ] );
     ( Vle { eew = Vtype.Sew.E16; dst = Vreg.v4; base = Gpr.a3 },
@@ -143,7 +155,7 @@ let%expect_test "each variant lowers to the form Rv32_asm makes" =
           | _ -> Fmt.pr "unexpected module shape@."))
     samples;
   Fmt.pr "%d variants compared@." (List.length samples);
-  [%expect {| 43 variants compared |}]
+  [%expect {| 49 variants compared |}]
 
 let bf16 =
   [
@@ -270,3 +282,94 @@ let%expect_test "a bss panel and its address lower to directives" =
     directive align 64
     label .Lk_panel
     directive zero 4096 |}]
+
+(* The words the bfloat16 forms (and the move and the [frm] write that probe
+   them) encode to, decoded back: the fixed bits against riscv-opcodes' mask
+   and match, then each register field against the operand it was given. *)
+let%expect_test "the bfloat16 forms encode and decode back" =
+  let word items =
+    match lower (entry @ items) with
+    | Error e -> Error (Fmt.str "lower: %a" Lower.pp_error e)
+    | Ok m -> (
+        match
+          Err.payload (Rv32_image.plan ~profile:lower_profile ~entry:"e" [ m ])
+        with
+        | Error e -> Error (Fmt.str "plan: %a" Rv32_image.Error.pp e)
+        | Ok laid -> (
+            match Err.payload (Rv32_image.bind ~base:0x10000L laid) with
+            | Error e -> Error (Fmt.str "bind: %a" Rv32_image.Error.pp e)
+            | Ok image -> (
+                match
+                  List.find_opt
+                    (fun (s : Rivet_image.segment) ->
+                      String.length s.Rivet_image.bytes = 4)
+                    image.Rivet_image.segments
+                with
+                | Some s ->
+                    Ok
+                      (Int32.to_int (String.get_int32_le s.Rivet_image.bytes 0)
+                      land 0xFFFF_FFFF)
+                | None -> Error "no four-byte text segment")))
+  in
+  let field w lsb = (w lsr lsb) land 0x1F in
+  (* name, form, riscv-opcodes' mask and match, then each register field's
+     name, low bit and the index it must hold *)
+  let cases =
+    [
+      ( "vfwcvtbf16.f.f.v",
+        Insn.Vfwcvtbf16 { dst = Vreg.v8; src = Vreg.v4 },
+        0xfc0ff07f,
+        0x48069057,
+        [ ("vd", 7, 8); ("vs2", 20, 4) ] );
+      ( "vfncvtbf16.f.f.w",
+        Insn.Vfncvtbf16 { dst = Vreg.v4; src = Vreg.v8 },
+        0xfc0ff07f,
+        0x480e9057,
+        [ ("vd", 7, 4); ("vs2", 20, 8) ] );
+      ( "fcvt.s.bf16",
+        Insn.Fcvt_s_bf16 { dst = Fpr.fa2; src = Fpr.fa1 },
+        0xfff0007f,
+        0x40600053,
+        [ ("rd", 7, 12); ("rs1", 15, 11) ] );
+      ( "fcvt.bf16.s",
+        Insn.Fcvt_bf16_s { dst = Fpr.fa1; src = Fpr.fa0 },
+        0xfff0007f,
+        0x44800053,
+        [ ("rd", 7, 11); ("rs1", 15, 10) ] );
+      ( "fmv.x.w",
+        Insn.Fmv_x_w { dst = Gpr.a3; src = Fpr.fa2 },
+        0xfff0707f,
+        0xe0000053,
+        [ ("rd", 7, 13); ("rs1", 15, 12) ] );
+      ( "csrw frm",
+        Insn.Csrw { csr = Insn.Csr.Frm; src = Gpr.t1 },
+        0xfff07fff,
+        0x00201073,
+        [ ("rs1", 15, 6) ] );
+    ]
+  in
+  List.iter
+    (fun (name, form, mask, match_, fields) ->
+      match word [ Item.insn form ] with
+      | Error e -> Fmt.pr "%s: %s@." name e
+      | Ok w ->
+          let bad =
+            List.filter_map
+              (fun (f, lsb, want) ->
+                if field w lsb = want then None
+                else Some (Fmt.str "%s=%d" f (field w lsb)))
+              fields
+          in
+          Fmt.pr "%-16s %08x %s%s funct3=%d@." name w
+            (if w land mask = match_ then "fixed bits ok" else "FIXED BITS")
+            (if bad = [] then "" else " " ^ String.concat " " bad)
+            ((w lsr 12) land 7))
+    cases;
+  [%expect
+    {|
+    vfwcvtbf16.f.f.v 4a469457 fixed bits ok funct3=1
+    vfncvtbf16.f.f.w 4a8e9257 fixed bits ok funct3=1
+    fcvt.s.bf16      40658653 fixed bits ok funct3=0
+    fcvt.bf16.s      448575d3 fixed bits ok funct3=7
+    fmv.x.w          e00606d3 fixed bits ok funct3=0
+    csrw frm         00231073 fixed bits ok funct3=1 |}]
