@@ -150,6 +150,10 @@ type t =
   | Iext of Iext.t * Mir_width.t * Mir_value.t
   | Itrunc of Mir_width.t * Mir_value.t
   | Load of Access.t
+  | Load_bf16 of Vaccess.t
+      (** bfloat16 cells widened to binary32 lanes: each cell's sixteen bits the
+          high half of its lane's, the low half zero, so every NaN keeps its
+          bits. The access's [elem] is [Int W16]. *)
   | Narrow of Mir_width.t * Mir_value.t
       (** signed narrowing, defined only when the value fits the narrower width:
           the realization of a proof (an in-domain index), so no guard precedes
@@ -161,6 +165,12 @@ type t =
       (** a pointer plus a signed i64 byte offset: never integer arithmetic *)
   | Select of Mir_value.t * Mir_value.t * Mir_value.t
   | Store of Access.t * Mir_value.t
+  | Store_bf16 of Vaccess.t * Mir_value.t
+      (** binary32 lanes narrowed to bfloat16 cells, in lane order: each lane
+          rounded to nearest, ties to even, on the high half of its bits, a NaN
+          lane the canonical [0x7FC0]. The access's [elem] is [Int W16]. A
+          memory operation rather than a value conversion, so the narrowed lanes
+          are never a value. *)
   | Undef of Mir_id.View.t
       (** every byte of the view undefined again: a fresh object's lifetime
           begins there. Ordered as a write; a native realization emits nothing.
@@ -196,8 +206,8 @@ let effect_class = function
   | Call _ -> Effect.Call
   | Event _ -> Effect.Event
   | Fto_sint _ | Idiv _ | Narrow _ -> Effect.Partial
-  | Load _ | Vload _ -> Effect.Read
-  | Store _ | Undef _ | Vstore _ -> Effect.Write
+  | Load _ | Load_bf16 _ | Vload _ -> Effect.Read
+  | Store _ | Store_bf16 _ | Undef _ | Vstore _ -> Effect.Write
   | Addr _ | Bitcast _ | Const _ | Copy _ | Fbinary _ | Fcmp _ | Fconvert _
   | Ffma _ | Funary _ | Iarith _ | Icmp _ | Iext _ | Itrunc _ | Pbinary _
   | Pnot _ | Ptr_add _ | Select _ | Vconcat _ | Vextract _ | Vinsert _
@@ -230,8 +240,13 @@ let operands = function
       [ a; b ]
   | Call (_, args) | Vconcat args -> args
   | Ffma (a, b, c) | Select (a, b, c) -> [ a; b; c ]
-  | Load { Access.addr; _ } | Vload { Vaccess.addr; _ } -> [ addr ]
-  | Store ({ Access.addr; _ }, v) | Vstore ({ Vaccess.addr; _ }, v) ->
+  | Load { Access.addr; _ }
+  | Load_bf16 { Vaccess.addr; _ }
+  | Vload { Vaccess.addr; _ } ->
+      [ addr ]
+  | Store ({ Access.addr; _ }, v)
+  | Store_bf16 ({ Vaccess.addr; _ }, v)
+  | Vstore ({ Vaccess.addr; _ }, v) ->
       [ addr; v ]
 
 let map_operands f = function
@@ -264,6 +279,7 @@ let map_operands f = function
   | Iext (k, w, a) -> Iext (k, w, f a)
   | Itrunc (w, a) -> Itrunc (w, f a)
   | Load acc -> Load { acc with Access.addr = f acc.Access.addr }
+  | Load_bf16 acc -> Load_bf16 { acc with Vaccess.addr = f acc.Vaccess.addr }
   | Narrow (w, a) -> Narrow (w, f a)
   | Pbinary (o, a, b) ->
       let a = f a in
@@ -279,6 +295,9 @@ let map_operands f = function
   | Store (acc, v) ->
       let addr = f acc.Access.addr in
       Store ({ acc with Access.addr }, f v)
+  | Store_bf16 (acc, v) ->
+      let addr = f acc.Vaccess.addr in
+      Store_bf16 ({ acc with Vaccess.addr }, f v)
   | Vconcat vs -> Vconcat (List.map f vs)
   | Vextract (l, a) -> Vextract (l, f a)
   | Vinsert (l, a, b) ->
@@ -310,12 +329,14 @@ let name = function
   | Iext (k, w, _) -> Iext.name k ^ "." ^ Mir_width.name w
   | Itrunc (w, _) -> "trunc." ^ Mir_width.name w
   | Load { Access.width; _ } -> "load." ^ Mir_width.name width
+  | Load_bf16 _ -> "load.bf16"
   | Narrow (w, _) -> "narrow." ^ Mir_width.name w
   | Pbinary (o, _, _) -> "p" ^ Pbinary.name o
   | Pnot _ -> "pnot"
   | Ptr_add _ -> "ptr.add"
   | Select _ -> "select"
   | Store ({ Access.width; _ }, _) -> "store." ^ Mir_width.name width
+  | Store_bf16 _ -> "store.bf16"
   | Undef _ -> "undef"
   | Vconcat _ -> "vconcat"
   | Vextract _ -> "vextract"

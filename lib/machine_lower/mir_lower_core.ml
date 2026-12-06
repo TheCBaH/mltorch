@@ -99,6 +99,8 @@ type st = {
   mutable cur : B.block;
   mutable origin : Mir_origin.t;
   mutation : Mutation.t option;
+  bf16 : Mir_bf16.Forms.t;
+      (** the bfloat16 forms emitted natively; every other stays expanded *)
 }
 
 let mutated st m = st.mutation = Some m

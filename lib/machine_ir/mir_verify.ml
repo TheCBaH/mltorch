@@ -234,8 +234,10 @@ let semantic esc (cx : Mir_check.context)
           | Mir_op.Load { Mir_op.Access.addr; _ } ->
               permit addr Mir_view.readable
           | Mir_op.Store ({ Mir_op.Access.addr; _ }, _)
+          | Mir_op.Store_bf16 ({ Mir_op.Vaccess.addr; _ }, _)
           | Mir_op.Vstore ({ Mir_op.Vaccess.addr; _ }, _) ->
               permit addr Mir_view.writable
+          | Mir_op.Load_bf16 { Mir_op.Vaccess.addr; _ }
           | Mir_op.Vload { Mir_op.Vaccess.addr; _ } ->
               permit addr Mir_view.readable
           | Mir_op.Undef view -> (

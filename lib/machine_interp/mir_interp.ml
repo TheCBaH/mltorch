@@ -547,6 +547,28 @@ and exec st ~depth frame (i : Mir_op.t Mir_instr.t) =
       let l = Array.copy (lanes a) in
       l.(Mir_type.Lane.to_int lane) <- b x;
       put (Mir_datum.Lanes l)
+  | Mir_op.Load_bf16 acc ->
+      let n = Mir_type.Lanes.to_int acc.Mir_op.Vaccess.lanes in
+      put
+        (Mir_datum.Lanes
+           (Array.init n (fun k ->
+                match
+                  Mir_memory.load st.memory (vaddr acc k) ~bytes:2L
+                    ~align:acc.Mir_op.Vaccess.align
+                with
+                | Ok x -> Mir_numeric.f32_of_bf16 x
+                | Error e -> memory_fault st frame e)))
+  | Mir_op.Store_bf16 (acc, v) ->
+      Array.iteri
+        (fun k x ->
+          match
+            Mir_memory.store st.memory (vaddr acc k) ~bytes:2L
+              ~align:acc.Mir_op.Vaccess.align
+              (Mir_numeric.bf16_of_f32 x)
+          with
+          | Ok () -> ()
+          | Error e -> memory_fault st frame e)
+        (lanes v)
   | Mir_op.Vload acc ->
       let n = Mir_type.Lanes.to_int acc.Mir_op.Vaccess.lanes in
       put

@@ -111,6 +111,12 @@ let pp_op n fmt (op : Mir_op.t) =
   | Mir_op.Event (e, k) -> Fmt.pf fmt "event %s x%Ld" (Mir_event.name e) k
   | Mir_op.Load { Mir_op.Access.addr; align; _ } ->
       Fmt.pf fmt "%s [%a] align %Ld" name v addr align
+  | Mir_op.Load_bf16 { Mir_op.Vaccess.lanes; addr; stride; align; _ } ->
+      Fmt.pf fmt "%s %a [%a] stride %Ld align %Ld" name Mir_type.Lanes.pp lanes
+        v addr stride align
+  | Mir_op.Store_bf16 ({ Mir_op.Vaccess.lanes; addr; stride; align; _ }, x) ->
+      Fmt.pf fmt "%s %a [%a], %a stride %Ld align %Ld" name Mir_type.Lanes.pp
+        lanes v addr v x stride align
   | Mir_op.Store ({ Mir_op.Access.addr; align; _ }, x) ->
       Fmt.pf fmt "%s [%a], %a align %Ld" name v addr v x align
   | Mir_op.Vextract (lane, a) ->

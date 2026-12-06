@@ -102,6 +102,17 @@ an SSA in-domain proof, a defect in interpretation otherwise); raw
 little-endian load/store of a width with an alignment; predicate logic;
 `ptr.add` (pointer plus signed i64 bytes); select.
 
+`load.bf16` and `store.bf16` are memory operations on a vector access of
+16-bit cells (the access's `elem` is `i16`, checked as the `bf16_cell`
+immediate): the load widens each cell to the high half of a binary32 lane, so
+every NaN keeps its bits; the store narrows binary32 lanes to nearest, ties to
+even, a NaN lane the canonical `0x7FC0`. Both are exactly the expanded integer
+sequences below. They are memory operations rather than value conversions, so
+the narrowed lanes are never a value and no use but a store or a load can
+exist. `Mir_vsplit` passes one through only when its binary32 vector is a
+single slice, and refuses any wider (`Lanes`); a target's legalization expands
+those first.
+
 ## Verification (generic)
 
 Shared structure (`Mir_check`, reused by later stages): unique ids and single
@@ -386,7 +397,12 @@ census slice that will admit it.
   unequal to itself (a NaN) selecting the canonical `0x7FC0`, then `itrunc`
   to `i16` lanes (typed lane by lane on an integer vector) and one 16-bit
   `vstore`; any other `bf16` encode is each lane extracted and stored
-  through the scalar encode. Integer vectors take `iarith` lane by lane (a shift's count
+  through the scalar encode. `Mir_lower.program ~bf16` takes the route's approved
+  forms (`Mir_bf16.Forms`, none by default). In those two contiguous branches
+  only, it emits `store.bf16` when a vector narrowing (`narrow_v` or
+  `narrow_v_nan_fixup`) is approved and `load.bf16` when `widen_v` is; the
+  per-lane paths for every other layout are unchanged, since a native 16-bit
+  access steps two bytes a lane. Integer vectors take `iarith` lane by lane (a shift's count
   a splatted constant, which the verifier requires and
   `Mir_vsplit.shift_counts` names so a selector shifts by the immediate) and
   `bitcast` between `i32` and `f32` lanes, and `itrunc` to narrower lanes.

@@ -317,9 +317,9 @@ let instr st (i : Mir_op.t Mir_instr.t) =
                 push st ?order [] (Mir_sel.Op.Machine (Store (m, base, k, u v)))
             )
         | Mir_op.Undef v -> push st ?order [] (Mir_sel.Op.Undef v)
-        | Mir_op.Vconcat _ | Mir_op.Vextract _ | Mir_op.Vinsert _
-        | Mir_op.Vload _ | Mir_op.Vslice _ | Mir_op.Vsplat _ | Mir_op.Vstore _
-          ->
+        | Mir_op.Load_bf16 _ | Mir_op.Store_bf16 _ | Mir_op.Vconcat _
+        | Mir_op.Vextract _ | Mir_op.Vinsert _ | Mir_op.Vload _
+        | Mir_op.Vslice _ | Mir_op.Vsplat _ | Mir_op.Vstore _ ->
             unsupported ())
 
 (* {1 Blocks} *)

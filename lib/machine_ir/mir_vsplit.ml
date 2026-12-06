@@ -450,6 +450,24 @@ let program ?mutation ~register_bytes (g : Mir_verify.Generic.t) =
                            Mir_op.Vaccess.lanes = Mir_type.Lanes.of_int k;
                            addr;
                          }))
+            | Mir_op.Load_bf16 acc -> (
+                (* a native widening of one slice re-emitted at it; more is
+                   legalization's to expand, never split here *)
+                match shape (List.hd i.Mir_instr.results).Mir_value.ty with
+                | _, 1, _ ->
+                    emit ?order:i.Mir_instr.order i
+                      [ (result ()).(0) ]
+                      (Mir_op.Load_bf16 acc)
+                | _ ->
+                    refuse
+                      (Refusal.Lanes (List.hd i.Mir_instr.results).Mir_value.ty)
+                )
+            | Mir_op.Store_bf16 (acc, v) -> (
+                match shape v.Mir_value.ty with
+                | _, 1, _ ->
+                    emit ?order:i.Mir_instr.order i []
+                      (Mir_op.Store_bf16 (acc, (s v).(0)))
+                | _ -> refuse (Refusal.Lanes v.Mir_value.ty))
             | Mir_op.Vsplat (_, x) ->
                 let _, _, k = shape_of (List.hd i.Mir_instr.results) in
                 per_slice (fun _ -> Mir_op.Vsplat (Mir_type.Lanes.of_int k, x))

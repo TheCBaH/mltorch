@@ -6,6 +6,7 @@ module Immediate = struct
   (* An immediate outside the domain its opcode admits. Closed. *)
   type t =
     | Alignment  (** not a power of two up to the access width *)
+    | Bf16_cell  (** a bfloat16 access whose cells are not 16-bit integers *)
     | Bitcast_pair  (** not i32<->f32 or i64<->f64 *)
     | Const_bits  (** noncanonical bits, or a type a constant cannot have *)
     | Event_count  (** below one *)
@@ -16,6 +17,7 @@ module Immediate = struct
 
   let name = function
     | Alignment -> "alignment"
+    | Bf16_cell -> "bf16_cell"
     | Bitcast_pair -> "bitcast_pair"
     | Const_bits -> "const_bits"
     | Event_count -> "event_count"
@@ -91,6 +93,12 @@ let vaccess { Mir_op.Vaccess.elem; lanes; addr; stride; align } =
     && Int64.compare align (Mir_type.Elem.bytes elem) <= 0
     && Int64.equal (Int64.rem stride align) 0L)
     Immediate.Alignment
+
+(* A bfloat16 access's cells: 16-bit integers. *)
+let bf16_cells { Mir_op.Vaccess.elem; _ } =
+  immediate
+    (Mir_type.Elem.equal elem (Mir_type.Elem.Int Mir_width.W16))
+    Immediate.Bf16_cell
 
 let check ~(signature : Mir_op.Callee.t -> Signature.t option)
     ~(view : Mir_id.View.t -> bool) (op : Mir_op.t) =
@@ -223,6 +231,10 @@ let check ~(signature : Mir_op.Callee.t -> Signature.t option)
       | Some w0 when Mir_width.bits w0 > Mir_width.bits w ->
           Ok [ Mir_type.Int w ]
       | _ -> Error (Error.Bad_immediate Immediate.Width_order))
+  | Load_bf16 acc ->
+      let* () = vaccess acc in
+      let* () = bf16_cells acc in
+      Ok [ Mir_type.Vec (Mir_type.Elem.F32, acc.Vaccess.lanes) ]
   | Load { Access.width; addr; align } ->
       let* () = same (Operand.of_int 0) addr Mir_type.Ptr in
       let* () =
@@ -262,6 +274,14 @@ let check ~(signature : Mir_op.Callee.t -> Signature.t option)
       in
       let* () = same (Operand.of_int 2) b a.Mir_value.ty in
       Ok [ a.Mir_value.ty ]
+  | Store_bf16 (acc, v) ->
+      let* () = vaccess acc in
+      let* () = bf16_cells acc in
+      let* () =
+        same (Operand.of_int 1) v
+          (Mir_type.Vec (Mir_type.Elem.F32, acc.Vaccess.lanes))
+      in
+      Ok []
   | Store ({ Access.width; addr; align }, v) ->
       let* () = same (Operand.of_int 0) addr Mir_type.Ptr in
       let* () = same (Operand.of_int 1) v (Mir_type.Int width) in

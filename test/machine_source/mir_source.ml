@@ -369,7 +369,23 @@ let vector_ops (lowered : Mir_lower.result) =
 (* A plan resolved for a vector target under [numerics]: the plan's oracle
    (its vectors spelled out lane by lane) and its own program on the
    structured interpreter, against the generic route. *)
-let check_planned ?mutation ?split_mutation ~target ~numerics plan ~bind =
+(* The native bfloat16 loads and stores a lowering emitted. *)
+let bf16_ops (lowered : Mir_lower.result) =
+  List.fold_left
+    (fun n (f : (Mir_op.t, _) Mir_func.t) ->
+      List.fold_left
+        (fun n (b : (Mir_op.t, _) Mir_block.t) ->
+          List.fold_left
+            (fun n (i : Mir_op.t Mir_instr.t) ->
+              match i.Mir_instr.op with
+              | Mir_op.Load_bf16 _ | Mir_op.Store_bf16 _ -> n + 1
+              | _ -> n)
+            n b.Mir_block.body)
+        n f.Mir_func.blocks)
+    0 (Mir_verify.Generic.program lowered.Mir_lower.program).Mir_program.funcs
+
+let check_planned ?mutation ?split_mutation ?bf16 ?(register_bytes = 16L)
+    ~target ~numerics plan ~bind =
   match Err.payload (Ssa_lower.Ssa_lower_plan.lower plan) with
   | Error e ->
       Fmt.str "refused by source lowering: %a" Ssa_lower.Ssa_lower_plan.pp_error
@@ -381,7 +397,7 @@ let check_planned ?mutation ?split_mutation ~target ~numerics plan ~bind =
       let p = resolved.Ssa_plan.program in
       match
         Err.payload
-          (Mir_lower.program ?mutation
+          (Mir_lower.program ?mutation ?bf16
              ~planning:(Some (Mir_lower.summary ~target resolved))
              p)
       with
@@ -396,11 +412,11 @@ let check_planned ?mutation ?split_mutation ~target ~numerics plan ~bind =
                 Option.map (pack b)
                   (bind (Tensor_id.of_int (b.Ssa_buffer.id :> int))))
           in
-          (* the same program with its vectors in 16-byte slices *)
+          (* the same program with its vectors in [register_bytes] slices *)
           let split =
             match
               Err.payload
-                (Mir_vsplit.program ?mutation:split_mutation ~register_bytes:16L
+                (Mir_vsplit.program ?mutation:split_mutation ~register_bytes
                    lowered.Mir_lower.program)
             with
             | Error r ->
@@ -432,10 +448,13 @@ let check_planned ?mutation ?split_mutation ~target ~numerics plan ~bind =
                 verdict ~expected:oracle ~actual:split;
               ]
           in
-          Fmt.str "%s (%s, %d vector operations%s)%s"
+          Fmt.str "%s (%s, %d vector operations%s%s)%s"
             (status_name generic.Route.observation)
             (Ssa_numerics.Precision.name resolved.Ssa_plan.precision)
             (vector_ops lowered)
+            (match bf16 with
+            | None -> ""
+            | Some _ -> Fmt.str ", %d native bf16" (bf16_ops lowered))
             (match resolved.Ssa_plan.contracted with
             | 0 -> ""
             | n -> Fmt.str ", %d contracted" n)

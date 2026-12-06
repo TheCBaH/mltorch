@@ -822,7 +822,8 @@ let scan (cfg : Ssa_cfg.t) =
         (f32, fma) b.Ssa_cfg_block.body)
     (false, false) cfg.Ssa_cfg.blocks
 
-let program ?mutation ~planning (p : Ssa_program.t) =
+let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ~planning
+    (p : Ssa_program.t) =
   Err.Escape.with_escape @@ fun esc ->
   let refuse r = Err.Escape.throw esc r in
   (match Err.payload (Ssa_verify.check p) with
@@ -888,6 +889,7 @@ let program ?mutation ~planning (p : Ssa_program.t) =
       cur = entry;
       origin = Mir_origin.unknown;
       mutation;
+      bf16;
     }
   in
   let rpo =
