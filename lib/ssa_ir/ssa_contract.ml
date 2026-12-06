@@ -56,6 +56,9 @@ module Scratch = struct
     | Live_result  (** a value a loop of the nest carries out is used later *)
     | No_nest  (** no loop around the sum: a single cell *)
     | Not_asked  (** the caller did not ask for outputs in place *)
+    | Output_format
+        (** the store encodes its sum other than as a binary32 cell (a bfloat16
+            C), which no helper writes: the kept loops narrow it *)
     | Output_map
         (** the store is not one binary32 cell per batch, row and column at
             strides a descriptor carries, its columns contiguous *)
@@ -69,6 +72,7 @@ module Scratch = struct
     | Live_result -> "live_result"
     | No_nest -> "no_nest"
     | Not_asked -> "not_asked"
+    | Output_format -> "output_format"
     | Output_map -> "output_map"
     | Retained_access -> "retained_access"
 
@@ -546,6 +550,8 @@ let place ~(capability : Capability.t) ~known ~buffer ~uses (f : Found.t)
           _;
         } ->
         { acc with Nest.stores = (buffer, at, value) :: acc.Nest.stores }
+    | Ssa_stmt.Instr { Ssa_instr.op = Ssa_op.Store _; _ } ->
+        keep Scratch.Output_format
     | Ssa_stmt.Instr
         {
           Ssa_instr.op = Ssa_op.Float_binary (Expr.Value.Add, x, y);

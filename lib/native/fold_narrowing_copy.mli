@@ -16,8 +16,8 @@ end
 val folds : graph -> Fold.t list
 (** Every copy that folds, in graph order: a [To_copy] to bfloat16 whose operand
     has it as its one consumer, is not a graph output, is declared binary32
-    without quantization, and is the one output of an [Add], [Gelu], [Mul] or
-    [Rms_norm]. *)
+    without quantization, and is the one output of an [Add], [Bmm], [Gelu],
+    [Linear], [Mul] or [Rms_norm]. *)
 
 val apply : graph -> graph
 (** The graph with every {!folds} applied. The producer keeps its node id and

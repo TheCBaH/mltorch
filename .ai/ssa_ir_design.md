@@ -790,7 +790,9 @@ batch, row and column, with contiguous columns, is replaced whole by a
 The nest's effect becomes the contraction's; a value another loop of the
 nest carries out may not be used after it. Everything else keeps the scratch
 path with a `Scratch` reason in the census: `guarded_store`,
-`retained_access`, `live_result`, `output_map`, `epilogue_unsupported` (the
+`retained_access`, `live_result`, `output_format` (a store that is not a
+binary32 cell, a bfloat16 C: no helper writes one, so the kept loops narrow
+the scratch), `output_map`, `epilogue_unsupported` (the
 route's helpers add no epilogue, or the bias is indexed by neither the
 column nor one row variable), `epilogue_row_streamable` (a bias by row where
 A may be streamed by blocks of rows, which restart the row index), `no_nest`

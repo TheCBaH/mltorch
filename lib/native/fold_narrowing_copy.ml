@@ -14,8 +14,10 @@
    producer has that one output, it is declared binary32 without
    quantization, and the producer's operation is one whose arithmetic does not
    read its output's format. The covered operations are listed, each with a
-   fixture; a contraction is not one of them, since its C would become
-   bfloat16, which the contraction routes do not take yet.
+   fixture. A contraction's C becomes bfloat16, which no contraction helper
+   writes yet: the recognizer keeps the scratch buffer (reason
+   [output_format]) and the kept loops narrow, so the result is bitwise and
+   one invocation shorter.
 
    A direct rewrite rather than a [Pass]: the producer keeps its node id and
    the copy's output keeps its tensor id, so graph outputs, granted node ids
@@ -26,7 +28,7 @@
 open Graph_ir
 
 let covered = function
-  | Add _ | Gelu _ | Mul _ | Rms_norm _ -> true
+  | Add _ | Bmm _ | Gelu _ | Linear _ | Mul _ | Rms_norm _ -> true
   | _ -> false
 
 module Fold = struct
