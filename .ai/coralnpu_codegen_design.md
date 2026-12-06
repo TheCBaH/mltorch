@@ -295,6 +295,60 @@ linear 7x29 K=63 5.62x (2.55), bmm 9x32 K=64 4.97x (7.56), bmm 3x7x29 K=63
 B is the weight [N, K], read by `vlse32.v` at a stride of K, which is what
 holds it at four. Packing B (stage 5's prepacked weights) is the lever.
 
+### One-row groups: two column tiles at a time
+
+A row alone in its group (a one-row product such as a GEMV, or one row past
+whole groups: M mod 3 = 1 fused, M odd ordered) puts every k step's
+multiply-adds on one accumulator, each waiting for the one before. When N
+holds two whole tiles, that row runs two of them side by side, the way
+Coral's own GEMV hides the latency: accumulators v8 and v16, B's rows in v0
+and v24 (the second through `t1`, a tile on from `a3`), the row's A value
+shared. Ordered, each product goes into its own B row, dead after it,
+instead of v24, which now holds the second row, and both products come
+before both adds; a bfloat16 row stages in v4 and v28, each inside the group
+it widens into. Only whole tiles pair: `full / 2` pairs at VL 32, then an odd
+whole tile alone, then the tail at its own VL, so a pair never has unequal
+tiles and needs no mask. The rows above that row run first, over every tile.
+Each output's sum keeps its order, so the result stays bitwise. Integer
+products do not pair, nor does a streamed A, whose blocks only the subsystem
+runs (no qemu or core run reaches them); without a pair (N < 64) the code is
+unchanged. Two
+rows by two tiles at m8 would need four accumulator groups plus B, more than
+the 32 registers; a two-row variant at m4 is a separate experiment. The
+native bfloat16 contraction (Zvfbfwma) has no paired form yet.
+
+The evidence: an emission test (`test/machine_rivet_module_js`, native and
+under node) matches the paired step on both accumulators for binary32 and
+bfloat16, fused and ordered, and counts paired, unpaired whole and tail
+bodies at N = 33, 63, 64, 65, 96 and 129. Under qemu at VLEN 128 and 1024,
+83 fixtures (fused M = 1, 4, 5 and ordered M = 1, 3 at N around two tiles, K
+= 1, 64 and 640, bfloat16 at 1x65), seeded and biased one-row products, each
+with C followed by sentinel words, are bitwise `Contraction.eval`'s; the
+same fixtures run on MPACT and the RTL. The second tile's B one column on is
+caught in each variant, and the tail paired as a whole tile is caught in the
+pad.
+
+On the RTL vector core (`rvv-core-mini-highmem-axi`), cycles of the call
+(`mcycle`), no transfer plan, operands in DTCM / in RAM, before -> after:
+
+| shape | DTCM | RAM |
+|---|---|---|
+| 1x64 K=640 fused | 16749 -> 14827 (-11.5%) | 21891 -> 18689 (-14.6%) |
+| 1x65 K=640 fused | 22204 -> 20282 (-8.7%) | 29270 -> 26068 (-10.9%) |
+| 1x96 K=640 fused | 25082 -> 23160 (-7.7%) | 32795 -> 29593 (-9.8%) |
+| 1x256 K=256 fused | 26811 -> 23731 (-11.5%) | 35091 -> 29963 (-14.6%) |
+| 1x64 K=640 ordered | 18053 -> 15476 (-14.3%) | 21915 -> 18698 (-14.7%) |
+| 1x256 K=256 bf16 fused | 26944 -> 24812 (-7.9%) | 33168 -> 25952 (-21.8%) |
+| 4x96 K=640 fused | 61719 -> 59806 (-3.1%) | 84885 -> 81692 (-3.8%) |
+| 3x96 K=640 ordered | 75162 -> 72596 (-3.4%) | 81051 -> 77845 (-4.0%) |
+
+A pair's k step at 1x64 fused in DTCM is about 23 cycles for two tiles,
+from 26. Ordered with each product followed by its add, the pair was 1.7%
+slower in DTCM than one tile at a time; products first made it 14.3% faster.
+Loading the second B row after the first multiply-add instead of before it
+measured the same. The transfer model still prices a one-row group as one
+tile at a time.
+
 ### The matrix engine's binary32 rounding
 
 `make coralnpu.zvt.numerics.runtest` (`test/coralnpu_zvt_numerics`, the VME
