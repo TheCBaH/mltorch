@@ -654,7 +654,7 @@ module Limits = struct
            ~max_node_data_results_per_graph:0x2_0000
            ~max_overlay_edges_per_overlay:0x2_0000
            ~max_overlay_edges_total:0x20_0000 ~max_diagnostics:32
-           ~max_diagnostic_bytes:512 ~max_session_bytes:0x40_0000
+           ~max_diagnostic_bytes:512 ~max_session_bytes:0x80_0000
            ~max_trace_entries:0x4_0000 ~max_audit_reports:0x1000
            ~max_detail_nodes:0x4000 ~max_detail_graphs:1024
            ~max_detail_bytes:0x10_0000 trusted)

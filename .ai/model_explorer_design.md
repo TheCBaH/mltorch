@@ -1393,6 +1393,16 @@ Kernel value names its operator in `canonical_native_node`, the one attribute §
 keeps for this. The browser gate exercises it on `nf_regnet_b0`, which is in the gate's
 catalogue for this reason.
 
+**`untrusted`'s session ceiling is the browser's document ceiling, 8 MiB.** After sharing
+(above) and the pane split (§22), two catalogue models were still refused whole, because
+their stage graphs alone — no expression graph — are 4.69 MB (`ghostnetv3_050`/`_130`),
+over the former 4 MiB. Per-stage loading would have split comparisons and the flow,
+which span stages; raising the field to `max_response_document_bytes` admits every catalogue
+model whole, with a derived peak live budget of 849 MB under the 1 GiB js_of_ocaml
+ceiling `create` checks. The expression graphs still fill only the room left: at 8 MiB
+`nf_regnet_b0` omits 49 of 509 operators (433 at 4 MiB), which the page reaches on
+demand.
+
 **The delta carries no epoch and no key.** Three identities take part in a detail response —
 the pending request's, the metadata's, and the payload's — and comparing only the first two
 lets a shell announce key A with a payload for key B, which is then validated on its own

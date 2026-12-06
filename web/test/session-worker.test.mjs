@@ -5,8 +5,9 @@
  * builds that node's stack cannot: its canonicalization once appended every
  * tensor reference of the graph into one list (9459 entries) through the
  * non-tail-recursive [@], which overflowed under js_of_ocaml while native
- * finished. A stack overflow reaches the page as a protocol failure; any
- * answer of the worker's own, a refusal included, is the pass.
+ * finished. A stack overflow reaches the page as a protocol failure. Its
+ * stage graphs alone are 4.7 MB, so it is also the model that needs
+ * `untrusted`'s 8 MiB session ceiling.
  *
  * Gated on `make webapp.build` (it reads the dune output). */
 
@@ -45,8 +46,8 @@ const session = async (model) => {
   return final;
 };
 
-test('a model with a long tensor-reference list is answered, not a stack overflow', { timeout: 600_000 }, async () => {
+test('a model with a long tensor-reference list gets its session', { timeout: 600_000 }, async () => {
   const meta = await session('ghostnetv3_050');
-  assert.notEqual(meta.kind, 'protocol_failure', JSON.stringify(meta));
+  assert.equal(meta.kind, 'session', JSON.stringify(meta));
   assert.equal(meta.id, '0f8fad5b-d9cb-469f-a165-70867728950e-0');
 });
