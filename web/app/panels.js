@@ -506,3 +506,28 @@ export function renderNodeInfo(container, index, selection, state) {
   }
   container.append(list);
 }
+
+/* The selected node's computation. A linked one is entered through the node's
+ * own subgraph; one the session left out (an over-limit diagnostic says how
+ * many) is requested here, which installs it and opens it. */
+export function renderComputationAction(container, index, selection, onShow) {
+  container.replaceChildren();
+  const entry = selection && isStageSelection(index, selection)
+    ? index.computationByNode?.get(`${selection.graphId}\u0000${selection.nodeId}`) : null;
+  if (!entry || !index.canonicalGraph) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  if (entry.linked) {
+    container.append(el('p', `Computation of ${entry.operator}: open the node's subgraph`, 'note'));
+    return;
+  }
+  container.append(el('p', `The computation of ${entry.operator} was left out of this session.`, 'note'));
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'flow-action';
+  button.textContent = 'Show computation';
+  button.addEventListener('click', () => onShow({ parentGraph: index.canonicalGraph, node: Number(entry.operator.slice(1)) }));
+  container.append(button);
+}

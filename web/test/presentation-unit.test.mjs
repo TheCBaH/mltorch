@@ -84,6 +84,26 @@ test('the index survives a document missing every optional field', () => {
   assert.equal(index.defaultView, null);
 });
 
+/* Which operator a stage node computes, and whether its expression graph is
+ * linked: a canonical node is its own operator, a later stage's value names
+ * one, and a node of neither kind (a graph input) has no entry. */
+test('each stage node knows its operator and whether its computation is linked', () => {
+  const index = buildIndex(session({ graphCollections: [{ label: 'mltorch:model', graphs: [
+    { id: 'g/native/000', nodes: [{ id: 'n3', subgraphIds: ['expr/s/abc'] }] },
+    { id: 'g/native/001', nodes: [{ id: 'input' }, { id: 'n0', subgraphIds: ['expr/s/abc'] }, { id: 'n4' }] },
+    { id: 'pt2/root', nodes: [{ id: 'v1', attrs: [{ key: 'canonical_native_node', value: 'n4' }] }] },
+  ] }] }));
+  assert.equal(index.canonicalGraph, 'g/native/001');
+  const at = (g, n) => index.computationByNode.get(`${g}\u0000${n}`);
+  assert.deepEqual(at('g/native/001', 'n0'), { linked: true, operator: 'n0' });
+  assert.deepEqual(at('g/native/001', 'n4'), { linked: false, operator: 'n4' });
+  assert.deepEqual(at('pt2/root', 'v1'), { linked: false, operator: 'n4' });
+  assert.equal(at('g/native/001', 'input'), undefined);
+  // The initial stage's ids are not canonical ones, and it names no origin.
+  assert.equal(at('g/native/000', 'n3'), undefined);
+  assert.equal(buildIndex('{}').canonicalGraph, null);
+});
+
 /* Reading a payload off a row that is not `available` would yield `undefined`
  * and render as "no findings", which is the one wrong answer here. */
 test('an unavailable verification row yields no summary', () => {

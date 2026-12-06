@@ -1383,6 +1383,16 @@ detail-free session leaves, then checked by encoding the real session and shed f
 until it fits (the `subGraphIds` links are not in the estimate). The omitted operators'
 nodes carry no `subGraphIds`; the on-demand `detail` path still builds them.
 
+**Every operator's graph is reachable from the page.** Omitting a graph cannot drop it from
+the page: when a selected stage node's operator has no linked expression graph, the page
+offers *Show computation*, which is `Coordinator.openDetail` for that operator (the detail
+request keys on the canonical graph and node). The merge installs the graph and links it, so
+the operator enters it through its own subgraph from then on. The page decides which
+operator a node computes from the session alone: a canonical node is its own; a Stage or
+Kernel value names its operator in `canonical_native_node`, the one attribute §22's allowlist
+keeps for this. The browser gate exercises it on `nf_regnet_b0`, which is in the gate's
+catalogue for this reason.
+
 **The delta carries no epoch and no key.** Three identities take part in a detail response —
 the pending request's, the metadata's, and the payload's — and comparing only the first two
 lets a shell announce key A with a payload for key B, which is then validated on its own

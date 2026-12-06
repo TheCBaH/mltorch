@@ -171,6 +171,9 @@ async function main() {
     if (!index) return;
     panels.renderLoweringAction($('lowering-action'), index,
       asView(coordinator.presentation) ? flowSelection : null, (node, dialect) => openLowering(node, dialect));
+    panels.renderComputationAction($('computation-action'), index,
+      asView(coordinator.presentation) ? flowSelection : null,
+      (key) => coordinator.openDetail(key).catch((e) => showError(e.message)));
     panels.renderNodeInfo($('node-info'), index,
       asView(coordinator.presentation) ? flowSelection : null, nodeInfo);
     const active = asFlow(coordinator.presentation) !== null;

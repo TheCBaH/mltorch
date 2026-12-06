@@ -2361,6 +2361,9 @@ webapp.bridge-runtest: webapp.build
 	opam exec -- dune build bin/native_graph.exe
 	node --test web/test/bridge-unit.test.mjs web/test/lowering-worker.test.mjs
 
+# nf_regnet_b0 is in the gate's catalogue because its expression graphs outgrow
+# the session, so the page's request for an omitted one has a real case.
+webapp.browser-runtest: export MODELS = mobilenetv2_050 nf_regnet_b0
 webapp.browser-runtest: webapp.build
 	cd web && PLAYWRIGHT_BROWSERS_PATH="$(abspath web/.playwright-browsers)" npm run webapp
 

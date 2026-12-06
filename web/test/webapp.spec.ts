@@ -869,6 +869,32 @@ test('the node pane shows on selection what the session leaves out', async ({ pa
   await expect(page.locator('#error')).toBeHidden();
 });
 
+test('an operator whose computation the session left out can still open it', async ({ page }) => {
+  test.setTimeout(300_000);
+  // nf_regnet_b0's expression graphs outgrow the session: n7's is linked,
+  // n435's is one of the 433 left out (the over-limit diagnostic counts them).
+  await page.goto('/index.html?model=nf_regnet_b0&view=v/canonical');
+  await expect(page.locator('#status')).toHaveText('Model loaded', { timeout: 180_000 });
+  await selectCanonicalNode(page, 'n7');
+  await expect(page.locator('#computation-action')).toContainText("open the node's subgraph");
+  await expect(page.locator('#computation-action .flow-action')).toHaveCount(0);
+
+  await selectCanonicalNode(page, 'n435');
+  const action = page.locator('#computation-action .flow-action');
+  await expect(action).toHaveText('Show computation');
+  await action.click();
+  await expect(page.locator('#status')).toHaveText('Symbolic computation opened', { timeout: 180_000 });
+  await expect(page.locator('#error')).toBeHidden();
+
+  // Installed and linked: back on the canonical view, n435 enters it through
+  // its own subgraph like any other operator.
+  await page.goBack();
+  await expect(page.locator('#status')).not.toHaveText('Symbolic computation opened', { timeout: 60_000 });
+  await selectCanonicalNode(page, 'n435');
+  await expect(page.locator('#computation-action')).toContainText("open the node's subgraph", { timeout: 60_000 });
+  await expect(page.locator('#error')).toBeHidden();
+});
+
 test('the lowering pane: select, open, switch family, compare, reload, history', async ({ page }) => {
   test.setTimeout(240_000);
   await page.addInitScript(COUNT_LOWERING_WORKERS);
