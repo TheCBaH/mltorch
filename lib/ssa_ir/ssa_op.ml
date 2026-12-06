@@ -196,12 +196,16 @@ type t =
       a : Ssa_id.Buffer.t;
       b : Ssa_id.Buffer.t;
       c : Ssa_id.Buffer.t;
+      bias : Ssa_id.Buffer.t option;
+          (** binary32, read by [desc]'s epilogue: present exactly when it has
+              one *)
     }
-      (** The matrix product [desc] reading A and B and writing C, element
-          offsets from each buffer's first cell ({!Contraction.eval}); A and B
-          of [desc]'s format ({!contract_operands}), C binary32. C is disjoint
-          from A and B. Only a pass that recognized the loops it replaces
-          introduces one ({!Ssa_contract}). *)
+      (** The matrix product [desc] reading A and B (and the bias) and writing
+          C, element offsets from each buffer's first cell
+          ({!Contraction.eval}); A and B of [desc]'s format
+          ({!contract_operands}), C binary32. C is disjoint from A, B and the
+          bias. Only a pass that recognized the loops it replaces introduces one
+          ({!Ssa_contract}). *)
   | Convert of Convert.t * Ssa_value.t
   | Float_binary of Expr.Value.binary_op * Ssa_value.t * Ssa_value.t
   | Float_compare of Compare.t * Ssa_value.t * Ssa_value.t

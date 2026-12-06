@@ -21,6 +21,7 @@ type problem =
     }
   | Buffer_not_stored of Ssa_id.Buffer.t
   | Buffer_unknown of Ssa_id.Buffer.t
+  | Contract_bias
   | Definition_twice of Ssa_id.Value.t
   | Effect_missing
   | Effect_stale of { used : Ssa_value.t; live : Ssa_value.t }
@@ -39,6 +40,7 @@ type problem =
       used : Ssa_type.t;
     }
   | Use_undefined of Ssa_id.Value.t
+  | View_call_epilogue
 
 type diagnostic = { site : site; problem : problem }
 type error = [ `Invalid_program of diagnostic ]
@@ -56,11 +58,13 @@ let pp_problem fmt = function
         (Ssa_format.name declared)
         (Ssa_format.Family.name accessed)
   | Buffer_aliased b ->
-      Fmt.pf fmt "%a is written by an attention that also reads it"
+      Fmt.pf fmt "%a is written by an operation that also reads it"
         Ssa_id.Buffer.pp b
   | Buffer_not_stored b ->
       Fmt.pf fmt "%a is an input and is never written" Ssa_id.Buffer.pp b
   | Buffer_unknown b -> Fmt.pf fmt "%a is not declared" Ssa_id.Buffer.pp b
+  | Contract_bias ->
+      Fmt.string fmt "a contraction's bias operand and its epilogue disagree"
   | Definition_twice v -> Fmt.pf fmt "%a is defined twice" Ssa_id.Value.pp v
   | Effect_missing -> Fmt.string fmt "effect operand missing or unexpected"
   | Effect_stale { used; live } ->
@@ -96,6 +100,8 @@ let pp_problem fmt = function
         Ssa_type.pp defined Ssa_type.pp used
   | Use_undefined v ->
       Fmt.pf fmt "%a is not in scope at its use" Ssa_id.Value.pp v
+  | View_call_epilogue ->
+      Fmt.string fmt "a view call with an epilogue, which has no bias operand"
 
 let pp_diagnostic fmt { site; problem } =
   Fmt.pf fmt "%a, %a: %a" Ssa_id.Region.pp site.region Statement.pp
@@ -255,12 +261,33 @@ let instr ctx scope ~live (i : Ssa_instr.t) =
         List.exists (Ssa_id.Buffer.equal o)
           ([ q; k; v ] @ Option.fold ~none:[] ~some:(fun m -> [ m ]) mask)
       then fail ctx scope (Buffer_aliased o)
-  | Ssa_op.Contract { desc; a; b; c; _ } ->
+  | Ssa_op.Contract { desc; a; b; c; bias; _ } -> (
       let family = Ssa_op.contract_operands desc in
       check_vector_access ctx scope a ~family ~writes:false;
       check_vector_access ctx scope b ~family ~writes:false;
-      check_vector_access ctx scope c ~family:Ssa_format.Family.F32 ~writes:true
+      Option.iter
+        (fun x ->
+          check_vector_access ctx scope x ~family:Ssa_format.Family.F32
+            ~writes:false)
+        bias;
+      check_vector_access ctx scope c ~family:Ssa_format.Family.F32 ~writes:true;
+      if List.exists (Ssa_id.Buffer.equal c) ([ a; b ] @ Option.to_list bias)
+      then fail ctx scope (Buffer_aliased c);
+      (* a bias exactly when the epilogue reads one *)
+      match (desc.Contraction.epilogue, bias) with
+      | Contraction.Epilogue.Identity, None
+      | ( (Contraction.Epilogue.Bias_col _ | Contraction.Epilogue.Bias_row _),
+          Some _ ) ->
+          ()
+      | Contraction.Epilogue.Identity, Some _
+      | ( (Contraction.Epilogue.Bias_col _ | Contraction.Epilogue.Bias_row _),
+          None ) ->
+          fail ctx scope Contract_bias)
   | Ssa_op.View_call v ->
+      if
+        v.Ssa_view_call.desc.Contraction.epilogue
+        <> Contraction.Epilogue.Identity
+      then fail ctx scope View_call_epilogue;
       let family = Ssa_op.contract_operands v.Ssa_view_call.desc in
       List.iter
         (fun id -> check_vector_access ctx scope id ~family ~writes:false)
@@ -495,7 +522,7 @@ let check_proofs ctx scope =
             match (mask, d.mask) with
             | Some m, Some s -> reach m (top s ~rows:d.tq ~cols:d.tk)
             | _ -> ())
-        | Ssa_op.Contract { desc; a; b; c; _ } ->
+        | Ssa_op.Contract { desc; a; b; c; bias; _ } -> (
             (* every element each operand names lies inside its buffer *)
             let last count stride =
               Int64.mul (Int64.max 0L (Int64.pred count)) stride
@@ -535,7 +562,21 @@ let check_proofs ctx scope =
                      d.Contraction.c.Contraction.Output.batch;
                    last d.Contraction.m d.Contraction.c.Contraction.Output.row;
                    last d.Contraction.n d.Contraction.c.Contraction.Output.col;
-                 ])
+                 ]);
+            (* the epilogue's bias, along its axis and per batch *)
+            let bias_reach (e : Contraction.Bias.t) along =
+              Option.iter
+                (fun x ->
+                  reach x
+                    (Int64.add
+                       (last d.Contraction.batch e.Contraction.Bias.batch)
+                       (last along e.Contraction.Bias.stride)))
+                bias
+            in
+            match d.Contraction.epilogue with
+            | Contraction.Epilogue.Identity -> ()
+            | Contraction.Epilogue.Bias_col e -> bias_reach e d.Contraction.n
+            | Contraction.Epilogue.Bias_row e -> bias_reach e d.Contraction.m)
         | Ssa_op.View_call ({ a; b; c; _ } as v) ->
             let r = Ssa_view_call.reach v in
             List.iter

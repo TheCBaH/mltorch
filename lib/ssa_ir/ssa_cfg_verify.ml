@@ -9,6 +9,7 @@ type problem =
     }
   | Buffer_not_stored of Ssa_id.Buffer.t
   | Buffer_unknown of Ssa_id.Buffer.t
+  | Contract_bias
   | Definition_twice of Ssa_id.Value.t
   | Edge_arguments of { expected : Ssa_type.t list; found : Ssa_type.t list }
   | Effect_missing
@@ -28,6 +29,7 @@ type problem =
       used : Ssa_type.t;
     }
   | Use_undefined of Ssa_id.Value.t
+  | View_call_epilogue
 
 type diagnostic = { block : Ssa_id.Block.t; problem : problem }
 type error = [ `Invalid_cfg of diagnostic ]
@@ -43,11 +45,13 @@ let pp_problem fmt = function
         (Ssa_format.name declared)
         (Ssa_format.Family.name accessed)
   | Buffer_aliased b ->
-      Fmt.pf fmt "%a is written by an attention that also reads it"
+      Fmt.pf fmt "%a is written by an operation that also reads it"
         Ssa_id.Buffer.pp b
   | Buffer_not_stored b ->
       Fmt.pf fmt "%a is an input and is never written" Ssa_id.Buffer.pp b
   | Buffer_unknown b -> Fmt.pf fmt "%a is not declared" Ssa_id.Buffer.pp b
+  | Contract_bias ->
+      Fmt.string fmt "a contraction's bias operand and its epilogue disagree"
   | Definition_twice v -> Fmt.pf fmt "%a is defined twice" Ssa_id.Value.pp v
   | Edge_arguments { expected; found } ->
       Fmt.pf fmt "an edge passes (%a) to parameters (%a)" pp_types found
@@ -78,6 +82,8 @@ let pp_problem fmt = function
       Fmt.pf fmt "%a is defined as %a and used as %a" Ssa_id.Value.pp value
         Ssa_type.pp defined Ssa_type.pp used
   | Use_undefined v -> Fmt.pf fmt "%a is not defined" Ssa_id.Value.pp v
+  | View_call_epilogue ->
+      Fmt.string fmt "a view call with an epilogue, which has no bias operand"
 
 let pp_diagnostic fmt { block; problem } =
   Fmt.pf fmt "%a: %a" Ssa_id.Block.pp block pp_problem problem
@@ -176,13 +182,28 @@ let check_buffers ctx block (op : Ssa_op.t) =
         List.exists (Ssa_id.Buffer.equal o)
           ([ q; k; v ] @ Option.fold ~none:[] ~some:(fun m -> [ m ]) mask)
       then fail ctx block (Buffer_aliased o)
-  | Ssa_op.Contract { desc; a; b; c; _ } ->
+  | Ssa_op.Contract { desc; a; b; c; bias; _ } ->
       let family = Ssa_op.contract_operands desc in
       check_access ctx block a ~family ~writes:false ~flat:true;
       check_access ctx block b ~family ~writes:false ~flat:true;
+      Option.iter
+        (fun x ->
+          check_access ctx block x ~family:Ssa_format.Family.F32 ~writes:false
+            ~flat:true)
+        bias;
       check_access ctx block c ~family:Ssa_format.Family.F32 ~writes:true
-        ~flat:true
+        ~flat:true;
+      if List.exists (Ssa_id.Buffer.equal c) ([ a; b ] @ Option.to_list bias)
+      then fail ctx block (Buffer_aliased c);
+      if
+        desc.Contraction.epilogue = Contraction.Epilogue.Identity
+        <> Option.is_none bias
+      then fail ctx block Contract_bias
   | Ssa_op.View_call v ->
+      if
+        v.Ssa_view_call.desc.Contraction.epilogue
+        <> Contraction.Epilogue.Identity
+      then fail ctx block View_call_epilogue;
       let family = Ssa_op.contract_operands v.Ssa_view_call.desc in
       List.iter
         (fun id -> check_access ctx block id ~family ~writes:false ~flat:true)

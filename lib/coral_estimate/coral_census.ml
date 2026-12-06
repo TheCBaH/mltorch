@@ -266,7 +266,9 @@ let instr ~region acc w (i : Ssa_instr.t) =
         bump_assoc acc.attends
           { Attend_call.desc; q = region q; kv = region k; o = region o }
           w
-  | Ssa_op.Contract { desc; engine; a; b; c } ->
+  (* a bias is one row or column of binary32: small beside the operands, and
+     not a region the estimate moves *)
+  | Ssa_op.Contract { desc; engine; a; b; c; bias = _ } ->
       acc.contracts <-
         bump_assoc acc.contracts
           {

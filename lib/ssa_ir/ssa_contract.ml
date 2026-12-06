@@ -487,6 +487,7 @@ let program ~numerics ?bf16 (p : Ssa_program.t) =
                        a = f.Found.a;
                        b = f.Found.b;
                        c = s.Ssa_buffer.id;
+                       bias = None;
                      });
               ],
             e ))

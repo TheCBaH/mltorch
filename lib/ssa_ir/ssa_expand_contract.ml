@@ -1,6 +1,7 @@
 (* A contraction as ordinary operations, for a backend with no [Contract] of its
    own: the descriptor's loop nest over batch, row and column, an ordered sum over
-   [k] seeded with positive zero or the output's own cell, and a store. Only the
+   [k] seeded with positive zero or the output's own cell, the epilogue's bias
+   added to it with one rounding, and a store. Only the
    [Ordered] numerics over binary32 or bfloat16 operands, which are an ordered
    sum of rounded products, and [Fused_sequential] over binary32, whose sum is
    the same loop with each step fused: the fusion is the plan's, a policy that
@@ -34,7 +35,7 @@ type view =
 (* [views] makes, inside the template, how each operand (A, B, C) is placed: a
    view call's bases ({!Ssa_view_call}); none for whole buffers. An axis some
    operand names by rows is unrolled, so each row's base is a known value. *)
-let expansion ?views (d : Contraction.t) ~a ~b ~c ~buffers =
+let expansion ?views ?bias (d : Contraction.t) ~a ~b ~c ~buffers =
   let decode =
     match d.Contraction.format with
     | Contraction.Element.Bf16 -> Ssa_op.Decode.Bf16_to_f64
@@ -101,21 +102,44 @@ let expansion ?views (d : Contraction.t) ~a ~b ~c ~buffers =
                         in
                         B.f64_binary bld Expr.Value.Mul x y)
                   in
-                  store bld c cell sum))))
+                  (* a binary32 sum and a binary32 bias added in binary64 and
+                     rounded once at the store, or in binary32 once narrowed:
+                     the same bits *)
+                  let biased (e : Contraction.Bias.t) along =
+                    match bias with
+                    | None ->
+                        invalid_arg "Ssa_expand_contract: an epilogue's bias"
+                    | Some bias ->
+                        B.f64_binary bld Expr.Value.Add sum
+                          (load bld bias
+                             (offset bld
+                                [
+                                  (e.Contraction.Bias.batch, bi);
+                                  (e.Contraction.Bias.stride, along);
+                                ]))
+                  in
+                  let result =
+                    match d.Contraction.epilogue with
+                    | Contraction.Epilogue.Identity -> sum
+                    | Contraction.Epilogue.Bias_col e -> biased e j
+                    | Contraction.Epilogue.Bias_row e -> biased e i
+                  in
+                  store bld c cell result))))
 
 let program (p : Ssa_program.t) =
   let rule t (s : Ssa_region.t Ssa_stmt.t) =
     match s with
     | Ssa_stmt.Instr
         {
-          Ssa_instr.op = Ssa_op.Contract { desc; a; b; c; _ };
+          Ssa_instr.op = Ssa_op.Contract { desc; a; b; c; bias; _ };
           token = Some token;
           results = [ after ];
           _;
         }
       when expandable desc ->
         let template =
-          expansion desc ~a ~b ~c ~buffers:(declared p [ a; b; c ])
+          expansion ?bias desc ~a ~b ~c
+            ~buffers:(declared p ([ a; b; c ] @ Option.to_list bias))
         in
         splice t template ~token ~after
     | _ -> [ s ]

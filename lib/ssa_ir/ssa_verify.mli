@@ -19,7 +19,7 @@ type claim = Add_in_domain | In_bounds | Lanes_in_bounds | Scale_in_domain
 
 type problem =
   | Buffer_aliased of Ssa_id.Buffer.t
-      (** An attention that writes a buffer it reads. *)
+      (** An attention or a contraction that writes a buffer it reads. *)
   | Buffer_declaration of Ssa_id.Buffer.t
       (** Duplicate id, a non-positive extent, more elements than an index
           holds, or per-channel parameters for a different number of channels
@@ -32,6 +32,9 @@ type problem =
   | Buffer_not_stored of Ssa_id.Buffer.t
       (** A store to an input: only an output or scratch buffer is written. *)
   | Buffer_unknown of Ssa_id.Buffer.t
+  | Contract_bias
+      (** A contraction with a bias operand and no epilogue to read it, or an
+          epilogue and no bias. *)
   | Definition_twice of Ssa_id.Value.t
   | Effect_missing
       (** An effectful operation without the effect it consumes, or a pure one
@@ -61,6 +64,9 @@ type problem =
   | Use_undefined of Ssa_id.Value.t
       (** Not in scope at the use: never defined, defined in a region that does
           not enclose it, or defined after it. *)
+  | View_call_epilogue
+      (** A view call whose descriptor has an epilogue: it has no bias operand,
+          so only a [Contract] carries one. *)
 
 type diagnostic = { site : site; problem : problem }
 type error = [ `Invalid_program of diagnostic ]

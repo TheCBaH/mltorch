@@ -300,13 +300,14 @@ let rec instr st (i : Ssa_instr.t) =
       | Ok [] -> ()
       | _ -> invalid_arg "Mir_lower: an attention helper call")
   | Ssa_op.View_call call -> Mir_lower_contract.view_call st call
-  | Ssa_op.Contract { desc; a; b; c; _ } ->
+  | Ssa_op.Contract { desc; a; b; c; bias; _ } ->
       (* a call to the descriptor's helper with each operand's address *)
       let addr id = emit st (Mir_op.Addr (entry_of st id).L.Entry.view) in
       let pa = addr a in
       let pb = addr b in
       let pc = addr c in
-      Mir_lower_contract.contract_call st desc pa pb pc
+      let pbias = Option.map addr bias in
+      Mir_lower_contract.contract_call ?pbias st desc pa pb pc
   | Ssa_op.Check_access { buffer; at = Ssa_access.Coord c } ->
       coord_guards st (entry_of st buffer) c
   | Ssa_op.Const c ->

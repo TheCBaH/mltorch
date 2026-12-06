@@ -195,6 +195,8 @@ let items esc ?mutation ?plan (d : C.t) () =
      the accumulators of a bfloat16 or an integer product are C's 32-bit
      words; with C by the DMA the ring's chains carry each block's C in too *)
   let seeded = d.C.seed = C.Seed.Tensor in
+  if d.C.epilogue <> C.Epilogue.Identity then
+    Kernel_refusal.refuse esc Epilogue_unsupported;
   if d.C.numerics = C.Numerics.Paired then
     Kernel_refusal.refuse esc Paired_requirement;
   let n = Int64.to_int d.C.n and m = Int64.to_int d.C.m in

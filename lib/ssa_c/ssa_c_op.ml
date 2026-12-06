@@ -386,10 +386,11 @@ let instr cx depth (i : Ssa_instr.t) =
   | Ssa_op.View_call _ -> Ssa_c_ctx.refuse cx `Unsupported_view_call
   | Ssa_op.Attend _ ->
       Ssa_c_ctx.refuse cx (`Unsupported_operation "an attention")
-  | Ssa_op.Contract { desc = d; a; b; c; _ } ->
+  | Ssa_op.Contract { desc = d; a; b; c; bias; _ } ->
       (* the descriptor's own loop nest over the three buffers: binary32 only,
          each step as the numerics says (the host compiles with
-         [-ffp-contract=off], so [Ordered] stays two roundings) *)
+         [-ffp-contract=off], so [Ordered] stays two roundings), the
+         epilogue's bias added once after the last step *)
       let refuse what = Ssa_c_ctx.refuse cx (`Unsupported_operation what) in
       (match d.Contraction.format with
       | Contraction.Element.F32 -> ()
@@ -443,6 +444,20 @@ let instr cx depth (i : Ssa_instr.t) =
       if product <> "" then line cx (depth + 5) "%s" product;
       line cx (depth + 5) "%s" accumulate;
       line cx (depth + 4) "}";
+      (let add (e : Contraction.Bias.t) along =
+         match bias with
+         | None -> invalid_arg "Ssa_c_op: an epilogue without its bias"
+         | Some x ->
+             line cx (depth + 4) "acc = acc + %s[ct_b * %s + %s * %s];"
+               (buffer_name cx x)
+               (i64_lit e.Contraction.Bias.batch)
+               along
+               (i64_lit e.Contraction.Bias.stride)
+       in
+       match d.Contraction.epilogue with
+       | Contraction.Epilogue.Identity -> ()
+       | Contraction.Epilogue.Bias_col e -> add e "ct_j"
+       | Contraction.Epilogue.Bias_row e -> add e "ct_i");
       line cx (depth + 4) "%s = acc;" cell;
       line cx (depth + 3) "}";
       line cx depth "}"

@@ -53,7 +53,7 @@ let first_result (i : Ssa_instr.t) =
    rounded after each product, as [Ordered] says, or each step one exact fused
    multiply-add, as [Fused_sequential] says: JavaScript has none, so the
    runtime's [fma_f32] does it. The paired numerics are refused. *)
-let contract cx (d : Contraction.t) ~a ~b ~c =
+let contract cx (d : Contraction.t) ~a ~b ~c ~bias =
   (match d.Contraction.format with
   | Contraction.Element.F32 -> ()
   | Contraction.Element.Bf16 | Contraction.Element.I8 _ ->
@@ -128,28 +128,56 @@ let contract cx (d : Contraction.t) ~a ~b ~c =
         loop ti d.Contraction.m
           [
             loop tj d.Contraction.n
-              [
-                A.Stmt.Let (acc, seed);
-                loop tk d.Contraction.k
-                  [
-                    A.Stmt.Assign
-                      ( A.Lvar acc,
-                        A.Eq,
-                        match d.Contraction.numerics with
-                        | Contraction.Numerics.Fused_sequential ->
-                            runtime R.Name.Fma_f32
-                              [ cell a a_at; cell b b_at; A.Var acc ]
-                        | Contraction.Numerics.Ordered
-                        | Contraction.Numerics.Paired ->
-                            math "fround"
-                              [
-                                bin A.Add (A.Var acc)
-                                  (math "fround"
-                                     [ bin A.Mul (cell a a_at) (cell b b_at) ]);
-                              ] );
-                  ];
-                A.Stmt.Assign (A.Lindex (buffer_var cx c, c_at), A.Eq, A.Var acc);
-              ];
+              ([
+                 A.Stmt.Let (acc, seed);
+                 loop tk d.Contraction.k
+                   [
+                     A.Stmt.Assign
+                       ( A.Lvar acc,
+                         A.Eq,
+                         match d.Contraction.numerics with
+                         | Contraction.Numerics.Fused_sequential ->
+                             runtime R.Name.Fma_f32
+                               [ cell a a_at; cell b b_at; A.Var acc ]
+                         | Contraction.Numerics.Ordered
+                         | Contraction.Numerics.Paired ->
+                             math "fround"
+                               [
+                                 bin A.Add (A.Var acc)
+                                   (math "fround"
+                                      [ bin A.Mul (cell a a_at) (cell b b_at) ]);
+                               ] );
+                   ];
+               ]
+              (* the epilogue's bias, added once after the last step *)
+              @ (let add (e : Contraction.Bias.t) along =
+                   match bias with
+                   | None -> invalid_arg "Ssa_js: an epilogue without its bias"
+                   | Some x ->
+                       [
+                         A.Stmt.Assign
+                           ( A.Lvar acc,
+                             A.Eq,
+                             math "fround"
+                               [
+                                 bin A.Add (A.Var acc)
+                                   (cell x
+                                      (index
+                                         [
+                                           (tb, e.Contraction.Bias.batch);
+                                           (along, e.Contraction.Bias.stride);
+                                         ]));
+                               ] );
+                       ]
+                 in
+                 match d.Contraction.epilogue with
+                 | Contraction.Epilogue.Identity -> []
+                 | Contraction.Epilogue.Bias_col e -> add e tj
+                 | Contraction.Epilogue.Bias_row e -> add e ti)
+              @ [
+                  A.Stmt.Assign
+                    (A.Lindex (buffer_var cx c, c_at), A.Eq, A.Var acc);
+                ]);
           ];
       ];
   ]
@@ -162,7 +190,8 @@ let instr cx ~(limits : Expr.Scan_limits.t) (i : Ssa_instr.t) : A.Stmt.t list =
   | Ssa_op.Mark _ | Ssa_op.Mark_lanes _ -> []
   | Ssa_op.Attend _ -> refuse cx Op.Attention
   | Ssa_op.View_call _ -> refuse cx Op.View_call
-  | Ssa_op.Contract { desc = d; a; b; c; _ } -> contract cx d ~a ~b ~c
+  | Ssa_op.Contract { desc = d; a; b; c; bias; _ } ->
+      contract cx d ~a ~b ~c ~bias
   | Ssa_op.Check_access { buffer; at } -> (
       let b = find_buffer cx buffer in
       match at with
@@ -604,10 +633,11 @@ let arguments (p : Ssa_program.t) =
         | Ssa_op.Vec_load { buffer; _ }
         | Ssa_op.Vec_store { buffer; _ } ->
             note buffer
-        | Ssa_op.Contract { a; b; c; _ } ->
+        | Ssa_op.Contract { a; b; c; bias; _ } ->
             note a;
             note b;
-            note c
+            note c;
+            Option.iter note bias
         | _ -> ())
     | Ssa_stmt.For { body; _ } | Ssa_stmt.Ordered_sum { body; _ } -> region body
     | Ssa_stmt.If { then_; else_; _ } ->

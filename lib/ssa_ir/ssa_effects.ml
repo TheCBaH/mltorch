@@ -64,10 +64,10 @@ let of_op (op : Ssa_op.t) =
             ([ q; k; v ] @ Option.fold ~none:[] ~some:(fun m -> [ m ]) mask);
         writes = Ssa_id.Buffer.Set.singleton o;
       }
-  | Ssa_op.Contract { a; b; c; _ } ->
+  | Ssa_op.Contract { a; b; c; bias; _ } ->
       {
         empty with
-        reads = Ssa_id.Buffer.Set.of_list [ a; b ];
+        reads = Ssa_id.Buffer.Set.of_list ([ a; b ] @ Option.to_list bias);
         writes = Ssa_id.Buffer.Set.singleton c;
       }
   | Ssa_op.View_call v ->

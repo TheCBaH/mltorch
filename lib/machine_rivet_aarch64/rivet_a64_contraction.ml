@@ -52,6 +52,10 @@ let bytes esc stride =
   else Int64.mul stride 4L
 
 let function_items ?mutation esc (d : C.t) =
+  (match d.C.epilogue with
+  | C.Epilogue.Identity -> ()
+  | C.Epilogue.Bias_col _ | C.Epilogue.Bias_row _ ->
+      Err.Escape.throw esc R.Contraction_epilogue);
   (match d.C.format with
   | C.Element.F32 -> ()
   | (C.Element.Bf16 | C.Element.I8 _) as e ->
