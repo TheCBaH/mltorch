@@ -13,6 +13,15 @@
     [vlse32.v]). It saves and restores [s0]-[s3] and leaves the vector
     configuration undefined.
 
+    A bias epilogue's base arrives in [a3]. It is kept in the frame, since every
+    saved register has a role here, with the column tile's (by column) or the
+    row group's (by row) base beside it, each advanced in memory; before a
+    group's stores each accumulator gets the tile's bias ([vle32.v] into v0, or
+    [vlse32.v] at a stride other than one) or its row's ([flw] into ft0), one
+    [vfadd] each, so the sum is rounded once more, as {!Contraction.eval} does.
+    A bias by row is refused under a streamed A, whose blocks restart the row
+    index.
+
     With [plan] (default both in place; for the subsystem, operands in SRAM, a
     plan checked for the same descriptor) the function first copies the copied
     operands into its own DTCM panels (a [.bss] of their spans) by one DMA chain
@@ -32,6 +41,10 @@ module Mutation : sig
   type t =
     | A_row_stride  (** A's rows one element further apart than they are *)
     | Aliased_ring  (** each next block fetched into the half being read *)
+    | Bias_pointer_clobbered
+        (** the bias read from [a3], which the column tile loop has made B's
+            pointer, rather than from the frame *)
+    | Bias_skipped  (** the epilogue's bias not added *)
     | C_current_half
         (** each block's chain carries C out of the half being computed, not the
             one the block before filled *)

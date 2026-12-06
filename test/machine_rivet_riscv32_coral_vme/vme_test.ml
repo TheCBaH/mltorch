@@ -63,11 +63,11 @@ let%expect_test "matrix products on the matrix engine and the vector unit" =
     linear 9x32 k64, contracted (vector unit) (1 invocations): bitwise
     linear 9x32 k64 bias, vector unit (1 invocations): bitwise
     linear 9x32 k64 bias, matrix engine (1 invocations): bitwise
-      cycles 13856 -> 5056 (2.74x); 2.661 -> 7.291 ops/cycle
+      cycles 12987 -> 5056 (2.57x); 2.839 -> 7.291 ops/cycle
     linear 9x32 k64 bias, contracted (vector unit) (1 invocations): bitwise
     linear 7x29 k63 bias, vector unit (1 invocations): bitwise
     linear 7x29 k63 bias, matrix engine (1 invocations): bitwise
-      cycles 11507 -> 5820 (1.98x); 2.223 -> 4.395 ops/cycle
+      cycles 9459 -> 5820 (1.63x); 2.704 -> 4.395 ops/cycle
     linear 7x29 k63 bias, contracted (vector unit) (1 invocations): bitwise
     bmm 1x9x32 k64, vector unit (1 invocations): bitwise
     bmm 1x9x32 k64, matrix engine (1 invocations): bitwise
@@ -113,11 +113,11 @@ let%expect_test "1x1 convolutions on the matrix engine" =
     conv1x1 3x5 c19 to 29, loops (1 invocations): bitwise
     conv1x1 3x5 c19 to 29, vector unit (1 invocations): bitwise
     conv1x1 3x5 c19 to 29, matrix engine (1 invocations): bitwise
-      cycles 241579 / 10543 / 6156; 0.068 / 1.568 / 2.685 ops/cycle
+      cycles 241579 / 6105 / 6156; 0.068 / 2.708 / 2.685 ops/cycle
     conv1x1 7x7 c32 to 48, loops (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, vector unit (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, matrix engine (1 invocations): bitwise
-      cycles 449730 / 62403 / 23540; 0.335 / 2.412 / 6.395 ops/cycle |}]
+      cycles 449730 / 53465 / 23540; 0.335 / 2.815 / 6.395 ops/cycle |}]
 
 (* bfloat16 products on the same core: the selection sends them to the
    vector unit (the engine's build multiplies no bfloat16), against the

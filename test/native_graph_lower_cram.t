@@ -99,7 +99,8 @@ GNU assembly (the head, then the notes).
 
 Coral: the estimate of the default, and its kernels. Node n0 is a convolution
 the plan keeps as loops, so it has a count and no kernel; n424 is a matrix
-product, which has a transfer plan and an RVV and a Zvt kernel (tabs shown as ~).
+product with a bias, which has a transfer plan and an RVV kernel adding the
+bias as its epilogue; the Zvt kernel refuses one (tabs shown as ~).
 
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact coral | tail -2
   estimated cycles: 1900416
@@ -110,8 +111,8 @@ product, which has a transfer plan and an RVV and a Zvt kernel (tabs shown as ~)
   [1]
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral | tail -3
-  contract contract.f32.b1.m3136.n16.k48.a0_48_1.b0_48_1.c50176_16_1.zero.ordered (dtcm dtcm dtcm) x1
-  estimated cycles: 1213232
+  contract contract.f32.b1.m3136.n16.k48.a0_48_1.b0_48_1.c50176_16_1.zero.ordered.ecol0_1 (dtcm dtcm dtcm) x1
+  estimated cycles: 373587
   note: every buffer assumed in dtcm
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:transfer_plan
@@ -123,14 +124,11 @@ product, which has a transfer plan and an RVV and a Zvt kernel (tabs shown as ~)
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:rvv_kernel | tr "\t" "~" | sed -n 2,5p
   ~.section~.text,"ax",@progbits
   ~.balign~4
-  ~.globl~mlt_contract_40a4ee6b00001da1
-  mlt_contract_40a4ee6b00001da1:
+  ~.globl~mlt_contract_61cfeca9c35631cc
+  mlt_contract_61cfeca9c35631cc:
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:zvt_kernel | tr "\t" "~" | sed -n 2,5p
-  ~.section~.text,"ax",@progbits
-  ~.balign~4
-  ~.globl~mlt_contract_40a4ee6b00001da1
-  mlt_contract_40a4ee6b00001da1:
+  refused: a contraction epilogue
 
 An unknown family or variant is a usage error.
 

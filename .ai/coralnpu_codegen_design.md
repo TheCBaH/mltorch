@@ -215,6 +215,36 @@ and the wrong requirement are caught. The C, Wasm and JavaScript emitters
 refuse a `Contract`, and so does the Machine IR lowering until the helper
 call exists.
 
+Since 2026-12 a product whose nest only stores its sum (at most plus one
+binary32 bias) writes C in place: the `Contract` replaces the whole nest, at
+the store's strides, the bias its epilogue, and there is no scratch or copy
+(the SSA IR record has the legality rules and the census reasons). The route
+says what its helpers realize (`Mir_model_route.Custom.in_place`): RVV and
+the scalar expansion add a bias, Zvt does not, so a configuration with the
+matrix engine keeps a biased product's scratch; a bias by row is refused
+where A may stream, since a streamed block restarts the row index. On the
+RTL vector core bmm 2x4x1024 went from 6,637 cycles to 3,004, the 3,663 the
+kernel spent copying gone; every Coral suite's products got cheaper and
+stayed bitwise, the subsystem's SRAM-output ones included (the in-place
+penalty recorded below for the matrix engine's strided tile stores did not
+appear in any suite). The transfer model's rates were fitted with the copy
+inside each measured invocation, so its predictions now run high (worst
+22.5% on the reduced grid, from 9.8%); its choices did not change, and a
+refit on the full grid is pending.
+
+The RVV helper's epilogue: the bias base arrives in `a3`, which the tile
+loop reuses for B, and every saved register has a role somewhere in the
+helper, so the base is kept in a frame slot below the saved registers,
+with the column tile's (by column) or row group's (by row) base beside it,
+each reloaded where it is used and advanced in memory. Before a group's
+stores the tile's bias loads into v0 (B's row, free after the steps; by
+`vle32.v`, or `vlse32.v` at another stride) and each accumulator gets one
+`vfadd.vv`, or each row's value loads into ft0 for `vfadd.vf`. A golden of
+the epilogue's instructions pins its temporaries; under qemu five
+epilogues (three column tiles, stride 2, per batch, by row, by row at
+stride 3 per batch) match the oracle, and skipping the add or reading the
+bias from `a3` is caught.
+
 ## Contractions as helper calls
 
 With `Mir_model.prepare ~contractions:true` (`Ssa_plan.resolve

@@ -5,6 +5,8 @@ module Mutation = struct
   type t =
     | A_row_stride
     | Aliased_ring
+    | Bias_pointer_clobbered
+    | Bias_skipped
     | C_current_half
     | No_ring_wait
     | No_share
@@ -195,8 +197,13 @@ let items esc ?mutation ?plan (d : C.t) () =
      the accumulators of a bfloat16 or an integer product are C's 32-bit
      words; with C by the DMA the ring's chains carry each block's C in too *)
   let seeded = d.C.seed = C.Seed.Tensor in
-  if d.C.epilogue <> C.Epilogue.Identity then
-    Kernel_refusal.refuse esc Epilogue_unsupported;
+  (* a bias by row is indexed by the row, which a streamed block restarts *)
+  (match (d.C.epilogue, stage.T.a) with
+  | C.Epilogue.Bias_row _, T.A.Streamed _ ->
+      Kernel_refusal.refuse esc Epilogue_unsupported
+  | C.Epilogue.Bias_row _, (T.A.Copied | T.A.In_place)
+  | (C.Epilogue.Bias_col _ | C.Epilogue.Identity), _ ->
+      ());
   if d.C.numerics = C.Numerics.Paired then
     Kernel_refusal.refuse esc Paired_requirement;
   let n = Int64.to_int d.C.n and m = Int64.to_int d.C.m in
@@ -244,6 +251,35 @@ let items esc ?mutation ?plan (d : C.t) () =
         i "vsetvli"
           [ r "zero"; r "s0"; A.sym "e32"; A.sym "m8"; A.sym "ta"; A.sym "ma" ];
       ]
+  in
+  (* The bias's bases live in the frame, below the saved registers, since every
+     saved register has a role somewhere here: the batch's, the column tile's
+     (a bias by column) and the row group's (by row). Each is reloaded where it
+     is used and advanced in memory, so no register carries it across the
+     loops. *)
+  let slot_batch = 0 and slot_tile = 4 and slot_row = 8 in
+  let slots = if d.C.epilogue = C.Epilogue.Identity then 0 else 16 in
+  let bias_stride =
+    match d.C.epilogue with
+    | C.Epilogue.Bias_col { C.Bias.stride; _ }
+    | C.Epilogue.Bias_row { C.Bias.stride; _ } ->
+        bytes esc stride
+    | C.Epilogue.Identity -> 0
+  in
+  (* [slot := from + n] through t1 *)
+  let advance_slot ~from slot n =
+    [ i "lw" [ r "t1"; A.mem "sp" from ] ]
+    @ add_const "t1" n
+    @ [ i "sw" [ r "t1"; A.mem "sp" slot ] ]
+  in
+  let by_col =
+    match d.C.epilogue with
+    | C.Epilogue.Bias_col _ -> true
+    | C.Epilogue.Bias_row _ | C.Epilogue.Identity -> false
+  and by_row =
+    match d.C.epilogue with
+    | C.Epilogue.Bias_row _ -> true
+    | C.Epilogue.Bias_col _ | C.Epilogue.Identity -> false
   in
   (* [rows] rows of C from the group bases (a5: A, a6: C), under the tile's
      configuration *)
@@ -372,6 +408,40 @@ let items esc ?mutation ?plan (d : C.t) () =
             load_a fs' ~extra:a_k @ compute fs @ compute fs'
           else compute fs
     in
+    (* the bias added to each row, before its store: the tile's columns into
+       v0 (B's row, free once the steps are done), or each row's value into
+       ft0; its base from the frame, t1 and t2 free past the steps *)
+    let bias_base slot =
+      if mutation = Some Mutation.Bias_pointer_clobbered then
+        [ i "mv" [ r "t1"; r "a3" ] ]
+      else [ i "lw" [ r "t1"; A.mem "sp" slot ] ]
+    in
+    let epilogue =
+      match d.C.epilogue with
+      | _ when mutation = Some Mutation.Bias_skipped -> []
+      | C.Epilogue.Identity -> []
+      | C.Epilogue.Bias_col { C.Bias.stride; _ } ->
+          let sb = bytes esc stride in
+          bias_base slot_tile
+          @ (if sb = 4 then [ i "vle32.v" [ r "v0"; A.mem "t1" 0 ] ]
+             else
+               A.load_imm "t2" sb
+               @ [ i "vlse32.v" [ r "v0"; A.mem "t1" 0; r "t2" ] ])
+          @ List.map (fun v -> i "vfadd.vv" [ r v; r v; r "v0" ]) accs
+      | C.Epilogue.Bias_row { C.Bias.stride; _ } ->
+          let sb = bytes esc stride in
+          bias_base slot_row
+          @ List.concat
+              (List.mapi
+                 (fun j v ->
+                   (if small (j * sb) then
+                      [ i "flw" [ r "ft0"; A.mem "t1" (j * sb) ] ]
+                    else
+                      add_from "t2" "t1" (j * sb)
+                      @ [ i "flw" [ r "ft0"; A.mem "t2" 0 ] ])
+                   @ [ i "vfadd.vf" [ r v; r v; r "ft0" ] ])
+                 accs)
+    in
     let stores =
       List.concat
         (List.mapi
@@ -382,28 +452,38 @@ let items esc ?mutation ?plan (d : C.t) () =
              else [ i "vsse32.v" [ r v; A.mem "t0" 0; r "s2" ] ])
            accs)
     in
-    zero @ (if k > 0 then start @ steps () else []) @ stores
+    zero @ (if k > 0 then start @ steps () else []) @ epilogue @ stores
   in
   (* every row group of one tile; then a5 and a6 are past the last row *)
   let tile_body ~m vl =
     set_vl vl
     @ [ i "mv" [ r "a5"; r "a0" ]; i "mv" [ r "a6"; r "a4" ] ]
+    @ (if by_row then advance_slot ~from:slot_batch slot_row 0 else [])
     @ loop
         (m / (rows :> int))
         ~counter:"t4"
         (group (rows :> int)
         @ add_const "a5" ((rows :> int) * a_outer)
-        @ add_const "a6" ((rows :> int) * c_row))
+        @ add_const "a6" ((rows :> int) * c_row)
+        @
+        if by_row then
+          advance_slot ~from:slot_row slot_row ((rows :> int) * bias_stride)
+        else [])
     @ if m mod (rows :> int) > 0 then group (m mod (rows :> int)) else []
   in
   let full = n / tile and rest = n mod tile in
   (* every tile of [m] rows from A at a0 into C at a2 *)
   let tiles ~m =
     [ i "mv" [ r "a3"; r "a1" ]; i "mv" [ r "a4"; r "a2" ] ]
+    @ (if by_col then advance_slot ~from:slot_batch slot_tile 0 else [])
     @ loop full ~counter:"t5"
         (tile_body ~m tile
         @ add_const "a3" (tile * b_outer)
-        @ add_const "a4" (tile * c_col))
+        @ add_const "a4" (tile * c_col)
+        @
+        if by_col then
+          advance_slot ~from:slot_tile slot_tile (tile * bias_stride)
+        else [])
     @
     if rest > 0 then
       tile_body ~m (if mutation = Some Mutation.Tail_vl then rest - 1 else rest)
@@ -669,6 +749,12 @@ let items esc ?mutation ?plan (d : C.t) () =
     @ add_const "a0" (bytes esc ~size d.C.a.C.Operand.batch)
     @ add_const "a1" (bytes esc ~size d.C.b.C.Operand.batch)
     @ add_const "a2" (bytes esc d.C.c.C.Output.batch)
+    @
+    match d.C.epilogue with
+    | C.Epilogue.Identity -> []
+    | C.Epilogue.Bias_col { C.Bias.batch; _ }
+    | C.Epilogue.Bias_row { C.Bias.batch; _ } ->
+        advance_slot ~from:slot_batch slot_batch (bytes esc batch)
   in
   let stage_code, stage_data = staging esc ?mutation d ~name stage in
   (* s4 widens A's bfloat16 scalars; s5-s11 run the ring *)
@@ -680,13 +766,14 @@ let items esc ?mutation ?plan (d : C.t) () =
       [ "s5"; "s6"; "s7"; "s8"; "s9"; "s10"; "s11" ]
     else []
   in
-  let frame = ((4 * List.length saved) + 15) land lnot 15 in
+  let frame = (slots + (4 * List.length saved) + 15) land lnot 15 in
   [ A.text; A.align 4; A.global name; A.label name ]
   @ [ i "addi" [ r "sp"; r "sp"; A.imm (-frame) ] ]
-  @ List.mapi (fun j s -> i "sw" [ r s; A.mem "sp" (4 * j) ]) saved
+  @ List.mapi (fun j s -> i "sw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
+  @ (if slots > 0 then [ i "sw" [ r "a3"; A.mem "sp" slot_batch ] ] else [])
   @ A.load_imm "s1" b_outer @ A.load_imm "s2" c_col @ stage_code
   @ loop batch ~counter:"t6" per_batch
-  @ List.mapi (fun j s -> i "lw" [ r s; A.mem "sp" (4 * j) ]) saved
+  @ List.mapi (fun j s -> i "lw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
   @ [
       i "addi" [ r "sp"; r "sp"; A.imm frame ];
       i "li" [ r "a0"; A.imm 0 ];

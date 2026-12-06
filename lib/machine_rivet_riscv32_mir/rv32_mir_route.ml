@@ -337,10 +337,10 @@ let route ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?registers
     {
       Route.Custom.plan = Result.ok;
       in_place =
-        (* the RVV helper adds no epilogue yet, and is never streamed here *)
+        (* the RVV helper adds an epilogue, and is never streamed here *)
         Some
           {
-            Ssa_ir.Ssa_contract.Capability.epilogue = false;
+            Ssa_ir.Ssa_contract.Capability.epilogue = true;
             may_stream_a = false;
           };
       Route.Custom.name =

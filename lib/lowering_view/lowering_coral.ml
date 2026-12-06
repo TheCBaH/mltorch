@@ -25,8 +25,8 @@ let pipeline =
       target = Ssa_ir.Ssa_target.scalar;
     }
 
-(* Generic execution, planned for the RVV helper: an output in place, but no
-   epilogue the helper does not add. *)
+(* Generic execution, planned for the RVV helper: an output in place, with
+   the epilogue it adds. *)
 let route =
   let module R = Machine_model.Mir_model_route in
   R.Route.Custom
@@ -36,7 +36,7 @@ let route =
       in_place =
         Some
           {
-            Ssa_ir.Ssa_contract.Capability.epilogue = false;
+            Ssa_ir.Ssa_contract.Capability.epilogue = true;
             may_stream_a = false;
           };
       exec = (fun ~sites:_ g -> Ok (R.generic g));

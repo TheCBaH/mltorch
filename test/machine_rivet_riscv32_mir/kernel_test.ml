@@ -298,3 +298,115 @@ let%expect_test "integer-lane decodes under qemu" =
     f16, vlen 1024: ok
     bf16, vlen 128: ok
     bf16, vlen 1024: ok |}]
+
+(* A contraction with a bias epilogue as the generated RVV helper under qemu,
+   against the generic route and the oracle: by column over three column
+   tiles, at stride 2, per batch, and by row over groups of rows; then the
+   two defects the runs must catch, the bias not added and the bias read from
+   a3 after the tile loop has made it B's pointer. *)
+let%expect_test "contraction epilogues under qemu" =
+  let module B = Ssa_ir.Ssa_builder in
+  let module F = Ssa_ir_test.Ssa_fixtures in
+  let i = Int64.of_int in
+  let value s j = Float.of_int ((((j * 37) + s) mod 29) - 14) /. 8. in
+  let run ?kernel_mutation ~batch ~m ~n ~k epilogue =
+    let bias_cells =
+      match epilogue with
+      | Contraction.Epilogue.Identity -> 1
+      | Contraction.Epilogue.Bias_col { Contraction.Bias.batch = b; stride } ->
+          1 + ((batch - 1) * Int64.to_int b) + ((n - 1) * Int64.to_int stride)
+      | Contraction.Epilogue.Bias_row { Contraction.Bias.batch = b; stride } ->
+          1 + ((batch - 1) * Int64.to_int b) + ((m - 1) * Int64.to_int stride)
+    in
+    let d =
+      Result.get_ok
+        (Err.payload
+           (Contraction.make ~epilogue ~batch:(i batch) ~m:(i m) ~n:(i n)
+              ~k:(i k)
+              ~a:{ Contraction.Operand.batch = i (m * k); outer = i k; k = 1L }
+              ~b:{ Contraction.Operand.batch = i (k * n); outer = 1L; k = i n }
+              ~c:{ Contraction.Output.batch = i (m * n); row = i n; col = 1L }
+              ~format:Contraction.Element.F32 ~seed:Contraction.Seed.Zero
+              ~numerics:Contraction.Numerics.Ordered))
+    in
+    let buffers =
+      [
+        F.buffer 0 ~h:1L
+          ~w:(i (batch * m * k))
+          Ssa_ir.Ssa_format.F32 Ssa_ir.Ssa_buffer.Input;
+        F.buffer 1 ~h:1L
+          ~w:(i (batch * k * n))
+          Ssa_ir.Ssa_format.F32 Ssa_ir.Ssa_buffer.Input;
+        F.buffer 2 ~h:1L
+          ~w:(i (batch * m * n))
+          Ssa_ir.Ssa_format.F32 Ssa_ir.Ssa_buffer.Output;
+        F.buffer 3 ~h:1L ~w:(i bias_cells) Ssa_ir.Ssa_format.F32
+          Ssa_ir.Ssa_buffer.Input;
+      ]
+    in
+    let p =
+      F.build ~buffers (fun bld ->
+          B.contract ~bias:(F.buf 3) bld d ~a:(F.buf 0) ~b:(F.buf 1)
+            ~c:(F.buf 2))
+    in
+    let cells s nn = F.floats (Array.init nn (value s)) in
+    match
+      Src.case_of_program p
+        ~inputs:
+          [
+            (0, cells 1 (batch * m * k));
+            (1, cells 2 (batch * k * n));
+            (3, cells 3 bias_cells);
+          ]
+        ~precision:Mir_planning.Precision.F32 ()
+    with
+    | Error e -> e
+    | Ok case -> (
+        match qemu ?kernel_mutation case with
+        | Error e -> e
+        | Ok obs ->
+            let x = { Src.Route.name = "qemu"; observation = obs } in
+            Src.status_name obs
+            ^ String.concat ""
+                (List.filter_map
+                   (Option.map (fun d -> " DISAGREE " ^ d))
+                   (* this case's generic interpreter binds no
+                      contraction helper, so the oracle is the reference *)
+                   [
+                     Src.verdict
+                       ~expected:(no_events case.Src.Case.oracle)
+                       ~actual:x;
+                   ]))
+  in
+  let col batch stride =
+    Contraction.Epilogue.Bias_col { Contraction.Bias.batch; stride }
+  and row batch stride =
+    Contraction.Epilogue.Bias_row { Contraction.Bias.batch; stride }
+  in
+  List.iter
+    (fun (name, batch, m, n, k, e) ->
+      Fmt.pr "%s: %s@." name (run ~batch ~m ~n ~k e))
+    [
+      ("by column, 5x96 k7", 1, 5, 96, 7, col 0L 1L);
+      ("by column at stride 2, 4x40 k5", 1, 4, 40, 5, col 0L 2L);
+      ("by column per batch, 3x(4x33) k6", 3, 4, 33, 6, col 33L 1L);
+      ("by row, 7x40 k5", 1, 7, 40, 5, row 0L 1L);
+      ("by row at stride 3 per batch, 2x(5x9) k4", 2, 5, 9, 4, row 15L 3L);
+    ];
+  List.iter
+    (fun (name, kernel_mutation) ->
+      Fmt.pr "%s: %s@." name
+        (run ~kernel_mutation ~batch:1 ~m:5 ~n:96 ~k:7 (col 0L 1L)))
+    Coralnpu_kernels.Rvv_contraction.Mutation.
+      [
+        ("bias skipped", Bias_skipped);
+        ("bias pointer clobbered", Bias_pointer_clobbered);
+      ];
+  [%expect {|
+    by column, 5x96 k7: ok
+    by column at stride 2, 4x40 k5: ok
+    by column per batch, 3x(4x33) k6: ok
+    by row, 7x40 k5: ok
+    by row at stride 3 per batch, 2x(5x9) k4: ok
+    bias skipped: ok DISAGREE structured vs qemu: output t2[0]: 0x1.fcp+1:f32 vs 0x1.56p+2:f32
+    bias pointer clobbered: ok DISAGREE structured vs qemu: output t2[0]: 0x1.fcp+1:f32 vs 0x1.ecp+1:f32 |}]
