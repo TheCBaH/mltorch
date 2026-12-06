@@ -402,7 +402,8 @@ let%expect_test "contraction epilogues under qemu" =
         ("bias skipped", Bias_skipped);
         ("bias pointer clobbered", Bias_pointer_clobbered);
       ];
-  [%expect {|
+  [%expect
+    {|
     by column, 5x96 k7: ok
     by column at stride 2, 4x40 k5: ok
     by column per batch, 3x(4x33) k6: ok
