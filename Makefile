@@ -2359,7 +2359,7 @@ webapp.runtest:
 # executable.
 webapp.bridge-runtest: webapp.build
 	opam exec -- dune build bin/native_graph.exe
-	node --test web/test/bridge-unit.test.mjs web/test/lowering-worker.test.mjs
+	node --test web/test/bridge-unit.test.mjs web/test/lowering-worker.test.mjs web/test/session-worker.test.mjs
 
 # nf_regnet_b0 is in the gate's catalogue because its expression graphs outgrow
 # the session, so the page's request for an omitted one has a real case.
