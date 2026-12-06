@@ -223,6 +223,7 @@ let route ?(allocation = Allocation.Reference)
   Route.Route.Custom
     {
       Route.Custom.plan = Result.ok;
+      in_place = None;
       Route.Custom.name =
         Fmt.str "x86_64 process %s %s"
           (Allocation.name allocation)

@@ -27,6 +27,7 @@ let show ~matrix name =
     R.Route.Custom
       {
         R.Custom.name = "planned SSA, generic execution";
+        in_place = None;
         plan =
           (fun p ->
             Err.payload (P.program ~capabilities:(capabilities ~matrix) p)

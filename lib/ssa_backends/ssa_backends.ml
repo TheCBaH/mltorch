@@ -109,8 +109,8 @@ let program ?frontend pipeline inv =
 (* The resolved plan of an invocation under a policy and a target: what a
    consumer that needs the plan's own record (its numerics, precision and the
    target it was made for) takes instead of only the program. *)
-let plan ?frontend ?contractions ?bf16_pairs ?(rewrite = Result.ok) ~numerics
-    ~target inv =
+let plan ?frontend ?contractions ?bf16_pairs ?in_place ?(rewrite = Result.ok)
+    ~numerics ~target inv =
   match lower_string ?frontend inv with
   | Error _ as e -> e
   | Ok p -> (
@@ -121,7 +121,7 @@ let plan ?frontend ?contractions ?bf16_pairs ?(rewrite = Result.ok) ~numerics
             (fun r -> Fmt.str "%a" Ssa_numerics.Refusal.pp r)
             (Ssa_plan.admitted
                (Ssa_plan.resolve ~target ~alias ?contractions ?bf16_pairs
-                  ~numerics p)))
+                  ?in_place ~numerics p)))
 
 let blocked ~group inv =
   Result.map

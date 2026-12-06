@@ -28,6 +28,7 @@ let censuses ?(ram = fun _ -> []) (c : Cases.t) =
     R.Route.Custom
       {
         R.Custom.name = "VME final SSA, generic execution";
+        in_place = None;
         plan =
           (fun p ->
             Err.payload

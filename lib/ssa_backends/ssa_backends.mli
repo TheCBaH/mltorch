@@ -69,6 +69,7 @@ val plan :
   ?frontend:Frontend.t ->
   ?contractions:bool ->
   ?bf16_pairs:bool ->
+  ?in_place:Ssa_ir.Ssa_contract.Capability.t ->
   ?rewrite:(Ssa_ir.Ssa_program.t -> (Ssa_ir.Ssa_program.t, string) result) ->
   numerics:Ssa_ir.Ssa_numerics.t ->
   target:Ssa_ir.Ssa_target.t ->

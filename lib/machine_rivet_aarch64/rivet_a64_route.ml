@@ -263,6 +263,13 @@ let route ?mutation ?check ?(allocation = Allocation.Reference)
   Route.Route.Custom
     {
       Route.Custom.plan = Result.ok;
+      in_place =
+        (* the AArch64 helper adds no epilogue ([Contraction_epilogue]) *)
+        Some
+          {
+            Ssa_ir.Ssa_contract.Capability.epilogue = false;
+            may_stream_a = false;
+          };
       Route.Custom.name =
         Fmt.str "aarch64 native %s %s"
           (Allocation.name allocation)

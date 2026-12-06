@@ -676,6 +676,14 @@ let route ?mutation ?kernel_mutation ?route_mutation ?registers ?engine ?prove
   Route.Route.Custom
     {
       Route.Custom.plan = finalize ?engine ?prove ?stage c;
+      in_place =
+        (* no Coral helper adds an epilogue yet; a rule of one's own or the
+           DMA may stream A by blocks of rows *)
+        Some
+          {
+            Ssa_ir.Ssa_contract.Capability.epilogue = false;
+            may_stream_a = Option.is_some transfer || dma = Some Dma.Allowed;
+          };
       Route.Custom.name = "riscv32 coral " ^ c.Config.configuration;
       exec =
         (fun ~sites g ->

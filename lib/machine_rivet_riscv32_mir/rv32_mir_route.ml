@@ -336,6 +336,13 @@ let route ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?registers
   Route.Route.Custom
     {
       Route.Custom.plan = Result.ok;
+      in_place =
+        (* the RVV helper adds no epilogue yet, and is never streamed here *)
+        Some
+          {
+            Ssa_ir.Ssa_contract.Capability.epilogue = false;
+            may_stream_a = false;
+          };
       Route.Custom.name =
         Fmt.str "riscv32 qemu %s%s"
           (Allocation.name allocation)

@@ -203,8 +203,9 @@ let source ?contractions ?bf16_pairs ?site ?(constant = fun _ -> false)
       let* plan =
         Result.map_error
           (fun s -> Reason.Source s)
-          (Ssa_backends.plan ?contractions ?bf16_pairs ~rewrite:expand_attention
-             ~numerics ~target inv)
+          (Ssa_backends.plan ?contractions ?bf16_pairs
+             ?in_place:(Mir_model_route.in_place route)
+             ~rewrite:expand_attention ~numerics ~target inv)
       in
       let* () =
         match site with

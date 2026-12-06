@@ -161,11 +161,12 @@ let make ~batch ~m ~n ~k ~a ~b ~c ~format ~seed ~numerics ~epilogue =
   in
   Err.return { batch; m; n; k; a; b; c; format; seed; numerics; epilogue }
 
-let rebuild ?batch ?m ?n ?k ?a ?b ?c t =
+let rebuild ?batch ?m ?n ?k ?a ?b ?c ?epilogue t =
   let pick x d = Option.value x ~default:d in
   make ~batch:(pick batch t.batch) ~m:(pick m t.m) ~n:(pick n t.n)
     ~k:(pick k t.k) ~a:(pick a t.a) ~b:(pick b t.b) ~c:(pick c t.c)
-    ~format:t.format ~seed:t.seed ~numerics:t.numerics ~epilogue:t.epilogue
+    ~format:t.format ~seed:t.seed ~numerics:t.numerics
+    ~epilogue:(pick epilogue t.epilogue)
 
 let pp ppf t =
   Fmt.pf ppf

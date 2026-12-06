@@ -25,11 +25,28 @@ let pipeline =
       target = Ssa_ir.Ssa_target.scalar;
     }
 
+(* Generic execution, planned for the RVV helper: an output in place, but no
+   epilogue the helper does not add. *)
+let route =
+  let module R = Machine_model.Mir_model_route in
+  R.Route.Custom
+    {
+      R.Custom.name = "generic, planned for the RVV helper";
+      plan = Result.ok;
+      in_place =
+        Some
+          {
+            Ssa_ir.Ssa_contract.Capability.epilogue = false;
+            may_stream_a = false;
+          };
+      exec = (fun ~sites:_ g -> Ok (R.generic g));
+    }
+
 (* The final program, with each product of a binary32 plan one helper call. *)
 let census inv =
   let program = ref None in
   match
-    M.lower_one ~contractions:true
+    M.lower_one ~contractions:true ~route
       ~on_program:(fun _ p _ -> program := Some p)
       ~pipeline ~invocation:0l inv
   with

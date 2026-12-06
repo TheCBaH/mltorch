@@ -36,6 +36,7 @@ val resolve :
   ?alias:Ssa_effects.policy ->
   ?contractions:bool ->
   ?bf16_pairs:bool ->
+  ?in_place:Ssa_contract.Capability.t ->
   numerics:Ssa_numerics.t ->
   Ssa_program.t ->
   t
@@ -52,12 +53,16 @@ val resolve :
     [bf16_pairs] (default [false], and only with [contractions]) a product of
     bfloat16 operands is instead [Paired], the rounding of a matrix engine that
     sums two k steps before it adds them: a relaxation the policy does not
-    otherwise grant, so the result differs from the binary32 oracle. *)
+    otherwise grant, so the result differs from the binary32 oracle. With
+    [in_place], the capability of the route's contraction helpers, a product
+    whose nest only stores it (perhaps plus a bias) writes C in place instead of
+    a scratch buffer the nest copies ({!Ssa_contract.program}). *)
 
 val vectorize_f32 :
   ?alias:Ssa_effects.policy ->
   ?contract:Contraction.Numerics.t ->
   ?bf16:Contraction.Numerics.t ->
+  ?in_place:Ssa_contract.Capability.t ->
   ?elements:Ssa_type.scalar list ->
   target:Ssa_target.t ->
   exact:bool ->
@@ -74,6 +79,7 @@ val fp32_vector :
   ?alias:Ssa_effects.policy ->
   ?contract:Contraction.Numerics.t ->
   ?bf16:Contraction.Numerics.t ->
+  ?in_place:Ssa_contract.Capability.t ->
   ?ordered_sums:bool ->
   target:Ssa_target.t ->
   Ssa_program.t ->

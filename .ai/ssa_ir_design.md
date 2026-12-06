@@ -771,3 +771,31 @@ lowered path; focused VME RTL and MPACT cases cover actual matrix/vector
 execution. Deliberately replacing an explicit choice with the target's default
 was observed failing the SSA tests. Packing/staging, ordered-reduction ops,
 and math-sequence finalization are subsequent increments.
+
+**A contraction's output in place, and its bias (2026-12-06).** A
+`Contraction.t` carries an `epilogue` (`Bias_col`/`Bias_row` of a bias's
+per-batch and along-axis element strides, or `Identity`), applied after the
+sum with one binary32 rounding, which is the loops' own order. `Contract`
+carries the bias buffer, present exactly when the epilogue reads one; both
+verifiers check its format, its reach (structured verifier), its disjointness
+from C, and refuse an epilogue on a `View_call`, which has no bias operand.
+`Ssa_contract` used to put every product in a fresh scratch buffer and keep
+the nest, which then copied it into C. Given a route's
+`Ssa_contract.Capability` (custom routes supply theirs; the interpreted routes
+add every epilogue), a found product whose nest (the outermost loop of its
+variables) holds only its sum, at most one binary32 bias added to it, pure
+arithmetic and one unconditional binary32 store of the result at one cell per
+batch, row and column, with contiguous columns, is replaced whole by a
+`Contract` writing C at the store's strides with the bias as its epilogue.
+The nest's effect becomes the contraction's; a value another loop of the
+nest carries out may not be used after it. Everything else keeps the scratch
+path with a `Scratch` reason in the census: `guarded_store`,
+`retained_access`, `live_result`, `output_map`, `epilogue_unsupported` (the
+route's helpers add no epilogue, or the bias is indexed by neither the
+column nor one row variable), `epilogue_row_streamable` (a bias by row where
+A may be streamed by blocks of rows, which restart the row index), `no_nest`
+and `not_asked`. The decision is made before the plan, from the route's
+policy, because the transfer plan is chosen per helper only after the loops
+are gone. A sentinel-filled C shows a guarded store's untouched cells
+survive; disabling the guard, live-result or column-stride checks was
+observed to go red.

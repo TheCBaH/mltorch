@@ -143,12 +143,13 @@ val rebuild :
   ?a:Operand.t ->
   ?b:Operand.t ->
   ?c:Output.t ->
+  ?epilogue:Epilogue.t ->
   t ->
   (t, [> `Invalid_contraction of Invalid.t ]) Err.t
 (** The descriptor with the named fields replaced and every other one (format,
-    seed, numerics, epilogue) kept, validated as {!make} does. A site that
-    derives one descriptor from another names exactly what it changes, so a
-    field added later is carried by construction. *)
+    seed, numerics) kept, validated as {!make} does. A site that derives one
+    descriptor from another names exactly what it changes, so a field added
+    later is carried by construction. *)
 
 val pp : t Fmt.t
 

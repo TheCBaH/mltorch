@@ -54,6 +54,9 @@ module Custom = struct
     name : string;
     plan : Ssa_ir.Ssa_program.t -> (Ssa_ir.Ssa_program.t, string) result;
         (** Final implementation decisions, before generic MIR lowering. *)
+    in_place : Ssa_ir.Ssa_contract.Capability.t option;
+        (** what its contraction helpers realize of an output written in place
+            ([None]: every product keeps its scratch buffer) *)
     exec :
       sites:Mir_failure.Site_entry.t array ->
       Mir_verify.Generic.t ->
@@ -87,6 +90,14 @@ let finalize route program =
   | Route.Aarch64 _ | Route.Generic | Route.Riscv32 _ | Route.Riscv32_grouped _
   | Route.X86_64 _ ->
       Ok program
+
+(* The interpreters' helper model adds every epilogue and streams nothing. *)
+let in_place = function
+  | Route.Custom c -> c.Custom.in_place
+  | Route.Aarch64 _ | Route.Generic | Route.Riscv32 _ | Route.Riscv32_grouped _
+  | Route.X86_64 _ ->
+      Some
+        { Ssa_ir.Ssa_contract.Capability.epilogue = true; may_stream_a = false }
 
 let instantiate program memory ~shared =
   Mir_interp.instantiate ~shared program memory ~bound:(fun _ -> None)
