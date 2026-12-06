@@ -28,19 +28,34 @@ let instr st (i : Mir_op.t Mir_instr.t) =
     (match mark with
     | None -> i.Mir_instr.origin
     | Some _ -> { i.Mir_instr.origin with Mir_origin.mark });
-  match Option.bind result_key (Hashtbl.find_opt st.reductions) with
-  | Some (seed, v) ->
+  match
+    ( Option.bind result_key (Hashtbl.find_opt st.reductions),
+      Option.bind result_key (Hashtbl.find_opt st.pair_roots) )
+  with
+  | None, Some (v, _) ->
+      (* an adjacent-pair lane tree's last add: the tree as one form *)
+      ignore
+        (emit st
+           ~result:(List.hd i.Mir_instr.results)
+           Mir_type.F32
+           (Vec (Rv32_vop.Vfsum_pairs (u st v))))
+  | None, None
+    when Option.fold ~none:false ~some:(Hashtbl.mem st.pair_members) result_key
+    ->
+      (* an add or an extract of a tree the form makes *)
+      ()
+  | Some (seed, v), _ ->
       (* an ordered lane chain's last add: the chain as one reduction *)
       ignore
         (emit st
            ~result:(List.hd i.Mir_instr.results)
            Mir_type.F32
            (Vec (Rv32_vop.Vfredosum (u st seed, u st v))))
-  | None when Option.fold ~none:false ~some:(Hashtbl.mem st.reduced) result_key
-    ->
+  | None, _
+    when Option.fold ~none:false ~some:(Hashtbl.mem st.reduced) result_key ->
       (* a step or an extract of a chain the reduction makes *)
       ()
-  | None -> (
+  | None, _ -> (
       if
         List.exists is_vector
           (Mir_op.operands i.Mir_instr.op @ i.Mir_instr.results)

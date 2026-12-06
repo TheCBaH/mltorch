@@ -1091,6 +1091,33 @@ two rows), 215 of 2,133 and 763 of 3,427 (1x640): at m8 each lane's
 `vslidedown.vi` of the eight-register group costs 20 to 27 cycles, so a
 thirty-two-lane combine is over half of a short row.
 
+So selection now makes each recognized tree one form, `Rv32_vop.Vfsum_pairs`:
+log2 n rounds of `vslidedown.vi` by 1, 2, 4, ... and a lanewise `vfadd.vv`,
+then `vfmv.f.s` of lane 0. After the round that slides by `s`, lane `2s·j`
+holds the sum of lanes `2s·j` to `2s·j + 2s − 1` paired exactly as the
+schedule's tree pairs them (neighbours, then those sums pairwise), so the bits
+are the schedule's; a tree that pairs lanes `i` and `i + n/2` first is a
+different sum (`[2^24, −2^24, 1, 0]` gives 0 there and 1 here), which is why
+the order of the slides is load-bearing (the mutation `Halves_first`, which
+reverses them, differs on every bit-sensitive fixture). The plan's
+de-interleave (`vcompress`/`vrgather` per round) computes the same tree at a
+higher cost; the slide tree needs no masks or index vectors. Scratch, which no
+choice allocates: v0 and v5 for one register, the group copy and cycle
+scratch v24 and v28 at LMUL 4, v24 and v0 at LMUL 8. The fixtures
+(`Machine_model_test.Lane_sum_fixtures`: the pattern at every lane offset,
+sixteen and thirty-two lanes, tails of one to three) run on qemu at VLEN 128
+and 1024, MPACT and the RTL, bitwise against the policy's schedule. The
+schedule adds its seed and tail after the tree, so a nonzero seed takes the
+unchanged scalar path, and its lane counts are powers of two, so no
+odd-one-out arises in the vector tree. The combine falls to 78 cycles at m4 and
+144 at m8 (1x128; 13.3% and 19.7% of the kernel), 156 and 288 (2x160), and
+relaxed RMS norm at m4 to 1,452 / 564 / 754 whole-run cycles (2x160, 1x67,
+1x33). Still short of 1.3x Coral's 1,482 kernel cycles over those three
+shapes: the kernel windows are 1,399 / 510 / 700 (m4), where 1x33's sum is too
+short to schedule and runs as a scalar loop, twice the strict policy's ordered
+vector reduction, and the rest is the normalizing pass and the scalar
+`fsqrt`/`fdiv` per row.
+
 The bfloat16 fixtures run under register groups too. Sixteen bfloat16 lanes
 are 32 bytes, half a group, which `Mir_vsplit` refused; a narrow integer
 vector smaller than the register unit now stays one fractional slice when

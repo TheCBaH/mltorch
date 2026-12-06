@@ -498,8 +498,43 @@ let%expect_test "relaxed sums, register groups" =
   [%expect
     {|
     rms norm 2x160, m4 (1 invocations): bitwise
-      cycles 1736
+      cycles 1452
     rms norm 1x67, m4 (1 invocations): bitwise
-      cycles 720
+      cycles 564
     rms norm 1x33, m4 (1 invocations): bitwise
       cycles 754 |}]
+
+(* The relaxed combine as one vector form on sums whose adjacent-pair tree is
+   bit-sensitive (Machine_model_test.Lane_sum_fixtures: the pattern at every
+   lane offset, a tail of one to three cells), sixteen lanes at LMUL 4 and
+   thirty-two at LMUL 8, bitwise against the policy's own schedule on the
+   generic route. *)
+let%expect_test "relaxed lane trees" =
+  List.iter
+    (fun (name, lanes, g, input) ->
+      let registers, target =
+        if lanes = 32 then
+          ( Machine_rivet_riscv32_mir.Rv32_mir_route.Registers.Grouped8,
+            Ssa_ir.Ssa_target.zve32f128_x32 )
+        else
+          ( Machine_rivet_riscv32_mir.Rv32_mir_route.Registers.Grouped,
+            Ssa_ir.Ssa_target.zve32f128 )
+      in
+      let pipeline =
+        Ssa_backends.Pipeline.Planned
+          { numerics = Ssa_ir.Ssa_numerics.Simd_fp32_relaxed; target }
+      in
+      T.check
+        ~route:(C.route ~registers config)
+        ~pipeline
+        ~oracle:(Machine_model_test.Plan_oracle.make ~pipeline)
+        ~input ~calls:(lanes - 3) name g)
+    Machine_model_test.Lane_sum_fixtures.cases;
+  [%expect
+    {|
+    lane sum 64+1 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    lane sum 64+2 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    lane sum 64+3 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    lane sum 128+1 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    lane sum 128+2 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    lane sum 128+3 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise |}]

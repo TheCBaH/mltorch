@@ -224,6 +224,7 @@ let vector_scratch (x : Rv32_vop.t) =
       [ Rv32_reg.vector_scratch ]
   | Rv32_vop.Vfmv_f_s (k, _) when Mir_type.Lane.to_int k <> 0 ->
       [ Rv32_reg.vector_scratch ]
+  | Rv32_vop.Vfsum_pairs _ -> [ Rv32_reg.vector_scratch ]
   | Rv32_vop.Vadd _ | Rv32_vop.Vcast _ | Rv32_vop.Vext _ | Rv32_vop.Vfbin _
   | Rv32_vop.Vfcvt_f_x _ | Rv32_vop.Vfcvt_x_f _ | Rv32_vop.Vfmacc _
   | Rv32_vop.Vfmv_f_s _ | Rv32_vop.Vfmv_v_f _ | Rv32_vop.Vfsqrt _
