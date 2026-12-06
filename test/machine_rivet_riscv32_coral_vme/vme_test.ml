@@ -239,7 +239,7 @@ let%expect_test "bfloat16 pairs from a model on the matrix engine" =
         let d =
           Result.get_ok
             (Err.payload
-               (K.make ~batch ~m ~n ~k
+               (K.make ~epilogue:K.Epilogue.Identity ~batch ~m ~n ~k
                   ~a:{ K.Operand.batch = Int64.mul m k; outer = k; k = 1L }
                   ~b:{ K.Operand.batch = b_batch; outer = b_outer; k = b_k }
                   ~c:{ K.Output.batch = Int64.mul m n; row = n; col = 1L }

@@ -15,7 +15,8 @@ let desc ?(format = Contraction.Element.F32) ?(batch = 1) ?(transposed = false)
     ~m ~n ~k ~seed ~numerics () =
   Result.get_ok
     (Err.payload
-       (Contraction.make ~batch:(i64 batch) ~m:(i64 m) ~n:(i64 n) ~k:(i64 k)
+       (Contraction.make ~epilogue:Contraction.Epilogue.Identity
+          ~batch:(i64 batch) ~m:(i64 m) ~n:(i64 n) ~k:(i64 k)
           ~a:(operand ~batch:(i64 (m * k)) ~outer:(i64 k) ~k:1L)
           ~b:
             (if transposed then

@@ -293,7 +293,8 @@ let remake ?(k = fun x -> x) ?(transpose = false) ?numerics (d : Contraction.t)
   Err.or_raise ~pp_error
     (make ~batch:d.batch ~m:d.m ~n:d.n ~k:(k d.k) ~a ~b:d.b ~c:d.c
        ~format:d.format ~seed:d.seed
-       ~numerics:(Option.value numerics ~default:d.numerics))
+       ~numerics:(Option.value numerics ~default:d.numerics)
+       ~epilogue:d.epilogue)
 
 (* Rewritten, every fixture's program verifies and computes the same bits as
    before under the ordered requirement, on both interpreters; under the

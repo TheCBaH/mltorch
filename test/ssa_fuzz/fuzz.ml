@@ -591,7 +591,8 @@ let view_call_statement c =
   let desc =
     Result.get_ok
       (Err.payload
-         (Contraction.make ~batch:(one batch) ~m:(one m) ~n:(one n) ~k:(one k)
+         (Contraction.make ~epilogue:Contraction.Epilogue.Identity
+            ~batch:(one batch) ~m:(one m) ~n:(one n) ~k:(one k)
             ~a:
               {
                 Contraction.Operand.batch = stride ();

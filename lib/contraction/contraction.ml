@@ -53,6 +53,39 @@ module Output = struct
   type t = { batch : int64; row : int64; col : int64 }
 end
 
+module Bias = struct
+  type t = { batch : int64; stride : int64 }
+end
+
+module Epilogue = struct
+  type t = Bias_col of Bias.t | Bias_row of Bias.t | Identity
+
+  let name = function
+    | Bias_col { Bias.batch; stride } ->
+        Printf.sprintf "ecol%Ld_%Ld" batch stride
+    | Bias_row { Bias.batch; stride } ->
+        Printf.sprintf "erow%Ld_%Ld" batch stride
+    | Identity -> ""
+
+  let of_name field =
+    let pair tag mk =
+      if String.starts_with ~prefix:tag field then
+        match
+          String.split_on_char '_'
+            (String.sub field 4 (String.length field - 4))
+        with
+        | [ x; y ] -> (
+            match (Int64.of_string_opt x, Int64.of_string_opt y) with
+            | Some batch, Some stride -> Some (mk { Bias.batch; stride })
+            | _ -> None)
+        | _ -> None
+      else None
+    in
+    match pair "ecol" (fun b -> Bias_col b) with
+    | Some e -> Some e
+    | None -> pair "erow" (fun b -> Bias_row b)
+end
+
 type t = {
   batch : int64;
   m : int64;
@@ -64,17 +97,20 @@ type t = {
   format : Element.t;
   seed : Seed.t;
   numerics : Numerics.t;
+  epilogue : Epilogue.t;
 }
 
 module Invalid = struct
   type t =
+    | Epilogue_format of Element.t
+    | Epilogue_seed
     | Extent of { name : string; value : int64 }
     | Overflow of { k : int64 }
     | Paired_format of Element.t
     | Stride of { name : string; value : int64 }
 end
 
-let make ~batch ~m ~n ~k ~a ~b ~c ~format ~seed ~numerics =
+let make ~batch ~m ~n ~k ~a ~b ~c ~format ~seed ~numerics ~epilogue =
   let extent name value least =
     if Int64.compare value least < 0 then
       Err.fail (`Invalid_contraction (Invalid.Extent { name; value }))
@@ -99,6 +135,18 @@ let make ~batch ~m ~n ~k ~a ~b ~c ~format ~seed ~numerics =
   let* () = stride "c.row" c.Output.row in
   let* () = stride "c.col" c.Output.col in
   let* () =
+    match epilogue with
+    | Epilogue.Identity -> Err.return ()
+    | Epilogue.Bias_col bias | Epilogue.Bias_row bias ->
+        let* () = stride "bias.batch" bias.Bias.batch in
+        let* () = stride "bias.stride" bias.Bias.stride in
+        if Element.integer format then
+          Err.fail (`Invalid_contraction (Invalid.Epilogue_format format))
+        else if seed = Seed.Tensor then
+          Err.fail (`Invalid_contraction Invalid.Epilogue_seed)
+        else Err.return ()
+  in
+  let* () =
     match (numerics, format) with
     | Numerics.Paired, (Element.F32 | Element.I8 _) ->
         Err.fail (`Invalid_contraction (Invalid.Paired_format format))
@@ -111,19 +159,35 @@ let make ~batch ~m ~n ~k ~a ~b ~c ~format ~seed ~numerics =
         Err.fail (`Invalid_contraction (Invalid.Overflow { k }))
     | Some _ | None -> Err.return ()
   in
-  Err.return { batch; m; n; k; a; b; c; format; seed; numerics }
+  Err.return { batch; m; n; k; a; b; c; format; seed; numerics; epilogue }
+
+let rebuild ?batch ?m ?n ?k ?a ?b ?c t =
+  let pick x d = Option.value x ~default:d in
+  make ~batch:(pick batch t.batch) ~m:(pick m t.m) ~n:(pick n t.n)
+    ~k:(pick k t.k) ~a:(pick a t.a) ~b:(pick b t.b) ~c:(pick c t.c)
+    ~format:t.format ~seed:t.seed ~numerics:t.numerics ~epilogue:t.epilogue
 
 let pp ppf t =
   Fmt.pf ppf
     "@[<h>contract %s batch=%Ld m=%Ld n=%Ld k=%Ld a=(%Ld,%Ld,%Ld) \
-     b=(%Ld,%Ld,%Ld) c=(%Ld,%Ld,%Ld) seed=%s %s@]"
+     b=(%Ld,%Ld,%Ld) c=(%Ld,%Ld,%Ld) seed=%s %s%s@]"
     (Element.name t.format) t.batch t.m t.n t.k t.a.Operand.batch
     t.a.Operand.outer t.a.Operand.k t.b.Operand.batch t.b.Operand.outer
     t.b.Operand.k t.c.Output.batch t.c.Output.row t.c.Output.col
     (Seed.name t.seed) (Numerics.name t.numerics)
+    (match t.epilogue with
+    | Epilogue.Identity -> ""
+    | Epilogue.Bias_col { Bias.batch; stride } ->
+        Printf.sprintf " bias_col=(%Ld,%Ld)" batch stride
+    | Epilogue.Bias_row { Bias.batch; stride } ->
+        Printf.sprintf " bias_row=(%Ld,%Ld)" batch stride)
 
 let pp_error ppf (`Invalid_contraction i) =
   match i with
+  | Invalid.Epilogue_format f ->
+      Fmt.pf ppf "contraction epilogue over %s operands" (Element.name f)
+  | Invalid.Epilogue_seed ->
+      Fmt.pf ppf "contraction epilogue over a seed read from C"
   | Invalid.Extent { name; value } ->
       Fmt.pf ppf "contraction extent %s = %Ld" name value
   | Invalid.Overflow { k } ->
@@ -134,13 +198,18 @@ let pp_error ppf (`Invalid_contraction i) =
   | Invalid.Stride { name; value } ->
       Fmt.pf ppf "contraction stride %s = %Ld" name value
 
+(* a descriptor without an epilogue keeps the name (and so the symbol) it had
+   before epilogues existed *)
 let name t =
   Printf.sprintf
-    "contract.%s.b%Ld.m%Ld.n%Ld.k%Ld.a%Ld_%Ld_%Ld.b%Ld_%Ld_%Ld.c%Ld_%Ld_%Ld.%s.%s"
+    "contract.%s.b%Ld.m%Ld.n%Ld.k%Ld.a%Ld_%Ld_%Ld.b%Ld_%Ld_%Ld.c%Ld_%Ld_%Ld.%s.%s%s"
     (Element.name t.format) t.batch t.m t.n t.k t.a.Operand.batch
     t.a.Operand.outer t.a.Operand.k t.b.Operand.batch t.b.Operand.outer
     t.b.Operand.k t.c.Output.batch t.c.Output.row t.c.Output.col
     (Seed.name t.seed) (Numerics.name t.numerics)
+    (match t.epilogue with
+    | Epilogue.Identity -> ""
+    | (Epilogue.Bias_col _ | Epilogue.Bias_row _) as e -> "." ^ Epilogue.name e)
 
 let of_name s =
   let int_of tag field =
@@ -162,8 +231,19 @@ let of_name s =
           | _ -> None)
       | _ -> None
   in
-  match String.split_on_char '.' s with
-  | [ "contract"; format; b; m; n; k; a; bb; c; seed; numerics ] -> (
+  let fields =
+    match String.split_on_char '.' s with
+    | [ "contract"; format; b; m; n; k; a; bb; c; seed; numerics ] ->
+        Some
+          ( [ format; b; m; n; k; a; bb; c; seed; numerics ],
+            Some Epilogue.Identity )
+    | [ "contract"; format; b; m; n; k; a; bb; c; seed; numerics; e ] ->
+        Some
+          ([ format; b; m; n; k; a; bb; c; seed; numerics ], Epilogue.of_name e)
+    | _ -> None
+  in
+  match fields with
+  | Some ([ format; b; m; n; k; a; bb; c; seed; numerics ], Some epilogue) -> (
       match
         ( List.find_opt (fun x -> Element.name x = format) Element.all,
           int_of 'b' b,
@@ -194,7 +274,7 @@ let of_name s =
                   ~a:{ Operand.batch = a0; outer = a1; k = a2 }
                   ~b:{ Operand.batch = b0; outer = b1; k = b2 }
                   ~c:{ Output.batch = c0; row = c1; col = c2 }
-                  ~format ~seed ~numerics))
+                  ~format ~seed ~numerics ~epilogue))
       | _ -> None)
   | _ -> None
 
@@ -213,12 +293,39 @@ let transpose t =
       (match t.format with
       | Element.I8 { a; b } -> Element.I8 { a = b; b = a }
       | (Element.Bf16 | Element.F32) as f -> f);
+    epilogue =
+      (match t.epilogue with
+      | Epilogue.Bias_col b -> Epilogue.Bias_row b
+      | Epilogue.Bias_row b -> Epilogue.Bias_col b
+      | Epilogue.Identity -> Epilogue.Identity);
   }
 
 let macs t = Int64.mul (Int64.mul t.batch t.m) (Int64.mul t.n t.k)
 let round32 = F32_math.round32
 
-let eval t ~a ~b ~c ~write =
+let eval ?bias t ~a ~b ~c ~write =
+  let bias =
+    match (t.epilogue, bias) with
+    | Epilogue.Identity, _ -> fun _ _ _ x -> x
+    | (Epilogue.Bias_col _ | Epilogue.Bias_row _), None ->
+        invalid_arg "Contraction.eval: an epilogue needs ~bias"
+    | Epilogue.Bias_col e, Some read ->
+        fun bb _ j x ->
+          round32
+            (x
+            +. read
+                 (Int64.add
+                    (Int64.mul bb e.Bias.batch)
+                    (Int64.mul j e.Bias.stride)))
+    | Epilogue.Bias_row e, Some read ->
+        fun bb i _ x ->
+          round32
+            (x
+            +. read
+                 (Int64.add
+                    (Int64.mul bb e.Bias.batch)
+                    (Int64.mul i e.Bias.stride)))
+  in
   let ( + ) = Int64.add and ( * ) = Int64.mul in
   let rec each lo hi f =
     if Int64.compare lo hi < 0 then (
@@ -299,7 +406,7 @@ let eval t ~a ~b ~c ~write =
                   steps (Int64.add kk step))
               in
               steps 0L;
-              write at !acc)))
+              write at (bias bb i j !acc))))
 
 module Select = struct
   module Engine = struct

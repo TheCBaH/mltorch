@@ -331,7 +331,8 @@ let recognize ~numerics ?bf16 ~consts ~ranges ~buffer ~(loops : loop list)
   let desc =
     match
       Err.payload
-        (Contraction.make ~batch:nb ~m ~n ~k
+        (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch:nb ~m
+           ~n ~k
            ~a:
              {
                Contraction.Operand.batch = stride ida va bvar;

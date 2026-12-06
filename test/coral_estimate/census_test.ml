@@ -251,7 +251,8 @@ let%expect_test "view calls are their helper calls" =
   let desc rows =
     Result.get_ok
       (Err.payload
-         (Contraction.make ~batch:1L ~m:(i64 rows) ~n:(i64 n) ~k:(i64 k)
+         (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch:1L
+            ~m:(i64 rows) ~n:(i64 n) ~k:(i64 k)
             ~a:{ Contraction.Operand.batch = 0L; outer = i64 k; k = 1L }
             ~b:{ Contraction.Operand.batch = 0L; outer = 1L; k = i64 n }
             ~c:{ Contraction.Output.batch = 0L; row = i64 n; col = 1L }

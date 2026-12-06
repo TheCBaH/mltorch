@@ -20,8 +20,8 @@ let operand ~batch ~outer ~k = { Contraction.Operand.batch; outer; k }
 let desc ~batch ~m ~n ~k ~a ~b ~c ~seed ~numerics =
   Result.get_ok
     (Err.payload
-       (Contraction.make ~batch ~m ~n ~k ~a ~b ~c
-          ~format:Contraction.Element.F32 ~seed ~numerics))
+       (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch ~m ~n ~k
+          ~a ~b ~c ~format:Contraction.Element.F32 ~seed ~numerics))
 
 (* [passes] contractions into C, the second on seeing the first's cells *)
 let run ?inputs ~name ~na ~nb ~nc descs =
@@ -177,7 +177,8 @@ let%expect_test "what a contraction in WebAssembly refuses" =
     let d =
       Result.get_ok
         (Err.payload
-           (Contraction.make ~batch:1L ~m:2L ~n:2L ~k:2L
+           (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch:1L
+              ~m:2L ~n:2L ~k:2L
               ~a:(operand ~batch:0L ~outer:2L ~k:1L)
               ~b:(operand ~batch:0L ~outer:1L ~k:2L)
               ~c:{ Contraction.Output.batch = 0L; row = 2L; col = 1L }

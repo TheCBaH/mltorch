@@ -15,7 +15,8 @@ let operand ~batch ~outer ~k = { Contraction.Operand.batch; outer; k }
 let desc ~linear ~numerics ~m ~n ~k =
   Result.get_ok
     (Err.payload
-       (Contraction.make ~batch:1L ~m:(i64 m) ~n:(i64 n) ~k:(i64 k)
+       (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch:1L
+          ~m:(i64 m) ~n:(i64 n) ~k:(i64 k)
           ~a:(operand ~batch:(i64 (m * k)) ~outer:(i64 k) ~k:1L)
           ~b:
             (if linear then operand ~batch:(i64 (k * n)) ~outer:(i64 k) ~k:1L

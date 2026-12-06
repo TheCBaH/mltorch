@@ -61,7 +61,7 @@ let i8_bytes sign seed count =
 let descriptor ~format ~numerics ~m ~n ~k =
   Result.get_ok
     (Err.payload
-       (C.make ~batch:1L ~m ~n ~k
+       (C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m ~n ~k
           ~a:{ C.Operand.batch = 0L; outer = k; k = 1L }
           ~b:{ C.Operand.batch = 0L; outer = 1L; k = n }
           ~c:{ C.Output.batch = 0L; row = n; col = 1L }

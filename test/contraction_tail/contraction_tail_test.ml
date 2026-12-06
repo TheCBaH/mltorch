@@ -34,7 +34,7 @@ let get arr off = arr.(Int64.to_int off)
 let core ~format ~numerics ~seed =
   ok
     (Err.payload
-       (C.make ~batch ~m ~n ~k
+       (C.make ~epilogue:C.Epilogue.Identity ~batch ~m ~n ~k
           ~a:{ C.Operand.batch = 20L; outer = 4L; k = 1L }
           ~b:{ C.Operand.batch = 28L; outer = 1L; k = 7L }
           ~c:{ C.Output.batch = 35L; row = 7L; col = 1L }
@@ -192,6 +192,16 @@ let%expect_test "refusals" =
       ~numerics:C.Numerics.Ordered ~seed:C.Seed.Zero
   in
   show (Err.payload (T.make i8 []));
+  (* the core's own bias epilogue: the tail's tiles would drop it *)
+  let biased =
+    ok
+      (Err.payload
+         (C.make
+            ~epilogue:(C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 1L })
+            ~batch ~m ~n ~k ~a:f32.C.a ~b:f32.C.b ~c:f32.C.c
+            ~format:C.Element.F32 ~seed:C.Seed.Zero ~numerics:C.Numerics.Ordered))
+  in
+  show (Err.payload (T.make biased []));
   (match Err.payload (T.Block.make ~rows:0L ~cols:3L) with
   | Error e -> Fmt.pr "%a@." T.Block.pp_error e
   | Ok _ -> Fmt.pr "accepted@.");
@@ -205,5 +215,6 @@ let%expect_test "refusals" =
     contraction tail stride bias.row = -1
     contraction tail tap mid twice
     contraction tail over i8ss, an integer product
+    contraction tail over a core with an epilogue
     block extent rows = 0
     block 1025 x 1025 past 1048576 cells |}]

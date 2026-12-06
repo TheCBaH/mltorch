@@ -25,6 +25,7 @@ type t = { core : C.t; steps : Step.t list }
 module Invalid = struct
   type t =
     | Clamp_bounds of { lo : float; hi : float }
+    | Core_epilogue
     | Duplicate_tap of string
     | Integer_core of C.Element.t
     | Stride of { name : string; value : int64 }
@@ -70,6 +71,14 @@ let make core steps =
       fail (Invalid.Integer_core core.C.format)
     else Err.return ()
   in
+  (* a tile writes its own scratch and the steps read it back: neither knows
+     a bias, so a core with one is refused rather than its bias dropped *)
+  let* () =
+    match core.C.epilogue with
+    | C.Epilogue.Identity -> Err.return ()
+    | C.Epilogue.Bias_col _ | C.Epilogue.Bias_row _ ->
+        fail Invalid.Core_epilogue
+  in
   let* () = steps_ok [] steps in
   Err.return { core; steps }
 
@@ -91,6 +100,8 @@ let pp_error ppf (`Invalid_contraction_tail i) =
   match i with
   | Invalid.Clamp_bounds { lo; hi } ->
       Fmt.pf ppf "contraction tail clamp bounds %h, %h" lo hi
+  | Invalid.Core_epilogue ->
+      Fmt.pf ppf "contraction tail over a core with an epilogue"
   | Invalid.Duplicate_tap n -> Fmt.pf ppf "contraction tail tap %s twice" n
   | Invalid.Integer_core f ->
       Fmt.pf ppf "contraction tail over %s, an integer product"
@@ -215,12 +226,11 @@ let eval_scratch ?fault t (blk : Block.t) ~a ~b ~c ~side ~tap ~write =
               let sub =
                 match
                   Err.payload
-                    (C.make ~batch:1L ~m:bm ~n:bn ~k:core.C.k
+                    (C.rebuild ~batch:1L ~m:bm ~n:bn
                        ~a:{ core.C.a with C.Operand.batch = 0L }
                        ~b:{ core.C.b with C.Operand.batch = 0L }
                        ~c:{ C.Output.batch = bm * bn; row = bn; col = 1L }
-                       ~format:core.C.format ~seed:core.C.seed
-                       ~numerics:core.C.numerics)
+                       core)
                 with
                 | Ok s -> s
                 | Error _ ->

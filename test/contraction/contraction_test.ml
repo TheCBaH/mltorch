@@ -11,8 +11,8 @@ let run ?(seed = C.Seed.Zero) ?(numerics = C.Numerics.Ordered) ?(batch = 1L)
     ?(k = 3L) ~a_strides ~b_strides ~c_strides ~m ~n a b c =
   match
     Err.payload
-      (C.make ~batch ~m ~n ~k ~a:a_strides ~b:b_strides ~c:c_strides
-         ~format:C.Element.F32 ~seed ~numerics)
+      (C.make ~epilogue:C.Epilogue.Identity ~batch ~m ~n ~k ~a:a_strides
+         ~b:b_strides ~c:c_strides ~format:C.Element.F32 ~seed ~numerics)
   with
   | Error e -> Fmt.pr "%a@." C.pp_error e
   | Ok t ->
@@ -65,8 +65,8 @@ let%expect_test "ordered and fused sums differ" =
     (fun numerics ->
       match
         Err.payload
-          (C.make ~batch:1L ~m:1L ~n:1L ~k:2L ~a:s ~b:s ~c:o
-             ~format:C.Element.F32 ~seed:C.Seed.Zero ~numerics)
+          (C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m:1L ~n:1L ~k:2L ~a:s
+             ~b:s ~c:o ~format:C.Element.F32 ~seed:C.Seed.Zero ~numerics)
       with
       | Error e -> Fmt.pr "%a@." C.pp_error e
       | Ok t ->
@@ -91,6 +91,7 @@ let%expect_test "refusals" =
   let make ?(m = 1L) ?(k = 1L) ?(a = s) () =
     C.make ~batch:1L ~m ~n:1L ~k ~a ~b:s ~c:o ~format:C.Element.F32
       ~seed:C.Seed.Zero ~numerics:C.Numerics.Ordered
+      ~epilogue:C.Epilogue.Identity
   in
   show (make ~m:0L ());
   show (make ~k:(-1L) ());
@@ -98,7 +99,7 @@ let%expect_test "refusals" =
   show (make ~k:0L ());
   (* an integer k at which 128 x 128 products could pass 2^31 - 1 *)
   let i8 k =
-    C.make ~batch:1L ~m:1L ~n:1L ~k ~a:s ~b:s ~c:o
+    C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m:1L ~n:1L ~k ~a:s ~b:s ~c:o
       ~format:(C.Element.I8 { a = C.Sign.Signed; b = C.Sign.Signed })
       ~seed:C.Seed.Zero ~numerics:C.Numerics.Ordered
   in
@@ -116,7 +117,7 @@ let%expect_test "refusals" =
 let%expect_test "a descriptor's name round-trips" =
   match
     Err.payload
-      (C.make ~batch:3L ~m:7L ~n:29L ~k:63L
+      (C.make ~epilogue:C.Epilogue.Identity ~batch:3L ~m:7L ~n:29L ~k:63L
          ~a:{ C.Operand.batch = 441L; outer = 63L; k = 1L }
          ~b:{ C.Operand.batch = 1827L; outer = 1L; k = 29L }
          ~c:{ C.Output.batch = 203L; row = 29L; col = 1L }
@@ -131,13 +132,13 @@ let%expect_test "a descriptor's name round-trips" =
           (Err.payload
              (C.make ~batch:t.C.batch ~m:t.C.m ~n:t.C.n ~k:t.C.k ~a:t.C.a
                 ~b:t.C.b ~c:t.C.c ~format:C.Element.Bf16 ~seed:t.C.seed
-                ~numerics:t.C.numerics))
+                ~numerics:t.C.numerics ~epilogue:t.C.epilogue))
       in
       let i8 =
         Result.get_ok
           (Err.payload
-             (C.make ~batch:t.C.batch ~m:t.C.m ~n:t.C.n ~k:t.C.k ~a:t.C.a
-                ~b:t.C.b ~c:t.C.c
+             (C.make ~epilogue:C.Epilogue.Identity ~batch:t.C.batch ~m:t.C.m
+                ~n:t.C.n ~k:t.C.k ~a:t.C.a ~b:t.C.b ~c:t.C.c
                 ~format:
                   (C.Element.I8 { a = C.Sign.Unsigned; b = C.Sign.Signed })
                 ~seed:t.C.seed ~numerics:t.C.numerics))
@@ -161,7 +162,7 @@ let%expect_test "which unit realizes a contraction" =
   let d ?(format = C.Element.F32) numerics =
     Result.get_ok
       (Err.payload
-         (C.make ~batch:1L ~m:2L ~n:2L ~k:3L
+         (C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m:2L ~n:2L ~k:3L
             ~a:{ C.Operand.batch = 6L; outer = 3L; k = 1L }
             ~b:{ C.Operand.batch = 6L; outer = 1L; k = 2L }
             ~c:{ C.Output.batch = 4L; row = 2L; col = 1L }
@@ -227,8 +228,8 @@ let%expect_test "the paired requirement" =
     let t =
       Result.get_ok
         (Err.payload
-           (C.make ~batch:1L ~m:1L ~n:1L ~k ~a:s ~b:s ~c:o
-              ~format:C.Element.Bf16 ~seed:C.Seed.Zero ~numerics))
+           (C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m:1L ~n:1L ~k ~a:s
+              ~b:s ~c:o ~format:C.Element.Bf16 ~seed:C.Seed.Zero ~numerics))
     in
     let r = ref 0. in
     C.eval t ~a:(get a) ~b:(get b) ~c:(fun _ -> 0.) ~write:(fun _ x -> r := x);
@@ -249,8 +250,8 @@ let%expect_test "the paired requirement" =
         [| 1.; p2 (-12); p2 (-36) |] );
     ];
   let make format numerics =
-    C.make ~batch:1L ~m:1L ~n:1L ~k:2L ~a:s ~b:s ~c:o ~format ~seed:C.Seed.Zero
-      ~numerics
+    C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m:1L ~n:1L ~k:2L ~a:s ~b:s
+      ~c:o ~format ~seed:C.Seed.Zero ~numerics
   in
   List.iter
     (fun format ->
@@ -305,7 +306,7 @@ let%expect_test "the transpose writes the same bits" =
     let d =
       Result.get_ok
         (Err.payload
-           (C.make ~batch:1L ~m ~n ~k
+           (C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m ~n ~k
               ~a:{ C.Operand.batch = 0L; outer = k; k = 1L }
               ~b:{ C.Operand.batch = 0L; outer = 1L; k = n }
               ~c:{ C.Output.batch = 0L; row = n; col = 1L }
@@ -337,3 +338,163 @@ let%expect_test "the transpose writes the same bits" =
     f32 ordered: same bits, twice is the same descriptor true
     f32 fused_sequential: same bits, twice is the same descriptor true
     bf16 paired: same bits, twice is the same descriptor true |}]
+
+(* The bias epilogue: [sum + bias] rounded once, the bias indexed by column
+   (or row) and batch through its own strides; the descriptor names it, a
+   descriptor without one keeps its name; transposing exchanges the axis. *)
+let epilogue_desc ?(seed = C.Seed.Zero) ?(format = C.Element.F32) ?(batch = 1L)
+    ?(m = 2L) ?(n = 2L) epilogue =
+  C.make ~batch ~m ~n ~k:3L
+    ~a:{ C.Operand.batch = Int64.mul m 3L; outer = 3L; k = 1L }
+    ~b:{ C.Operand.batch = 0L; outer = 1L; k = n }
+    ~c:{ C.Output.batch = Int64.mul m n; row = n; col = 1L }
+    ~format ~seed ~numerics:C.Numerics.Ordered ~epilogue
+
+let%expect_test "a bias epilogue" =
+  let show ?bias r =
+    match Err.payload r with
+    | Error e -> Fmt.pr "%a@." C.pp_error e
+    | Ok t ->
+        let cells =
+          Int64.to_int (Int64.mul t.C.batch (Int64.mul t.C.m t.C.n))
+        in
+        let out = Array.make cells nan in
+        let a = Array.init 12 (fun i -> float_of_int (i + 1)) in
+        C.eval ?bias t ~a:(get a) ~b:(get b)
+          ~c:(fun _ -> nan)
+          ~write:(fun k x -> out.(Int64.to_int k) <- x);
+        Fmt.pr "@[<h>%a: %a@]@." C.pp t Fmt.(array ~sep:(any " ") float) out
+  in
+  (* bias [100; 200; 300; 400]: by column with stride 2 reads 100 and 300 *)
+  let bias = get [| 100.; 200.; 300.; 400. |] in
+  show ~bias (epilogue_desc C.Epilogue.Identity);
+  show ~bias
+    (epilogue_desc (C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 1L }));
+  show ~bias
+    (epilogue_desc (C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 2L }));
+  show ~bias
+    (epilogue_desc (C.Epilogue.Bias_row { C.Bias.batch = 0L; stride = 1L }));
+  (* two batches, a bias per batch *)
+  show ~bias
+    (epilogue_desc ~batch:2L
+       (C.Epilogue.Bias_col { C.Bias.batch = 2L; stride = 1L }));
+  (* one product (b reads 1, 0, 0) and a bias every column shares *)
+  show
+    ~bias:(fun _ -> 0.5)
+    (epilogue_desc ~m:1L ~n:1L
+       (C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 0L }));
+  [%expect
+    {|
+    contract f32 batch=1 m=2 n=2 k=3 a=(6,3,1) b=(0,1,2) c=(4,2,1) seed=zero ordered: 4 5 10 11
+    contract f32 batch=1 m=2 n=2 k=3 a=(6,3,1) b=(0,1,2) c=(4,2,1) seed=zero ordered bias_col=(0,1): 104 205 110 211
+    contract f32 batch=1 m=2 n=2 k=3 a=(6,3,1) b=(0,1,2) c=(4,2,1) seed=zero ordered bias_col=(0,2): 104 305 110 311
+    contract f32 batch=1 m=2 n=2 k=3 a=(6,3,1) b=(0,1,2) c=(4,2,1) seed=zero ordered bias_row=(0,1): 104 105 210 211
+    contract f32 batch=2 m=2 n=2 k=3 a=(6,3,1) b=(0,1,2) c=(4,2,1) seed=zero ordered bias_col=(2,1): 104 205 110 211 316 417 322 423
+    contract f32 batch=1 m=1 n=1 k=3 a=(3,3,1) b=(0,1,1) c=(1,1,1) seed=zero ordered bias_col=(0,0): 1.5 |}];
+  (* refused: over a seed read from C, over integer operands, a negative
+     stride; and an epilogue evaluated without its bias *)
+  show
+    (epilogue_desc ~seed:C.Seed.Tensor
+       (C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 1L }));
+  show
+    (epilogue_desc
+       ~format:(C.Element.I8 { a = C.Sign.Signed; b = C.Sign.Signed })
+       (C.Epilogue.Bias_row { C.Bias.batch = 0L; stride = 1L }));
+  show (epilogue_desc (C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = -1L }));
+  (match
+     show
+       (epilogue_desc (C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 1L }))
+   with
+  | () -> ()
+  | exception Invalid_argument m -> print_endline m);
+  [%expect
+    {|
+    contraction epilogue over a seed read from C
+    contraction epilogue over i8ss operands
+    contraction stride bias.stride = -1
+    Contraction.eval: an epilogue needs ~bias |}]
+
+let%expect_test "an epilogue's name and transpose" =
+  let d e = Result.get_ok (Err.payload (epilogue_desc ~m:3L e)) in
+  List.iter
+    (fun e ->
+      let t = d e in
+      let back = Option.map C.name (C.of_name (C.name t)) in
+      Fmt.pr "%s %s round trip %b@.  transposed: %a@." (C.name t) (C.symbol t)
+        (back = Some (C.name t))
+        C.pp (C.transpose t))
+    [
+      C.Epilogue.Identity;
+      C.Epilogue.Bias_col { C.Bias.batch = 3L; stride = 2L };
+      C.Epilogue.Bias_row { C.Bias.batch = 0L; stride = 1L };
+    ];
+  [%expect
+    {|
+    contract.f32.b1.m3.n2.k3.a9_3_1.b0_1_2.c6_2_1.zero.ordered mlt_contract_d21c9c3f58b12245 round trip true
+      transposed: contract f32 batch=1 m=2 n=3 k=3 a=(0,1,2) b=(9,3,1) c=(6,1,2) seed=zero ordered
+    contract.f32.b1.m3.n2.k3.a9_3_1.b0_1_2.c6_2_1.zero.ordered.ecol3_2 mlt_contract_2c92e0f38bb799cf round trip true
+      transposed: contract f32 batch=1 m=2 n=3 k=3 a=(0,1,2) b=(9,3,1) c=(6,1,2) seed=zero ordered bias_row=(3,2)
+    contract.f32.b1.m3.n2.k3.a9_3_1.b0_1_2.c6_2_1.zero.ordered.erow0_1 mlt_contract_e9fc8c07061f2f77 round trip true
+      transposed: contract f32 batch=1 m=2 n=3 k=3 a=(0,1,2) b=(9,3,1) c=(6,1,2) seed=zero ordered bias_col=(0,1) |}]
+
+(* [rebuild] with each argument alone changes exactly that field and keeps
+   every other one, the epilogue included. *)
+let%expect_test "rebuild replaces only what it names" =
+  let d =
+    Result.get_ok
+      (Err.payload
+         (epilogue_desc
+            (C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 1L })))
+  in
+  let fields (t : C.t) =
+    [
+      ("batch", Int64.to_string t.batch);
+      ("m", Int64.to_string t.m);
+      ("n", Int64.to_string t.n);
+      ("k", Int64.to_string t.k);
+      ( "a",
+        Fmt.str "%Ld,%Ld,%Ld" t.a.C.Operand.batch t.a.C.Operand.outer
+          t.a.C.Operand.k );
+      ( "b",
+        Fmt.str "%Ld,%Ld,%Ld" t.b.C.Operand.batch t.b.C.Operand.outer
+          t.b.C.Operand.k );
+      ( "c",
+        Fmt.str "%Ld,%Ld,%Ld" t.c.C.Output.batch t.c.C.Output.row
+          t.c.C.Output.col );
+      ("format", C.Element.name t.format);
+      ("seed", C.Seed.name t.seed);
+      ("numerics", C.Numerics.name t.numerics);
+      ( "epilogue",
+        match t.epilogue with
+        | C.Epilogue.Identity -> "identity"
+        | C.Epilogue.Bias_col b -> Fmt.str "col %Ld,%Ld" b.C.Bias.batch b.stride
+        | C.Epilogue.Bias_row b -> Fmt.str "row %Ld,%Ld" b.C.Bias.batch b.stride
+      );
+    ]
+  in
+  let changed name r =
+    let t = Result.get_ok (Err.payload r) in
+    let diff =
+      List.filter_map
+        (fun ((f, x), (_, y)) -> if x = y then None else Some f)
+        (List.combine (fields d) (fields t))
+    in
+    Fmt.pr "%s: %a@." name Fmt.(list ~sep:(any " ") string) diff
+  in
+  let op = { C.Operand.batch = 7L; outer = 5L; k = 3L } in
+  changed "batch" (C.rebuild ~batch:2L d);
+  changed "m" (C.rebuild ~m:5L d);
+  changed "n" (C.rebuild ~n:5L d);
+  changed "k" (C.rebuild ~k:5L d);
+  changed "a" (C.rebuild ~a:op d);
+  changed "b" (C.rebuild ~b:op d);
+  changed "c" (C.rebuild ~c:{ C.Output.batch = 9L; row = 3L; col = 1L } d);
+  [%expect
+    {|
+    batch: batch
+    m: m
+    n: n
+    k: k
+    a: a
+    b: b
+    c: c |}]

@@ -69,7 +69,8 @@ end
 let contraction ~batch ~m ~n ~k ~a ~b ~c ~seed (d : A.t) =
   Result.get_ok
     (Err.payload
-       (Contraction.make ~batch ~m ~n ~k ~a ~b ~c
+       (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch ~m ~n ~k
+          ~a ~b ~c
           ~format:(A.Precision.format d.A.precision)
           ~seed
           ~numerics:(A.Precision.numerics d.A.precision)))

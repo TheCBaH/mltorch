@@ -55,12 +55,10 @@ let view_call st (call : Ssa_view_call.t) =
   let sub =
     Result.get_ok
       (Err.payload
-         (Contraction.make ~batch:d.Contraction.batch
+         (Contraction.rebuild
             ~m:(if split_m then 1L else d.Contraction.m)
             ~n:(if split_n then 1L else d.Contraction.n)
-            ~k:d.Contraction.k ~a:d.Contraction.a ~b:d.Contraction.b
-            ~c:d.Contraction.c ~format:d.Contraction.format
-            ~seed:d.Contraction.seed ~numerics:d.Contraction.numerics))
+            d))
   in
   (* The address of the cells call [row] of the split axis starts at: a
      single base moves by [stride] per row (zero rows where the axis is not

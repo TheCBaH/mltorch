@@ -112,7 +112,8 @@ let%expect_test "unrealized contractions are refused" =
     let op = { K.Operand.batch = 0L; outer = 4L; k = 1L } in
     match
       Err.payload
-        (K.make ~batch:1L ~m:2L ~n:2L ~k:4L ~a:op ~b:op
+        (K.make ~epilogue:K.Epilogue.Identity ~batch:1L ~m:2L ~n:2L ~k:4L ~a:op
+           ~b:op
            ~c:{ K.Output.batch = 0L; row = 2L; col = 1L }
            ~format ~seed:K.Seed.Zero ~numerics)
     with

@@ -275,7 +275,8 @@ let eval t ~q ~k ~v ~mask ~write =
     let desc =
       Result.get_ok
         (Err.payload
-           (Contraction.make ~batch ~m ~n ~k:kk ~a ~b ~c
+           (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch ~m
+              ~n ~k:kk ~a ~b ~c
               ~format:(Precision.format t.precision)
               ~seed
               ~numerics:(Precision.numerics t.precision)))

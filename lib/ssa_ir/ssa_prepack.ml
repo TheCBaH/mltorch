@@ -96,15 +96,16 @@ let program ~constant (p : Ssa_program.t) =
   in
   let rewrite (i : Ssa_instr.t) =
     match i.Ssa_instr.op with
-    | Ssa_op.Contract { desc = d; a; b; c; _ }
+    | Ssa_op.Contract ({ desc = d; b; _ } as r)
       when constant b
            && Int64.compare d.Contraction.b.Contraction.Operand.outer 1L <> 0
            && Int64.compare d.Contraction.k 0L > 0 -> (
         let q = pack d b in
+        (* only B's strides change: every other field of the descriptor and
+           of the instruction is carried *)
         match
           Err.payload
-            (Contraction.make ~batch:d.Contraction.batch ~m:d.Contraction.m
-               ~n:d.Contraction.n ~k:d.Contraction.k ~a:d.Contraction.a
+            (Contraction.rebuild
                ~b:
                  {
                    Contraction.Operand.batch =
@@ -113,14 +114,14 @@ let program ~constant (p : Ssa_program.t) =
                    outer = 1L;
                    k = d.Contraction.n;
                  }
-               ~c:d.Contraction.c ~format:d.Contraction.format
-               ~seed:d.Contraction.seed ~numerics:d.Contraction.numerics)
+               d)
         with
         | Ok desc ->
             {
               i with
               Ssa_instr.op =
-                Ssa_op.Contract { desc; engine = None; a; b = q.Pack.target; c };
+                Ssa_op.Contract
+                  { r with desc; engine = None; b = q.Pack.target };
             }
         | Error _ -> i)
     | _ -> i
