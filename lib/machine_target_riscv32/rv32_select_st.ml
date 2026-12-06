@@ -70,6 +70,11 @@ type st = {
           in lane order: its seed and the vector, one [vfredosum.vs] *)
   reduced : (Mir_id.Value.t, unit) Hashtbl.t;
       (** the chains' other adds and their extracts: made by the reduction *)
+  pair_roots : (Mir_id.Value.t, Mir_value.t * Mir_origin.Mark.t) Hashtbl.t;
+      (** the last add of an adjacent-pair lane tree ({!pair_trees}): its vector
+          and mark *)
+  pair_members : (Mir_id.Value.t, Mir_origin.Mark.t) Hashtbl.t;
+      (** the trees' other adds and their extracts, with their tree's mark *)
 }
 
 (* The ordered lane chains of [f]: [acc = acc + vextract(k, v)] for k = 0 ..
@@ -138,6 +143,95 @@ let ordered_chains (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
       | _ -> ())
     defs;
   (finals, made)
+
+(* The adjacent-pair lane trees of [f]: binary32 adds over [vextract(k, v)]
+   for k = 0 .. n - 1 of one vector of n lanes, n a power of two, neighbours
+   added first (lanes 2i and 2i + 1, then those sums pairwise, ...): the
+   horizontal combine of a relaxed sum. Every extract and every add but the
+   last is read once, by the next add up. Each tree, keyed by its last add's
+   result, gives its vector and its mark, the tree's rank in [f]'s
+   instruction order; every other add and extract is listed with that
+   mark. *)
+let pair_trees (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
+  let key (v : Mir_value.t) = v.Mir_value.id in
+  let readers = Hashtbl.create 64 and defs = Hashtbl.create 64 in
+  let read v =
+    Hashtbl.replace readers (key v)
+      (1 + Option.value ~default:0 (Hashtbl.find_opt readers (key v)))
+  in
+  let instrs =
+    List.concat_map
+      (fun (b : (Mir_op.t, Mir_terminator.t) Mir_block.t) ->
+        List.iter
+          (fun (i : Mir_op.t Mir_instr.t) ->
+            List.iter read (Mir_op.operands i.Mir_instr.op);
+            match i.Mir_instr.results with
+            | [ r ] -> Hashtbl.replace defs (key r) i.Mir_instr.op
+            | _ -> ())
+          b.Mir_block.body;
+        List.iter read (Mir_terminator.operands b.Mir_block.terminator);
+        b.Mir_block.body)
+      f.Mir_func.blocks
+  in
+  let once v = Hashtbl.find_opt readers (key v) = Some 1 in
+  (* the members of the subtree at [x] over lanes [lo, lo + size) of [v],
+     [x] itself included, if it is one *)
+  let rec subtree v ~lo ~size (x : Mir_value.t) =
+    match Hashtbl.find_opt defs (key x) with
+    | Some (Mir_op.Vextract (lane, w))
+      when size = 1 && Mir_type.Lane.to_int lane = lo && Mir_value.equal w v ->
+        Some [ x ]
+    | Some (Mir_op.Fbinary (Mir_op.Fbinary.Add, a, b)) when size > 1 ->
+        let half = size / 2 in
+        if once a && once b then
+          match
+            (subtree v ~lo ~size:half a, subtree v ~lo:(lo + half) ~size:half b)
+          with
+          | Some l, Some r -> Some ((x :: l) @ r)
+          | _ -> None
+        else None
+    | _ -> None
+  in
+  (* the vector a tree rooted at [x] would combine: its leftmost leaf's *)
+  let rec leftmost (x : Mir_value.t) =
+    match Hashtbl.find_opt defs (key x) with
+    | Some (Mir_op.Vextract (_, v)) -> Some v
+    | Some (Mir_op.Fbinary (Mir_op.Fbinary.Add, a, _)) -> leftmost a
+    | _ -> None
+  in
+  let roots = Hashtbl.create 4 and members = Hashtbl.create 64 in
+  let _ =
+    List.fold_left
+      (fun rank (i : Mir_op.t Mir_instr.t) ->
+        match (i.Mir_instr.op, i.Mir_instr.results) with
+        | Mir_op.Fbinary (Mir_op.Fbinary.Add, _, _), [ r ]
+          when Mir_type.equal r.Mir_value.ty Mir_type.F32 -> (
+            match leftmost r with
+            | Some v -> (
+                match v.Mir_value.ty with
+                | Mir_type.Vec (Mir_type.Elem.F32, n) -> (
+                    let n = Mir_type.Lanes.to_int n in
+                    match
+                      if n >= 2 && n land (n - 1) = 0 then
+                        subtree v ~lo:0 ~size:n r
+                      else None
+                    with
+                    | Some parts ->
+                        let mark = Mir_origin.Mark.of_int rank in
+                        Hashtbl.replace roots (key r) (v, mark);
+                        List.iter
+                          (fun (p : Mir_value.t) ->
+                            if key p <> key r then
+                              Hashtbl.replace members (key p) mark)
+                          parts;
+                        rank + 1
+                    | None -> rank)
+                | _ -> rank)
+            | None -> rank)
+        | _ -> rank)
+      0 instrs
+  in
+  (roots, members)
 
 let key (v : Mir_value.t) = v.Mir_value.id
 let refuse st r = Err.Escape.throw st.esc r

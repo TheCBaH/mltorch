@@ -209,7 +209,8 @@ let finalize ?(engine = true) ?(prove = false) ?(stage = false) c p =
       Ok (if stage then stage_program ~dtcm:(dtcm_bytes profile) p else p)
 
 let image ?mutation ?kernel_mutation ?home ?(engine = true) ?engine_mutation
-    ?transfer ?dma ?itcm (c : Config.t) ({ Q.artifact; record } : Q.published) =
+    ?transfer ?dma ?itcm ?markers (c : Config.t)
+    ({ Q.artifact; record } : Q.published) =
   let render pp r = Result.map_error (Fmt.str "%a" pp) (Err.payload r) in
   let* profile = render Coral_profile.pp_error (executor c) in
   (* a core with less instruction memory than the configuration's *)
@@ -265,7 +266,8 @@ let image ?mutation ?kernel_mutation ?home ?(engine = true) ?engine_mutation
   in
   let* m =
     render Machine_rivet_riscv32_mir.Rv32_mir_form.Refusal.pp
-      (Machine_rivet_riscv32_mir.Rv32_mir_module.of_artifact ?mutation artifact)
+      (Machine_rivet_riscv32_mir.Rv32_mir_module.of_artifact ?mutation ?markers
+         artifact)
   in
   (* on a configuration with the matrix engine, an ordered contraction runs
      there; every other one on the vector unit *)
@@ -638,7 +640,7 @@ let run_once ?(on_run = fun _ -> ()) ?(on_elf = fun _ -> ()) ?route_mutation
   Ok status
 
 let exec_of ?mutation ?kernel_mutation ?route_mutation ?registers ?engine
-    ?engine_mutation ?transfer ?dma ?itcm ?on_run ?on_elf
+    ?engine_mutation ?transfer ?dma ?itcm ?markers ?on_run ?on_elf
     ?(on_image = fun _ -> ()) ?(on_candidate = fun _ -> ()) ?home ?budget ?label
     ?expect_cycles ?bf16 c ~sites g =
   let* published =
@@ -646,7 +648,7 @@ let exec_of ?mutation ?kernel_mutation ?route_mutation ?registers ?engine
   in
   let* image =
     image ?mutation ?kernel_mutation ?home ?engine ?engine_mutation ?transfer
-      ?dma ?itcm c published
+      ?dma ?itcm ?markers c published
   in
   (* where each table slot landed: its Machine IR region and the memory's
      role (an image's slots are the table's, in its order, then any the image
@@ -710,13 +712,15 @@ let exec_of ?mutation ?kernel_mutation ?route_mutation ?registers ?engine
    directory and [expect_cycles] limits an RTL run to twice that (see
    {!Coral_run.run}); [itcm] caps the instruction memory the image may use,
    as on a smaller core (the subsystem then loads the kernel's overflow as
-   overlays); [dma] says whether the functions may use the DMA engine
+   overlays); [markers] (default false) adds local symbols around each
+   sequence selection marked, the horizontal combine of a relaxed sum, for
+   [coral_window --pc-range] (symbols only: the code is the same); [dma] says whether the functions may use the DMA engine
    ({!Dma}; default [Forbidden]), where [transfer] is a rule of one's own,
    which excludes it; [prove] removes the provably dead index guards first
    and [stage] copies much-read inputs into DTCM (see {!finalize}). *)
 let route ?mutation ?kernel_mutation ?route_mutation ?registers ?engine ?prove
-    ?stage ?engine_mutation ?transfer ?dma ?itcm ?on_run ?on_elf ?on_image
-    ?on_candidate ?home ?budget ?label ?expect_cycles (c : Config.t) =
+    ?stage ?engine_mutation ?transfer ?dma ?itcm ?markers ?on_run ?on_elf
+    ?on_image ?on_candidate ?home ?budget ?label ?expect_cycles (c : Config.t) =
   (* the executor's approved forms, offered to the lowering and to selection
      alike; none when it cannot be loaded, which the run then reports *)
   let bf16 =
@@ -753,6 +757,7 @@ let route ?mutation ?kernel_mutation ?route_mutation ?registers ?engine ?prove
       exec =
         (fun ~sites g ->
           exec_of ?mutation ?kernel_mutation ?route_mutation ?registers ?engine
-            ?engine_mutation ?transfer ?dma ?itcm ?on_run ?on_elf ?on_image
-            ?on_candidate ?home ?budget ?label ?expect_cycles ~bf16 c ~sites g);
+            ?engine_mutation ?transfer ?dma ?itcm ?markers ?on_run ?on_elf
+            ?on_image ?on_candidate ?home ?budget ?label ?expect_cycles ~bf16 c
+            ~sites g);
     }

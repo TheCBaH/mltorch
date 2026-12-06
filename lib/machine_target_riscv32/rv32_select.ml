@@ -11,13 +11,23 @@ type result = { selected : S.Verified.t; record : Mir_id.View.t }
 (* {1 Instructions} *)
 
 let instr st (i : Mir_op.t Mir_instr.t) =
-  st.b.Mir_select.origin <- i.Mir_instr.origin;
   let unsupported () =
     refuse st (Refusal.Operation (Mir_op.name i.Mir_instr.op))
   in
   let result_key =
     match i.Mir_instr.results with [ r ] -> Some r.Mir_value.id | _ -> None
   in
+  (* a lane tree's instructions carry its mark *)
+  let mark =
+    Option.bind result_key (fun k ->
+        match Hashtbl.find_opt st.pair_roots k with
+        | Some (_, m) -> Some m
+        | None -> Hashtbl.find_opt st.pair_members k)
+  in
+  st.b.Mir_select.origin <-
+    (match mark with
+    | None -> i.Mir_instr.origin
+    | Some _ -> { i.Mir_instr.origin with Mir_origin.mark });
   match Option.bind result_key (Hashtbl.find_opt st.reductions) with
   | Some (seed, v) ->
       (* an ordered lane chain's last add: the chain as one reduction *)
@@ -493,6 +503,7 @@ let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ?(register_bytes = 16L)
             | _ -> ())
           f.Mir_func.results;
         let chains = ordered_chains f in
+        let trees = pair_trees f in
         let st =
           {
             b = Mir_select.create f;
@@ -510,6 +521,8 @@ let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ?(register_bytes = 16L)
             narrowing_halves = Mir_vsplit.narrowing_halves f;
             reductions = fst chains;
             reduced = snd chains;
+            pair_roots = fst trees;
+            pair_members = snd trees;
           }
         in
         name_pairs st f;

@@ -1074,6 +1074,23 @@ generic route (the policy's contract; on these inputs the relaxed sum happens
 to round like the sequential one too). A wrong lane (`k mod 4`) differs at
 2x160 and 1x67; 1x33's sum is too short to be scheduled.
 
+The combine is timed inside the kernel by marker symbols. RV32 selection
+recognizes each adjacent-pair lane tree (`Rv32_select_st.pair_trees`: binary32
+adds over every lane of one vector, neighbours first, each extract and inner
+add read once) and gives its instructions a mark in their origin
+(`Mir_origin.Mark`). Asked with `~markers` (the Coral route's flag), the
+emitter brackets each marked sequence with local labels `mlt_mark_<n>_begin`
+and `_end`, which the Coral ELF writer keeps as local zero-size symbols, and
+`coral_window --pc-range` times the code between them. The markers are
+symbols only: text bytes, function symbols and coralview's per-function
+profile are equal with and without them
+(`test/machine_rivet_riscv32_coral/combine_window_test.ml`). On the RTL, DTCM,
+the extracts and scalar tree of relaxed RMS norm took 215 of 722 kernel cycles
+at m4 and 763 of 1,429 at m8 (1x128), 430 of 1,683 and 1,526 of 3,077 (2x160,
+two rows), 215 of 2,133 and 763 of 3,427 (1x640): at m8 each lane's
+`vslidedown.vi` of the eight-register group costs 20 to 27 cycles, so a
+thirty-two-lane combine is over half of a short row.
+
 The bfloat16 fixtures run under register groups too. Sixteen bfloat16 lanes
 are 32 bytes, half a group, which `Mir_vsplit` refused; a narrow integer
 vector smaller than the register unit now stays one fractional slice when

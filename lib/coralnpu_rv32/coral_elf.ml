@@ -126,6 +126,39 @@ let export_symbols (image : Rivet_image.t) =
       })
     placed
 
+(* The marker symbols the Machine IR emitter may define around a sequence
+   ([mlt_mark_<n>_begin] and [_end]) as local, zero-size, untyped symbols, for
+   a trace reader's PC ranges. They are not exports, so they take no part in
+   the exports' sizes and split no function. *)
+let marker_prefix = "mlt_mark_"
+
+let marker_symbols (image : Rivet_image.t) =
+  List.filter_map
+    (fun (y : Rivet_image.symbol) ->
+      if String.starts_with ~prefix:marker_prefix y.sym_name then
+        let section =
+          List.find_map
+            (fun (s : Rivet_image.segment) ->
+              let stop =
+                Int64.add s.address (Int64.of_int (String.length s.bytes))
+              in
+              if y.sym_address >= s.address && y.sym_address <= stop then
+                Some s.name
+              else None)
+            image.segments
+        in
+        Some
+          {
+            Elf.Exec.name = y.sym_name;
+            value = y.sym_address;
+            size = 0L;
+            kind = `Notype;
+            binding = `Local;
+            section;
+          }
+      else None)
+    image.symbols
+
 let write ?(contents = []) (p : Coral_profile.t) (l : Coral_layout.t)
     (image : Rivet_image.t) =
   let* entry = Err.of_option `No_entry image.entry in
@@ -217,7 +250,7 @@ let write ?(contents = []) (p : Coral_profile.t) (l : Coral_layout.t)
        then []
        else
          [ symbol ~kind:`Func ~size:0L ~section:entry_section "_start" entry ])
-    @ exported
+    @ exported @ marker_symbols image
   in
   Elf.Exec.build
     {

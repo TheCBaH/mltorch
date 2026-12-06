@@ -56,15 +56,32 @@ module Role = struct
     | Transfer -> "transfer"
 end
 
+(* A sequence selection recognized as one unit in its function (the k-th, in
+   instruction order), which an emitter may bracket with marker symbols so a
+   trace can time it. Only measurement reads it. *)
+module Mark =
+  Core.Tagged_int.Make
+    (struct
+      let prefix = "mark"
+    end)
+    ()
+
 type t = {
   cfg : Cfg_site.t option;
   output : Expr.Source.t option;  (** the output the SSA origin names *)
   role : Role.t;
   clone : Clone.t;
+  mark : Mark.t option;
 }
 
 let unknown =
-  { cfg = None; output = None; role = Role.Compute; clone = Clone.of_int 0 }
+  {
+    cfg = None;
+    output = None;
+    role = Role.Compute;
+    clone = Clone.of_int 0;
+    mark = None;
+  }
 
 let pp fmt t =
   match t.cfg with

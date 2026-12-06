@@ -775,6 +775,7 @@ let block st (b : Ssa_cfg_block.t) =
             | Ssa_origin.Unknown | Ssa_origin.Value _ -> None);
           role = Mir_origin.Role.Compute;
           clone = Mir_origin.Clone.of_int 0;
+          mark = None;
         };
       instr st i)
     b.Ssa_cfg_block.body;
