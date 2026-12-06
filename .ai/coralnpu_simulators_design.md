@@ -268,10 +268,10 @@ plan. On `rvv-core-mini-highmem-axi`, v0.0.12, DTCM, no transfer plan
 (`test/machine_rivet_riscv32_coral/call_window_test.ml`, under
 `make coralnpu.rv32.runtest`):
 
-- bmm 2x4x1024, `Fp32_contracted`, contractions on: `mcycle` 6,691; op
-  6,637; helper `mlt_contract_*` 2,974. So `mcycle` is the op plus a constant
-  54 cycles of entry call. The kernel's own 3,663 cycles are the copy of the
-  helper's scratch result into C, 55% of the op.
+- bmm 2x4x1024, `Fp32_contracted`, contractions on: op 3,004; helper
+  `mlt_contract_*` 2,974; the kernel's own 30. `mcycle` is the op plus a
+  constant 54 cycles of entry call. Before the helper wrote C in place the op
+  was 6,637, its own 3,663 cycles the copy of a scratch result into C.
 - residual add 2x160 at m8 (a leaf): op 347.
 
 The runtime's own calls in `_start` never return by `ret`; they show as open
