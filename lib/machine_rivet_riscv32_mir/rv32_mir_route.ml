@@ -171,6 +171,29 @@ let profile artifact =
   then Profile.Rv32imf_zve32f_ilp32f
   else Profile.Rv32imf_ilp32f
 
+(* The bfloat16 forms an artifact's selected code uses, read back from its
+   forms ({!Machine_target_riscv32.Rv32_op.bf16_form}): what legalization
+   left, never what the lowering was offered. *)
+let bf16_forms artifact =
+  let phys = Art.program artifact in
+  Mir_bf16.Forms.of_list
+    (List.concat_map
+       (fun (f : _ Mir_phys.Func.t) ->
+         List.concat_map
+           (fun (b : _ Mir_phys.Block.t) ->
+             List.filter_map
+               (function
+                 | Mir_phys.Instr.Exec
+                     { instr = { Mir_instr.op = Mir_sel.Op.Machine o; _ }; _ }
+                 | Mir_phys.Instr.Remat
+                     { instr = { Mir_instr.op = Mir_sel.Op.Machine o; _ }; _ }
+                   ->
+                     Rv32_op.bf16_form o
+                 | _ -> None)
+               b.Mir_phys.Block.body)
+           f.Mir_phys.Func.blocks)
+       phys.Mir_phys.Program.funcs)
+
 (* The RVV function, its refusal rendered for this route's text errors. *)
 let rvv_module ?mutation ?plan d =
   Result.map_error Coralnpu_kernels.Kernel_refusal.to_string

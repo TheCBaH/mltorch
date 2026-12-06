@@ -447,6 +447,44 @@ K=63 12.1x (ordered) and 13.0x (contracted), linear 9x32 K=64 12.2x and
 14.5x, bitwise. No model in the census has bfloat16 tensors, and none is
 quantized, so INT8 (6.4) has no consumer yet and waits for one.
 
+### Native bfloat16 stores and loads, by approval (2026-12-06)
+
+The route resolves its executor once (`Rv32_mir_coral.executor`): the
+configuration's traced artifact when the flags ask for a trace, else its fast
+one. The lowering's offered forms (`approved_forms`) and the image's
+admission (`admit_bf16`) both read that one binary, so they cannot disagree.
+The offered forms are that identity's `Coral_bf16_approval` approvals, mapped
+into Machine IR's vocabulary (`Mir_bf16.Form`). The same set reaches RV32
+selection, where legalization expands whatever no native shape takes. A binary
+the table does not know is offered nothing, whatever extensions its manifest
+lists. Traced artifacts were not probed, so a traced run emits the expanded
+sequences.
+
+Admission compares the artifact's selected forms (`Rv32_mir_route.bf16_forms`,
+read back from its code) with the executor's approvals, never with its
+extensions. A form missing there refuses the image ("bf16 form not approved:
+narrow_v"). An artifact built for one binary is therefore refused on another
+with the same configuration name and extensions but another artifact digest.
+
+The encoder profile is derived from the same forms: the Zvfbfwma profile only
+when a selected form needs Zvfbfmin. An approved form at a shape no native
+form takes (a single register's lanes, a tail) stays expanded, records
+nothing, and leaves the profile alone. Widening is approved nowhere, so loads
+stay expanded; the RVV and VME RTL and MPACT m3/m4 approve `narrow_v`.
+
+Measured on the RVV RTL core (`rtl_test.ml`): residual add bf16->bf16 2x160
+under register groups of four went from 1,916 to 1,135 cycles over its two
+invocations. The change is all in the narrowing kernel, which drops from about
+1,174 to about 393. The 1x67 case went from 686 to 530 and the 1x33 case from
+402 to 324. The single-register runs are unchanged to the cycle, since
+legalization expands exactly the sequence the lowering would have emitted.
+
+Evidence: `bf16_admission_test.ml` covers each configuration's offered forms,
+an unqualified binary's empty set and refusal, and a native narrowing through
+the standard image path under the derived profile on adversarial inputs,
+bitwise. The mutation that admits by extensions instead of approvals lets the
+unqualified binary through.
+
 ## A whole model on the RTL (stage 7)
 
 `bin/machine_rivet_coral_model` (manual, built where the RV32 encoder is)

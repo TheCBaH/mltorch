@@ -57,6 +57,11 @@ val attentions : ('a, 'b) Art.t -> Attention_block.t list
 val contraction_engine :
   ('a, 'b) Art.t -> Contraction.t -> Contraction.Select.Engine.t option
 
+val bf16_forms :
+  (Machine_target_riscv32.Rv32_op.t, 'b) Art.t -> Machine_ir.Mir_bf16.Forms.t
+(** The bfloat16 forms the artifact's selected code uses: what legalization
+    left, which admission checks against an executor's approvals. *)
+
 val profile : ('a, 'b) Art.t -> Profile.t
 (** The encoder profile the artifact's selected forms need: the BF16 vector one
     when a form is a native bfloat16 conversion (its features name [Zvfbfmin]),

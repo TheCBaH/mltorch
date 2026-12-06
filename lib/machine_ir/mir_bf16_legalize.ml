@@ -63,41 +63,49 @@ module Expand = struct
         ] )
 
   (* to nearest even on the high half, a NaN the canonical 0x7FC0, the low
-     sixteen bits stored *)
+     sixteen bits stored; in the order [Mir_lower] emits them, each constant
+     just before its use, so an expanded store schedules as one never
+     offered natively *)
   let store fresh next (acc : Mir_op.Vaccess.t) (v : Mir_value.t) =
     let n = acc.Mir_op.Vaccess.lanes in
+    let ia r o a c =
+      { results = [ r ]; op = Mir_op.Iarith (o, a, c); ordered = false }
+    in
     let b, next = fresh next (i32v n) in
-    let next, k16, s16 = splat fresh next n 16L in
     let next, one, s1 = splat fresh next n 1L in
-    let next, bias, s7 = splat fresh next n 0x7FFFL in
-    let next, nan, sn = splat fresh next n 0x7FC0L in
+    let next, k16, s16 = splat fresh next n 16L in
     let shr, next = fresh next (i32v n) in
     let lsb, next = fresh next (i32v n) in
+    let next, bias, s7 = splat fresh next n 0x7FFFL in
     let sum, next = fresh next (i32v n) in
     let rounded, next = fresh next (i32v n) in
+    let next, k16', s16' = splat fresh next n 16L in
     let high, next = fresh next (i32v n) in
     let ordered, next = fresh next (Mir_type.Mask n) in
+    let next, nan, sn = splat fresh next n 0x7FC0L in
     let cell, next = fresh next (i32v n) in
     let t, next =
       fresh next (Mir_type.Vec (Mir_type.Elem.Int Mir_width.W16, n))
     in
-    let ia r o a c =
-      { results = [ r ]; op = Mir_op.Iarith (o, a, c); ordered = false }
-    in
     ( next,
       [ { results = [ b ]; op = Mir_op.Bitcast (i32v n, v); ordered = false } ]
-      @ s16 @ s1 @ s7 @ sn
+      @ s1 @ s16
+      @ [ ia shr Mir_op.Iarith.Shr_u b k16; ia lsb Mir_op.Iarith.And shr one ]
+      @ s7
       @ [
-          ia shr Mir_op.Iarith.Shr_u b k16;
-          ia lsb Mir_op.Iarith.And shr one;
-          ia sum Mir_op.Iarith.Add b lsb;
-          ia rounded Mir_op.Iarith.Add sum bias;
-          ia high Mir_op.Iarith.Shr_u rounded k16;
+          ia sum Mir_op.Iarith.Add b lsb; ia rounded Mir_op.Iarith.Add sum bias;
+        ]
+      @ s16'
+      @ [
+          ia high Mir_op.Iarith.Shr_u rounded k16';
           {
             results = [ ordered ];
             op = Mir_op.Fcmp (Mir_op.Fcmp.Eq, v, v);
             ordered = false;
           };
+        ]
+      @ sn
+      @ [
           {
             results = [ cell ];
             op = Mir_op.Select (ordered, high, nan);
