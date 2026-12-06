@@ -1341,8 +1341,29 @@ builds its bundle from the converted four-axis graph (a graph outside the domain
 with `Native4d`); only the families with committed Native4D gates (`Lowering_key.reaches`)
 are offered for it, the rest are a typed `unsupported_dialect` refusal.
 
-**Initial and referentially complete.** A session carries one detail graph per canonical
-operator, shared by that operator and its projected Stage/Kernel values. The initial
+**One graph per distinct computation, not per operator.** An operator's graph names a
+`Load`/`Data`/`I64_load`/max-pool source among its operands by **operand slot** — `in<k>`,
+the k-th entry of `Graph_ir.operands`, which is exactly the k-th incoming edge `Me_build`
+gives the canonical node (its `targetNodeInputId` is the `t<n>` it binds, so the binding
+costs no attribute) — and its roots are unnumbered (`operator`, `output <i>`). Equal
+computations over different tensors are then equal graphs, installed once under
+`expr/s/<md5 of the id-free encoding>` (`Me_ids.shared_detail`) and linked from every
+operator that computes it, with every Stage/Kernel value of those operators
+(`Me_detail.apply_shared`). Measured: `convit_tiny` 610 graphs / 7.39 MB → 68 / 1.09 MB,
+`mobilenetv2_050` 100 → 31. A source outside the operands keeps `t<n>` and simply does not
+share — in `convit_tiny` that is a Linear's synthesized zero bias (`filled 0`). The
+view's `Detail` parent is the first operator, since a view has one parent; navigation is
+unaffected, because the renderer's breadcrumb is a per-pane stack of the graph the user
+came **from** (`openSubgraph` → `addSubgraphBreadcrumbItem`), and the contract spike's
+`sharedSubgraph` question enters one graph from three parents in two graphs. The on-demand
+operator `detail` renders the same slot labels under its key-derived id, which the browser
+coordinator computes; a key-derived id cannot collide with `expr/s/…`, whose "parent" `s`
+is no `g/…` graph id. `max_detail_graphs` and the byte fit count distinct graphs; the
+over-limit diagnostic counts operators left without one.
+
+**Initial and referentially complete.** A session carries one detail graph per distinct
+computation, shared by the operators that compute it and their projected Stage/Kernel
+values. The initial
 document therefore contains every `subGraphIds` target before Model Explorer processes it;
 native navigation never needs a late document replacement. The normal session graph, view,
 node, and byte limits bound this cost. When the operators outnumber the room the graph and
@@ -1399,7 +1420,8 @@ different lexical environments, operand position and edge role are occurrence pr
 alpha-equivalent reducers are not the same occurrence — so the graph is a tree beneath each
 root rather than deduplicating equal subtrees. Sharing would also suggest an execution/storage
 decision the expression IR itself does not make; that decision belongs to the fusion plan, not
-this projection.
+this projection. Sharing one graph between *operators* (above) is unaffected: it is across
+graphs, never within one.
 
 **The size ceiling runs before the walk, over what the projector emits.** The measurement
 includes presentation roots, Region locals, binders, value, Boolean and index terms, and

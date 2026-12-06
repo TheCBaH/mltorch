@@ -218,11 +218,11 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
   let collection =
     Model_explorer.GraphCollection.create ~label ~graphs:shape.graphs ()
   in
-  (* One expression graph per canonical operator is eager, but a model with
-     more operators than the graph ceilings or the session bytes leave room
-     for would otherwise fail the whole session on the graph that crosses
-     them. Install what fits and say how many were left out; [detail] serves
-     each omitted one on demand. *)
+  (* One expression graph per distinct computation is eager, but a model with
+     more of them than the graph ceilings or the session bytes leave room for
+     would otherwise fail the whole session on the graph that crosses them.
+     Install what fits and say how many operators were left without one;
+     [detail] serves each of those on demand. *)
   let candidates, _ =
     let room =
       min limits.Me_limits.Limits.max_detail_graphs
@@ -230,7 +230,10 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
     in
     split_at (max 0 room) shape.details
   in
-  let total_details = List.length shape.details in
+  let operators keyed =
+    List.fold_left (fun n (keys, _) -> n + List.length keys) 0 keyed
+  in
+  let total_operators = operators shape.details in
   (* A diagnostic per unavailable-with-a-reason capability. The vector already
      says WHICH rows are missing; a diagnostic is what carries the free-text
      detail, bounded, in the one type that crosses every boundary here. *)
@@ -253,13 +256,13 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
         [
           Me_limits.Diagnostic.create ~limits ~graph:source_id
             Me_limits.Diagnostic.Code.Over_limit
-            (Fmt.str "%d of %d operator expression graphs were not installed" n
-               total_details);
+            (Fmt.str "%d of %d operators have no installed expression graph" n
+               total_operators);
         ]
   in
   let install details =
     let diagnostics =
-      diagnostics ~omitted:(total_details - List.length details)
+      diagnostics ~omitted:(total_operators - operators details)
     in
     let session =
       {
@@ -290,8 +293,12 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
       wrap (fun e -> `Document e) (Me_session.Session.validate ~limits session)
     in
     Err.List.fold_left
-      (fun session (key, detail) ->
-        wrap (fun e -> `Detail e) (Me_detail.apply ~key ~limits session detail))
+      (fun session (keys, (detail : Me_detail.Delta.t)) ->
+        wrap
+          (fun e -> `Detail e)
+          (Me_detail.apply_shared ~keys
+             ~id:detail.Me_detail.Delta.graph.Model_explorer.Graph.id ~limits
+             session detail))
       session details
   in
   fit_details ~limits ~install candidates
@@ -434,7 +441,10 @@ let detail ~limits ~(options : Options.t) ~key ~bytes =
             let* graph =
               wrap
                 (fun e -> `Value_graph e)
-                (Me_detail.of_operator ~limits ~key ~outputs:values ())
+                (Me_detail.of_operator ~limits
+                   ~id:(Me_request.Detail_key.id key)
+                   ~operands:(Graph_ir.operands node.Graph_ir.Node.op)
+                   ~outputs:values ())
             in
             let graph =
               if kernel_available then graph

@@ -44,7 +44,23 @@ let empty_scope =
 
 let raw pp v = Core.Pretty.to_string pp v
 
-let of_value ~limits ~key (v : Kernel.Value.t) =
+(* How a [Load]/[Data] source is printed. [t<n>] names a tensor, which no two
+   operators share; an operator's detail names its operands by position
+   instead, so equal computations over different tensors render equal
+   graphs. *)
+let tensor_source src = raw Expr.Source.pp src
+
+let operand_source operands src =
+  let rec find k = function
+    | [] -> tensor_source src
+    | t :: rest ->
+        if Graph_ir.Tensor_id.equal t (Expr_bridge.id_of_source src) then
+          Fmt.str "in%d" k
+        else find (k + 1) rest
+  in
+  find 0 operands
+
+let render ~limits ~id ~source (v : Kernel.Value.t) =
   let open Err.Syntax in
   (* This is the output measure, rather than [Expr.Fold.size]: presentation
      roots, binders, Boolean terms, and index terms all become graph nodes.
@@ -250,7 +266,7 @@ let of_value ~limits ~key (v : Kernel.Value.t) =
     | Expr.Index.Data (src, coord, extent) ->
         let id =
           add ~parent ~role ~language:"index" ~constructor:"data"
-            ~label:(Fmt.str "data %a" Expr.Source.pp src)
+            ~label:("data " ^ source src)
             ~attrs:
               [ attr "role" "position"; attr "extent" (string_of_int extent) ]
             ()
@@ -378,7 +394,7 @@ let of_value ~limits ~key (v : Kernel.Value.t) =
             ~label:"max_pool"
             ~attrs:
               [
-                attr "source" (raw Expr.Source.pp p.source);
+                attr "source" (source p.source);
                 attr "result" (Expr.Intrinsic.Max_pool.result_name p.result);
               ]
             ()
@@ -404,7 +420,7 @@ let of_value ~limits ~key (v : Kernel.Value.t) =
     | Expr.Value.Load (src, coord) ->
         let id =
           add ~parent ~role ~language:"value" ~constructor:"load"
-            ~label:(Fmt.str "load %a" Expr.Source.pp src)
+            ~label:("load " ^ source src)
             ()
         in
         walk_coord scope ~parent:id coord
@@ -518,7 +534,7 @@ let of_value ~limits ~key (v : Kernel.Value.t) =
     | Expr.Value.I64_load (src, coord) ->
         let id =
           add ~parent ~role ~language:"value" ~constructor:"i64_load"
-            ~label:(Fmt.str "i64_load %a" Expr.Source.pp src)
+            ~label:("i64_load " ^ source src)
             ()
         in
         walk_coord scope ~parent:id coord
@@ -621,10 +637,10 @@ let of_value ~limits ~key (v : Kernel.Value.t) =
       ~label:"emitter" ()
   in
   walk_value !scope ~parent:emitter ~role:"body" output;
-  Err.return
-    (ME.Graph.create
-       ~id:(Me_request.Detail_key.id key)
-       ~nodes:(List.rev !nodes) ())
+  Err.return (ME.Graph.create ~id ~nodes:(List.rev !nodes) ())
+
+let of_value ~limits ~key v =
+  render ~limits ~id:(Me_request.Detail_key.id key) ~source:tensor_source v
 
 (* An int64 stage has no [Kernel.Value.t] to render. This is a DISPLAY-ONLY
    value: the pixel under [i64_to_float], so the float-typed renderer walks the
@@ -641,26 +657,24 @@ let display_of_i64_stage (st : Stage_program.Stage_i64.t) : Kernel.Value.t =
     result = Kernel.Result_conversion.Round_f32;
   }
 
-let of_operator ~limits ~key ~outputs () =
+(* The root names no operator and no output tensor: those are the parent
+   node's identity, and leaving them out is what lets operators with the same
+   computation share one graph. *)
+let of_operator ~limits ~id ~operands ~outputs () =
   let open Err.Syntax in
-  let* graphs = Err.List.map (of_value ~limits ~key) outputs in
-  let output_node i (value : Kernel.Value.t) =
-    ME.GraphNode.create ~id:(Fmt.str "out%d" i)
-      ~label:(Fmt.str "output %d: t%d" i (Graph_ir.Tensor_id.to_int value.id))
+  let* graphs =
+    Err.List.map (render ~limits ~id ~source:(operand_source operands)) outputs
+  in
+  let output_node i =
+    ME.GraphNode.create ~id:(Fmt.str "out%d" i) ~label:(Fmt.str "output %d" i)
       ~namespace:"" ~incomingEdges:[]
       ~outputsMetadata:[ ME.MetadataItem.create ~id:"0" ~attrs:[] ]
-      ~attrs:
-        [
-          attr "language" "presentation";
-          attr "constructor" "output";
-          attr "tensor" (Fmt.str "t%d" (Graph_ir.Tensor_id.to_int value.id));
-        ]
+      ~attrs:[ attr "language" "presentation"; attr "constructor" "output" ]
       ()
   in
   let operator =
-    ME.GraphNode.create ~id:"operator"
-      ~label:("operator " ^ Me_request.Detail_key.parent_node key)
-      ~namespace:"" ~incomingEdges:[]
+    ME.GraphNode.create ~id:"operator" ~label:"operator" ~namespace:""
+      ~incomingEdges:[]
       ~outputsMetadata:[ ME.MetadataItem.create ~id:"0" ~attrs:[] ]
       ~attrs:
         [
@@ -672,8 +686,8 @@ let of_operator ~limits ~key ~outputs () =
   in
   let nodes = ref [ operator ] in
   List.iteri
-    (fun i ((value : Kernel.Value.t), (graph : ME.Graph.t)) ->
-      let output = output_node i value in
+    (fun i (graph : ME.Graph.t) ->
+      let output = output_node i in
       let prefix = Fmt.str "o%d/" i in
       let rename id = prefix ^ id in
       let projected =
@@ -713,13 +727,12 @@ let of_operator ~limits ~key ~outputs () =
         }
       in
       nodes := !nodes @ [ output ] @ projected)
-    (List.combine outputs graphs);
+    graphs;
   let* () =
     count Me_limits.Field.Expression_nodes (List.length !nodes)
       ~ceiling:limits.Me_limits.Limits.max_detail_nodes
   in
-  Err.return
-    (ME.Graph.create ~id:(Me_request.Detail_key.id key) ~nodes:!nodes ())
+  Err.return (ME.Graph.create ~id ~nodes:!nodes ())
 
 (* --- the delta ----------------------------------------------------------- *)
 
@@ -758,18 +771,6 @@ let is_detail (g : ME.Graph.t) =
   let id = g.ME.Graph.id in
   String.length id >= 5 && String.sub id 0 5 = "expr/"
 
-let has_canonical_origin node origin =
-  List.exists
-    (fun (attr : ME.NodeAttribute.t) ->
-      String.equal attr.ME.NodeAttribute.key "canonical_native_node"
-      &&
-      match attr.ME.NodeAttribute.value with
-      | ME.NodeAttributeValue.Str value -> String.equal value origin
-      | ME.NodeAttributeValue.NodeIds _ | ME.NodeAttributeValue.NodeWithAttrs _
-        ->
-          false)
-    (Option.value node.ME.GraphNode.attrs ~default:[])
-
 let add_subgraph id (node : ME.GraphNode.t) =
   {
     node with
@@ -779,37 +780,61 @@ let add_subgraph id (node : ME.GraphNode.t) =
            (id :: Option.value node.ME.GraphNode.subgraphIds ~default:[]));
   }
 
-let apply ~key ~limits (s : Me_session.Session.t) (d : Delta.t) =
+(* Installs [d] under the id its graph and view both carry, linked from every
+   key in [parents]. [apply] and [apply_shared] differ only in where that id
+   comes from and how it is checked. *)
+let install ~parents ~limits (s : Me_session.Session.t) (d : Delta.t) =
   let open Err.Syntax in
-  let expected = Me_request.Detail_key.id key in
-  let* () =
-    if
-      String.equal d.Delta.graph.ME.Graph.id expected
-      && String.equal d.Delta.view.Me_session.View.id expected
-    then Err.return ()
-    else Err.fail `Key_disagrees_with_ids
+  let expected = d.Delta.graph.ME.Graph.id in
+  let module Strings = Set.Make (String) in
+  let session_nodes =
+    Strings.of_list
+      (List.map
+         (fun key ->
+           Me_request.Detail_key.parent_graph key
+           ^ "\000"
+           ^ Me_request.Detail_key.session_node key)
+         parents)
   in
-  let parent = Me_request.Detail_key.parent_graph key in
-  let node = Me_request.Detail_key.session_node key in
-  let operator_origin =
-    Option.map
-      (fun node -> Core.Pretty.to_string Graph_ir.Node_id.pp node)
-      (Me_request.Detail_key.operator_node key)
+  let operator_origins =
+    Strings.of_list
+      (List.filter_map
+         (fun key ->
+           Option.map
+             (fun node -> Core.Pretty.to_string Graph_ir.Node_id.pp node)
+             (Me_request.Detail_key.operator_node key))
+         parents)
+  in
+  let links (g : ME.Graph.t) (n : ME.GraphNode.t) =
+    Strings.mem (g.ME.Graph.id ^ "\000" ^ n.ME.GraphNode.id) session_nodes
+    || List.exists
+         (fun (attr : ME.NodeAttribute.t) ->
+           String.equal attr.ME.NodeAttribute.key "canonical_native_node"
+           &&
+           match attr.ME.NodeAttribute.value with
+           | ME.NodeAttributeValue.Str value ->
+               Strings.mem value operator_origins
+           | ME.NodeAttributeValue.NodeIds _
+           | ME.NodeAttributeValue.NodeWithAttrs _ ->
+               false)
+         (Option.value n.ME.GraphNode.attrs ~default:[])
+  in
+  let all_graphs =
+    List.concat_map
+      (fun (c : ME.GraphCollection.t) -> c.ME.GraphCollection.graphs)
+      s.Me_session.Session.graph_collections
   in
   let* () =
-    if
-      List.exists
-        (fun (c : ME.GraphCollection.t) ->
-          List.exists
-            (fun (g : ME.Graph.t) ->
-              String.equal g.ME.Graph.id parent
-              && List.exists
-                   (fun (n : ME.GraphNode.t) ->
-                     String.equal n.ME.GraphNode.id node)
-                   g.ME.Graph.nodes)
-            c.ME.GraphCollection.graphs)
-        s.Me_session.Session.graph_collections
-    then Err.return ()
+    let linked =
+      List.fold_left
+        (fun linked (g : ME.Graph.t) ->
+          List.fold_left
+            (fun linked (n : ME.GraphNode.t) ->
+              Strings.add (g.ME.Graph.id ^ "\000" ^ n.ME.GraphNode.id) linked)
+            linked g.ME.Graph.nodes)
+        Strings.empty all_graphs
+    in
+    if Strings.subset session_nodes linked then Err.return ()
     else Err.fail `Unsupported_detail_key
   in
   (* The delta ALONE. A merged check would let a delta that is itself over the
@@ -836,7 +861,7 @@ let apply ~key ~limits (s : Me_session.Session.t) (d : Delta.t) =
                 g.ME.Graph.id)
             @ [ d.Delta.graph ]
           in
-          (* [subGraphIds] on the parent node and the graph itself arrive
+          (* [subGraphIds] on the parent nodes and the graph itself arrive
              TOGETHER with the graph, because a detail commits all of them or
              none: a link to a graph that is not installed is a dangling
              reference the session validator rejects, and a graph nobody links
@@ -850,13 +875,7 @@ let apply ~key ~limits (s : Me_session.Session.t) (d : Delta.t) =
                 let nodes =
                   List.map
                     (fun (n : ME.GraphNode.t) ->
-                      if
-                        String.equal g.ME.Graph.id parent
-                        && String.equal n.ME.GraphNode.id node
-                        || Option.fold ~none:false
-                             ~some:(has_canonical_origin n) operator_origin
-                      then add_subgraph expected n
-                      else n)
+                      if links g n then add_subgraph expected n else n)
                     g.ME.Graph.nodes
                 in
                 { g with ME.Graph.nodes })
@@ -900,3 +919,23 @@ let apply ~key ~limits (s : Me_session.Session.t) (d : Delta.t) =
       (Me_session.Session.validate ~limits merged)
   in
   merged
+
+let ids_agree (d : Delta.t) expected =
+  String.equal d.Delta.graph.ME.Graph.id expected
+  && String.equal d.Delta.view.Me_session.View.id expected
+
+let apply ~key ~limits s (d : Delta.t) =
+  let open Err.Syntax in
+  let* () =
+    if ids_agree d (Me_request.Detail_key.id key) then Err.return ()
+    else Err.fail `Key_disagrees_with_ids
+  in
+  install ~parents:[ key ] ~limits s d
+
+let apply_shared ~keys ~id ~limits s (d : Delta.t) =
+  let open Err.Syntax in
+  let* () =
+    if keys <> [] && ids_agree d id then Err.return ()
+    else Err.fail `Key_disagrees_with_ids
+  in
+  install ~parents:keys ~limits s d

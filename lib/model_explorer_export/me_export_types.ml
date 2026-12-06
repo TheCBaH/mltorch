@@ -201,7 +201,9 @@ type shape = {
   flow : Me_flow.t option;
   capabilities : Me_session.Capability.t list;
   default_view : string;
-  details : (Me_request.Detail_key.t * Me_detail.Delta.t) list;
+  details : (Me_request.Detail_key.t list * Me_detail.Delta.t) list;
+      (** One per distinct expression graph, in order of the first operator that
+          computes it, with every operator that links it. *)
 }
 
 (* A model this repository cannot lower still has a source view: decoding

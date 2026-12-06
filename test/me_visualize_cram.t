@@ -11,7 +11,7 @@ see test/native4d_to4d_cram.t).
   $ ./cram_probe.exe source-summary session.json
   sourceKind pt2
   sha256 absent
-  views=7 expressionViews=100 comparisons=2 graphs=7 expressionGraphs=100
+  views=7 expressionViews=31 comparisons=2 graphs=7 expressionGraphs=31
 
 The digest is absent because no expected one was supplied: a locally chosen
 file has nothing to verify against, and recording a digest we computed

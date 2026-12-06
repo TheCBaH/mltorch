@@ -11,7 +11,7 @@ graphs its byte ceiling has no room for, and says so.
 
   $ ../bin/native_graph.exe visualize --model mobilenetv1_100_model.json --limits small --verify-symbolic quick --output session.json
   $ ./cram_probe.exe diagnostics session.json | grep over_limit
-  over_limit | 56 of 57 operator expression graphs were not installed | pt2/root | truncated False
+  over_limit | 56 of 57 operators have no installed expression graph | pt2/root | truncated False
   $ rm session.json
 
 A session over that ceiling with no expression graph installed is refused

@@ -20,8 +20,10 @@ let limits = L.untrusted
 
 (* A real session, from the same tiny model the export suite uses: a hand-built
    one would be a session nobody produces, and the detail rules are about
-   merging into what the exporter actually emits. *)
-let model =
+   merging into what the exporter actually emits. The two operators differ, so
+   the session holds two expression graphs; [model_of "relu"] is the model
+   whose two operators share one. *)
+let model_of second =
   Printf.sprintf
     {|{"graph_module":{"graph":{
         "inputs":[{"as_tensor":{"name":"x"}}],
@@ -30,7 +32,7 @@ let model =
                   "inputs":[{"name":"self","arg":{"as_tensor":{"name":"x"}},"kind":1}],
                   "outputs":[{"as_tensor":{"name":"w"}}],
                   "metadata":{}},
-                 {"target":"torch.ops.aten.relu.default",
+                 {"target":"torch.ops.aten.%s.default",
                   "inputs":[{"name":"self","arg":{"as_tensor":{"name":"w"}},"kind":1}],
                   "outputs":[{"as_tensor":{"name":"y"}}],
                   "metadata":{}}],
@@ -41,11 +43,14 @@ let model =
       "module_call_graph":[]},
       "opset_version":{"aten":15},"range_constraints":{},
       "schema_version":{"major":8,"minor":5}}|}
+    second
     {|{"dtype":7,"sizes":[{"as_int":1},{"as_int":4}],"requires_grad":false,"device":{"type":"cpu"},"strides":[{"as_int":4},{"as_int":1}],"storage_offset":{"as_int":0},"layout":7}|}
     {|{"dtype":7,"sizes":[{"as_int":1},{"as_int":4}],"requires_grad":false,"device":{"type":"cpu"},"strides":[{"as_int":4},{"as_int":1}],"storage_offset":{"as_int":0},"layout":7}|}
     {|{"dtype":7,"sizes":[{"as_int":1},{"as_int":4}],"requires_grad":false,"device":{"type":"cpu"},"strides":[{"as_int":4},{"as_int":1}],"storage_offset":{"as_int":0},"layout":7}|}
 
-let session_of ~limits =
+let model = model_of "tanh"
+
+let session_of ?(model = model) ~limits () =
   Err.or_raise ~pp_error:Me_export.pp_error
     (Me_export.session ~limits
        ~options:
@@ -59,7 +64,7 @@ let session_of ~limits =
          }
        ~bytes:model)
 
-let session = session_of ~limits
+let session = session_of ~limits ()
 let kernel_id = Me_ids.graph Me_ids.Layer.Kernel 0
 
 (* The value nodes the kernel graph actually offers -- read off the session, not
@@ -150,8 +155,8 @@ let%expect_test "two details on two different value nodes" =
   | Ok s ->
       Format.printf "two   %a@." pp (Me_detail.apply ~key:b ~limits s (delta b)));
   [%expect {|
-    one   graphs=10 views=10
-    two   graphs=11 views=11 |}]
+    one   graphs=9 views=9
+    two   graphs=10 views=10 |}]
 
 let%expect_test "an operator detail links its canonical Native parent" =
   let k = operator_key 0 in
@@ -199,8 +204,8 @@ let%expect_test "an operator detail also links its Stage and Kernel values" =
     linked.Me_session.Session.graph_collections;
   [%expect
     {|
-    g/symbolic/000 v1 -> [expr/g/native/001/n0]
-    g/kernel/000 v1 -> [expr/g/native/001/n0] |}]
+    g/symbolic/000 v1 -> [expr/g/native/001/n0 expr/s/86e77f6ab482de3f885304cef9ddea05]
+    g/kernel/000 v1 -> [expr/g/native/001/n0 expr/s/86e77f6ab482de3f885304cef9ddea05] |}]
 
 let%expect_test "re-requesting one REPLACES it" =
   (* Aggregates are counted over what is installed, so an accumulating merge
@@ -214,8 +219,8 @@ let%expect_test "re-requesting one REPLACES it" =
   Format.printf "once  %a@." pp (Ok once);
   Format.printf "twice %a@." pp (Me_detail.apply ~key:a ~limits once (delta a));
   [%expect {|
-    once  graphs=10 views=10
-    twice graphs=10 views=10 |}]
+    once  graphs=9 views=9
+    twice graphs=9 views=9 |}]
 
 let%expect_test "the initial session already links the parent node" =
   (* The canonical operator detail is part of the initial session, so the
@@ -250,8 +255,58 @@ let%expect_test "the initial session already links the parent node" =
        (Me_detail.apply ~key:a ~limits session (delta a)));
   [%expect
     {|
-    before  v1 -> [expr/g/native/001/n0]
-    after   v1 -> [expr/g/kernel/000/t1/t1 expr/g/native/001/n0] |}]
+    before  v1 -> [expr/s/86e77f6ab482de3f885304cef9ddea05]
+    after   v1 -> [expr/g/kernel/000/t1/t1 expr/s/86e77f6ab482de3f885304cef9ddea05] |}]
+
+let%expect_test "operators with one computation share one graph" =
+  (* relu(x) and relu(w) differ only in the tensor they read, which the graph
+     names by operand slot. So the session holds ONE expression graph, linked
+     from both canonical operators and from each one's Stage and Kernel value,
+     and it names no tensor or operator of either. *)
+  let s = session_of ~model:(model_of "relu") ~limits () in
+  let graphs =
+    List.concat_map
+      (fun (c : ME.GraphCollection.t) -> c.ME.GraphCollection.graphs)
+      s.Me_session.Session.graph_collections
+  in
+  List.iter
+    (fun (g : ME.Graph.t) ->
+      if String.starts_with ~prefix:"expr/" g.ME.Graph.id then begin
+        Format.printf "%s@." g.ME.Graph.id;
+        List.iter
+          (fun (p : ME.Graph.t) ->
+            List.iter
+              (fun (n : ME.GraphNode.t) ->
+                if
+                  List.mem g.ME.Graph.id
+                    (Option.value n.ME.GraphNode.subgraphIds ~default:[])
+                then
+                  Format.printf "  from %s %s@." p.ME.Graph.id n.ME.GraphNode.id)
+              p.ME.Graph.nodes)
+          graphs;
+        List.iter
+          (fun (n : ME.GraphNode.t) ->
+            let l = n.ME.GraphNode.label in
+            if
+              List.mem l [ "operator"; "output 0" ]
+              || String.starts_with ~prefix:"load" l
+            then Format.printf "  node %s@." l)
+          g.ME.Graph.nodes
+      end)
+    graphs;
+  [%expect
+    {|
+    expr/s/86e77f6ab482de3f885304cef9ddea05
+      from g/native/001 n0
+      from g/native/001 n1
+      from g/symbolic/000 v1
+      from g/symbolic/000 v2
+      from g/kernel/000 v1
+      from g/kernel/000 v2
+      node operator
+      node output 0
+      node load in0
+      node load in0 |}]
 
 (* --- what it refuses --- *)
 
@@ -340,12 +395,12 @@ let%expect_test "the initial details degrade at the aggregate ceilings" =
   show "graph ceiling = no room" (L.create ~max_graphs:(total - details) limits);
   [%expect
     {|
-    graphs=9 details=2
-    detail ceiling = details: graphs=9 details=2 omitted-diagnostics=0
-    detail ceiling = 1: graphs=8 details=1 omitted-diagnostics=1
-    graph ceiling = total: graphs=9 details=2 omitted-diagnostics=0
-    graph ceiling = total - 1: graphs=8 details=1 omitted-diagnostics=1
-    graph ceiling = no room: graphs=7 details=0 omitted-diagnostics=1 |}]
+    graphs=8 details=2
+    detail ceiling = details: graphs=8 details=2 omitted-diagnostics=0
+    detail ceiling = 1: graphs=7 details=1 omitted-diagnostics=1
+    graph ceiling = total: graphs=8 details=2 omitted-diagnostics=0
+    graph ceiling = total - 1: graphs=7 details=1 omitted-diagnostics=1
+    graph ceiling = no room: graphs=6 details=0 omitted-diagnostics=1 |}]
 
 let%expect_test "the initial details degrade at the session byte ceiling" =
   (* The graph ceilings above count graphs, not bytes, so a model whose

@@ -142,3 +142,10 @@ val detail :
     module already produced, so they are not re-encoded — encoding an encoded id
     is not idempotent and would break the correspondence with the graph it
     names. They are length-checked as part of the whole. *)
+
+val shared_detail :
+  limits:Me_limits.Limits.t -> string -> (string, [> error ]) Err.t
+(** [expr/s/<digest>]: a content-addressed expression graph, named by the digest
+    of its id-free encoding [content], so every operator whose computation
+    renders the same graph links one graph. Cannot collide with a key-derived
+    [expr/<parent_graph>/...] id, whose parent graph is a [g/...] id. *)
