@@ -250,6 +250,33 @@ scratch slot) on `core-mini-axi`, `core-mini-highmem-axi` and `mpact-v2`.
 - **Mutation:** shortening a staged chunk's copy by one word makes the
   staged profiles fail at element 1023, the last word of the first chunk.
 
+### Per-call windows (`bin/coral_window.exe`)
+
+The frame's `mcycle` is one number per run, and it covers the entry call: the
+runtime's `mir_entry`, which calls `kernel`. For a figure per function, trace
+the run with the commits-only selection (`make coral.window.plan`), then
+`scripts/coral-window.sh CONFIG ELF FST [REGEX]` (or `make coral.window`)
+prints one row per call with inclusive and exclusive cycles and instruction
+counts. The conventions (call and return decoding, nesting, dual retirements,
+open activations) are in the executable's doc comment, and the hand-written
+trace in `test/coral_call_window` is their golden.
+
+Two boundaries are reported. The **op** is `kernel` inclusive: the generated
+function and every helper it calls. The **function** is one symbol's
+exclusive cycles. Each figure names its placement (DTCM, RAM) and transfer
+plan. On `rvv-core-mini-highmem-axi`, v0.0.12, DTCM, no transfer plan
+(`test/machine_rivet_riscv32_coral/call_window_test.ml`, under
+`make coralnpu.rv32.runtest`):
+
+- bmm 2x4x1024, `Fp32_contracted`, contractions on: `mcycle` 6,691; op
+  6,637; helper `mlt_contract_*` 2,974. So `mcycle` is the op plus a constant
+  54 cycles of entry call. The kernel's own 3,663 cycles are the copy of the
+  helper's scratch result into C, 55% of the op.
+- residual add 2x160 at m8 (a leaf): op 347.
+
+The runtime's own calls in `_start` never return by `ret`; they show as open
+rows, which a `REGEX` leaves out.
+
 ## CompCert loader (`lib/loop_c_embed_compcert_coral`)
 
 `Compcert_coral_loader.Make` is a `Loop_c_embed` LOADER for one archive

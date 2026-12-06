@@ -639,3 +639,12 @@
   rivet_compcert.compcert_embed)
  (enabled_if
   (= %{env:MLTORCH_COMPCERT=none} aarch64)))
+
+; Per-call inclusive and exclusive cycles of a Coral RTL run, from coralview's
+; commits JSONL and the ELF's `nm -S` symbols (scripts/coral-window.sh captures
+; both). Tested on a checked-in fixture in test/coral_call_window.
+
+(executable
+ (name coral_window)
+ (modules coral_window)
+ (libraries cmdliner err_trace.err fmt jsont jsont.bytesrw re))

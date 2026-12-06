@@ -1808,6 +1808,31 @@ coral.model.profile:
 		test $$status -eq 0 || exit $$status; \
 	done
 
+# Per-call cycles of a traced Coral RTL run (scripts/coral-window.sh): one row
+# per call, inclusive and exclusive of its callees. coral.window.plan writes
+# the commits-only trace selection a simulator takes as
+# --trace_select=$(CORAL_WINDOW_PLAN)/select; coral.window prints the table of
+# CORAL_WINDOW_FST, traced from CORAL_WINDOW_ELF (CORAL_WINDOW_REGEX filters
+# the functions). MANUAL, needs the emulators download and coralview.
+.PHONY: coral.window coral.window.plan
+CORAL_WINDOW_CONFIGURATION ?= rvv-core-mini-highmem-axi
+CORAL_WINDOW_PLAN ?= _build/coral-window-plan
+coral.window.plan:
+	@test -f $(CORALNPU_DATA)/hardware-configurations.json || { \
+		echo "coral.window.plan: missing $(CORALNPU_DATA) -- run 'make coralnpu.download' first" >&2; \
+		exit 1; \
+	}
+	opam exec -- coralview plan -p $(CORAL_WINDOW_CONFIGURATION) \
+		--catalog=$(CORALNPU_DATA)/catalogs/$(subst -,_,$(CORAL_WINDOW_CONFIGURATION))_sim.catalog.fst \
+		--model=commits -o $(CORAL_WINDOW_PLAN)
+coral.window:
+	@test -n "$(CORAL_WINDOW_ELF)" && test -n "$(CORAL_WINDOW_FST)" || { \
+		echo "coral.window: set CORAL_WINDOW_ELF and CORAL_WINDOW_FST" >&2; \
+		exit 2; \
+	}
+	opam exec -- dune build bin/coral_window.exe
+	opam exec -- scripts/coral-window.sh $(CORAL_WINDOW_CONFIGURATION) $(CORAL_WINDOW_ELF) $(CORAL_WINDOW_FST) $(CORAL_WINDOW_REGEX)
+
 # Typed kernels on the four subsystem simulators through the mailbox runtime
 # (started over the SPI bridge, results checked by guest-computed hashes), and
 # the peak suite's kernels rerun there with everything in DTCM. Needs the

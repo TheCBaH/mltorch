@@ -1,0 +1,6 @@
+; bin/coral_window.exe on a hand-written coralview commits trace: nested and
+; repeated calls, a dual-retirement cycle, a leaf, a truncated trace.
+
+(cram
+ (applies_to window)
+ (deps commits.jsonl symbols.nm %{exe:../../bin/coral_window.exe}))
