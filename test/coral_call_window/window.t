@@ -40,3 +40,40 @@ Malformed input is reported with its line:
   $ echo '{"type":"commits.commit","lane":0}' | ../../bin/coral_window.exe --symbols symbols.nm
   coral_window: commits: line 1: commit without lane or instance
   [1]
+
+PC ranges between marker symbols (zero-size locals, as `nm -S` prints them
+without a size). mlt_mark_0 covers kernel's 0x104..0x110, entered twice in one
+call: from 256's retirement (12) to 264's (14), then from the helper's return
+(20) to 268's (21). mlt_mark_1 covers the helper's 0x204..0x20c, once a call;
+its first window holds the dual retirement of cycle 17.
+
+  $ ../../bin/coral_window.exe --symbols symbols.nm --function '^kernel$' --pc-range mlt_mark_0 --pc-range mlt_mark_1 commits.jsonl
+   call  function                                      start        end    cycles      self   instrs     self
+      1  kernel                                           11         40        29        12       21       10
+  function                                   calls     cycles       self    instrs      self
+  kernel                                         1         29         12        21        10
+  window  range                         start        end    cycles   instrs
+       1  mlt_mark_0                       12         14         2        2
+       2  mlt_mark_0                       20         21         1        1
+       3  mlt_mark_1                       16         17         1        2
+       4  mlt_mark_1                       25         27         2        2
+  range                    call                              start windows    cycles   instrs        of   share
+  mlt_mark_0               kernel                               11       2         3        3        29   10.3%
+  mlt_mark_1               mlt_helper                           14       1         1        2         6   16.7%
+  mlt_mark_1               mlt_helper                           23       1         2        2         7   28.6%
+
+A trace cut inside a window: it ends at the last retirement, marked open.
+
+  $ head -8 commits.jsonl | ../../bin/coral_window.exe --symbols symbols.nm --function '^$' --pc-range mlt_mark_1
+   call  function                                      start        end    cycles      self   instrs     self
+  function                                   calls     cycles       self    instrs      self
+  window  range                         start        end    cycles   instrs
+       1  mlt_mark_1                       16         17         1        1  open
+  range                    call                              start windows    cycles   instrs        of   share
+  mlt_mark_1               mlt_helper                           14       1         1        1         3   33.3%
+
+A range without both markers is refused:
+
+  $ ../../bin/coral_window.exe --symbols symbols.nm --pc-range mlt_mark_2 commits.jsonl
+  coral_window: symbols: no mlt_mark_2_begin
+  [1]

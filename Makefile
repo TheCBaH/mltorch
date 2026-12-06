@@ -1813,7 +1813,9 @@ coral.model.profile:
 # the commits-only trace selection a simulator takes as
 # --trace_select=$(CORAL_WINDOW_PLAN)/select; coral.window prints the table of
 # CORAL_WINDOW_FST, traced from CORAL_WINDOW_ELF (CORAL_WINDOW_REGEX filters
-# the functions). MANUAL, needs the emulators download and coralview.
+# the functions; CORAL_WINDOW_ARGS='--pc-range NAME' also times the code
+# between NAME_begin and NAME_end). MANUAL, needs the emulators download and
+# coralview.
 .PHONY: coral.window coral.window.plan
 CORAL_WINDOW_CONFIGURATION ?= rvv-core-mini-highmem-axi
 CORAL_WINDOW_PLAN ?= _build/coral-window-plan
@@ -1831,7 +1833,7 @@ coral.window:
 		exit 2; \
 	}
 	opam exec -- dune build bin/coral_window.exe
-	opam exec -- scripts/coral-window.sh $(CORAL_WINDOW_CONFIGURATION) $(CORAL_WINDOW_ELF) $(CORAL_WINDOW_FST) $(CORAL_WINDOW_REGEX)
+	opam exec -- scripts/coral-window.sh $(CORAL_WINDOW_CONFIGURATION) $(CORAL_WINDOW_ELF) $(CORAL_WINDOW_FST) '$(CORAL_WINDOW_REGEX)' $(CORAL_WINDOW_ARGS)
 
 # Typed kernels on the four subsystem simulators through the mailbox runtime
 # (started over the SPI bridge, results checked by guest-computed hashes), and
