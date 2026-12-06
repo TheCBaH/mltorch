@@ -72,10 +72,47 @@ val profile : ('a, 'b) Art.t -> Profile.t
 val rvv_module :
   ?mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
   ?plan:Coral_transfer.Transfer_plan.Witness.t ->
+  ?mac:Coralnpu_kernels.Rvv_contraction.Mac.t ->
   Contraction.t ->
   ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     string )
   result
+
+(** The generated functions' modules, and the bfloat16 forms their code uses
+    beyond the artifact's own. *)
+module Helpers : sig
+  type 'm t = { modules : 'm list; bf16 : Machine_ir.Mir_bf16.Form.t list }
+end
+
+val helpers :
+  ?kernel_mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
+  ?bf16:Machine_ir.Mir_bf16.Forms.t ->
+  ?plan:
+    (Contraction.t ->
+    (Coral_transfer.Transfer_plan.Witness.t option, string) result) ->
+  ?other:
+    (Contraction.t ->
+    ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
+      string )
+    result
+    option) ->
+  ?attention:
+    (Attention_block.t ->
+    ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
+      string )
+    result) ->
+  ('a, 'b) Art.t ->
+  ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_
+    Helpers.t,
+    string )
+  result
+(** The generated functions' modules: [other]'s realization where it has one (a
+    matrix engine's, say), else the RVV one under [plan]'s checked transfer
+    plan, if any (one call per function, in the order the artifact lists them).
+    The RVV function takes Zvfbfwma's multiply-add where [bf16] (default none:
+    the executor's approved forms) has [Wmacc_vf] and the product takes it
+    ({!Coralnpu_kernels.Rvv_contraction.mac}); [bf16] in the result names it,
+    for admission. *)
 
 val helper_modules :
   ?kernel_mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
@@ -97,10 +134,17 @@ val helper_modules :
   ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_ list,
     string )
   result
+(** {!helpers}' modules, every RVV function with the widened multiply-add. *)
+
+val image_profile :
+  (Machine_target_riscv32.Rv32_op.t, 'b) Art.t -> 'm Helpers.t -> Profile.t
+(** {!profile}, or the BF16 vector one when a helper uses a native bfloat16
+    form. *)
 
 val prepare :
   ?mutation:Rv32_mir_module.F.Mutation.t ->
   ?kernel_mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
+  ?bf16:Machine_ir.Mir_bf16.Forms.t ->
   published ->
   (H.prepared, string) result
 

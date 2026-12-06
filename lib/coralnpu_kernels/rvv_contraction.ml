@@ -15,6 +15,16 @@ module Mutation = struct
     | Pair_tail
     | Seed_zeroed
     | Tail_vl
+    | Unboxed_scalar
+end
+
+module Mac = struct
+  type t = Widened | Wmacc_vf | Wmacc_vf_flh
+
+  let name = function
+    | Widened -> "widened"
+    | Wmacc_vf -> "wmacc_vf"
+    | Wmacc_vf_flh -> "wmacc_vf_flh"
 end
 
 let symbol = C.symbol
@@ -55,6 +65,33 @@ let dma_start = 3
 let dma_done_or_error = 6
 
 module T = Coral_transfer.Transfer_plan
+
+(* The operands' placement under [plan] (in place without one), its
+   descriptor checked. *)
+let stage_of esc ?plan (d : C.t) =
+  match plan with
+  | None -> T.in_place
+  | Some w ->
+      if C.name (T.Witness.contraction w) <> C.name d then
+        Kernel_refusal.refuse esc Transfer_plan_mismatch;
+      T.Witness.plan w
+
+(* Zvfbfwma's multiply-add takes a fused bfloat16 product whose A is not
+   streamed: the ring owns s5, which holds the NaN box. *)
+let wmacc_fits (d : C.t) (stage : T.t) =
+  d.C.format = C.Element.Bf16
+  && d.C.numerics = C.Numerics.Fused_sequential
+  &&
+  match stage.T.a with
+  | T.A.Copied | T.A.In_place -> true
+  | T.A.Streamed _ -> false
+
+let mac ~wmacc ~flh ?plan d =
+  match
+    Kernel_refusal.generate (fun esc -> wmacc_fits d (stage_of esc ?plan d))
+  with
+  | Ok true when wmacc -> if flh then Mac.Wmacc_vf_flh else Mac.Wmacc_vf
+  | Ok _ | Error _ -> Mac.Widened
 
 (* The staged operands are first copied into the function's own DTCM panels
    by one DMA chain the core starts and waits for, a 16-byte-beat descriptor
@@ -186,14 +223,16 @@ let staging esc ?mutation (d : C.t) ~name (st : T.t) =
     in
     (code, data))
 
-let items esc ?mutation ?plan (d : C.t) () =
-  let stage =
-    match plan with
-    | None -> T.in_place
-    | Some w ->
-        if C.name (T.Witness.contraction w) <> C.name d then
-          Kernel_refusal.refuse esc Transfer_plan_mismatch;
-        T.Witness.plan w
+let items esc ?mutation ?plan ~mac (d : C.t) () =
+  let stage = stage_of esc ?plan d in
+  let wmacc, flh =
+    match mac with
+    | Mac.Widened -> (false, false)
+    | Mac.Wmacc_vf | Mac.Wmacc_vf_flh ->
+        if not (wmacc_fits d stage) then
+          Kernel_refusal.refuse esc
+            (Invariant "Zvfbfwma's multiply-add for a product it does not fit");
+        (true, mac = Mac.Wmacc_vf_flh)
   in
   (* a seeded product starts each row from C's cells, loaded where they are:
      the accumulators of a bfloat16 or an integer product are C's 32-bit
@@ -294,7 +333,10 @@ let items esc ?mutation ?plan (d : C.t) () =
     (* B's rows: the register group, its e16 staging register (inside the
        group) and the pointer *)
     let bs =
-      [ ("v0", "v4", "a7") ] @ if pair then [ ("v24", "v28", "t1") ] else []
+      if wmacc then
+        [ ("v0", "v0", "a7") ] @ if pair then [ ("v4", "v4", "t1") ] else []
+      else
+        [ ("v0", "v4", "a7") ] @ if pair then [ ("v24", "v28", "t1") ] else []
     in
     (* the rows' A values through one pointer and immediate offsets when the
        last row's fits a load's, else a pointer a row *)
@@ -363,7 +405,14 @@ let items esc ?mutation ?plan (d : C.t) () =
     let load_a fs ~extra =
       List.concat_map
         (fun (f, (p, o)) ->
-          if bf16 then
+          if flh then [ i "flh" [ r f; A.mem p (o + extra) ] ]
+          else if wmacc then
+            (* NaN-boxed: the upper half all ones, from s5 *)
+            [ i "lhu" [ r "s4"; A.mem p (o + extra) ] ]
+            @ (if mutation = Some Mutation.Unboxed_scalar then []
+               else [ i "or" [ r "s4"; r "s4"; r "s5" ] ])
+            @ [ i "fmv.w.x" [ r f; r "s4" ] ]
+          else if bf16 then
             [
               i "lhu" [ r "s4"; A.mem p (o + extra) ];
               i "slli" [ r "s4"; r "s4"; A.imm 16 ];
@@ -377,7 +426,10 @@ let items esc ?mutation ?plan (d : C.t) () =
        [pair] into its own B row, dead after it: the same rounded product *)
     let compute fs =
       let load (v, stage, p) =
-        if bf16 then
+        if wmacc then
+          if b_outer = 2 then [ i "vle16.v" [ r v; A.mem p 0 ] ]
+          else [ i "vlse16.v" [ r v; A.mem p 0; r "s1" ] ]
+        else if bf16 then
           (if b_outer = 2 then [ i "vle16.v" [ r stage; A.mem p 0 ] ]
            else [ i "vlse16.v" [ r stage; A.mem p 0; r "s1" ] ])
           @ [
@@ -390,7 +442,8 @@ let items esc ?mutation ?plan (d : C.t) () =
       let ops =
         List.map2
           (fun v (f, b) ->
-            if fused then ([ i "vfmacc.vf" [ r v; r f; r b ] ], [])
+            if wmacc then ([ i "vfwmaccbf16.vf" [ r v; r f; r b ] ], [])
+            else if fused then ([ i "vfmacc.vf" [ r v; r f; r b ] ], [])
             else
               let t = if pair then b else "v24" in
               ( [ i "vfmul.vf" [ r t; r b; r f ] ],
@@ -487,6 +540,16 @@ let items esc ?mutation ?plan (d : C.t) () =
              if c_col = 4 then [ i "vse32.v" [ r v; A.mem "t0" 0 ] ]
              else [ i "vsse32.v" [ r v; A.mem "t0" 0; r "s2" ] ])
            accs)
+    in
+    (* Zvfbfwma's steps run at e16 m4, B's element width: the same VL as e32
+       m8, whose configuration the zeroing, the epilogue and the stores keep *)
+    let vtype sew lmul =
+      i "vsetvli"
+        [ r "zero"; r "s0"; A.sym sew; A.sym lmul; A.sym "ta"; A.sym "ma" ]
+    in
+    let steps () =
+      if wmacc then [ vtype "e16" "m4" ] @ steps () @ [ vtype "e32" "m8" ]
+      else steps ()
     in
     zero @ (if k > 0 then start @ steps () else []) @ epilogue @ stores
   in
@@ -845,6 +908,7 @@ let items esc ?mutation ?plan (d : C.t) () =
   let saved =
     [ "s0"; "s1"; "s2"; "s3" ]
     @ (if bf16 || Option.is_some int8 then [ "s4" ] else [])
+    @ (if wmacc && not flh then [ "s5" ] else [])
     @
     if Option.is_some streamed then
       [ "s5"; "s6"; "s7"; "s8"; "s9"; "s10"; "s11" ]
@@ -855,7 +919,9 @@ let items esc ?mutation ?plan (d : C.t) () =
   @ [ i "addi" [ r "sp"; r "sp"; A.imm (-frame) ] ]
   @ List.mapi (fun j s -> i "sw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
   @ (if slots > 0 then [ i "sw" [ r "a3"; A.mem "sp" slot_batch ] ] else [])
-  @ A.load_imm "s1" b_outer @ A.load_imm "s2" c_col @ stage_code
+  @ A.load_imm "s1" b_outer @ A.load_imm "s2" c_col
+  @ (if wmacc && not flh then A.load_imm "s5" (-65536) else [])
+  @ stage_code
   @ loop batch ~counter:"t6" per_batch
   @ List.mapi (fun j s -> i "lw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
   @ [
@@ -868,9 +934,9 @@ let items esc ?mutation ?plan (d : C.t) () =
     | None -> [])
   @ stage_data @ ring_data
 
-let module_ ?mutation ?plan d =
+let module_ ?mutation ?plan ?(mac = Mac.Widened) d =
   Kernel_refusal.generate @@ fun esc ->
-  let items = items esc ?mutation ?plan d () in
+  let items = items esc ?mutation ?plan ~mac d () in
   match A.module_ (symbol d) (fun () -> items) with
   | Ok m -> m
   | Error what -> Kernel_refusal.refuse esc (Assembler what)

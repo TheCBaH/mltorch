@@ -395,9 +395,15 @@ let image ?mutation ?kernel_mutation ?home ?(engine = true) ?engine_mutation
               m
           | Error _ as e -> e)
   in
-  let* helpers =
-    Q.helper_modules ?kernel_mutation ?plan ~other ~attention artifact
+  (* the helpers' own forms, Zvfbfwma's multiply-add among them, are admitted
+     like the artifact's, and their profile encodes the image *)
+  let* h =
+    Q.helpers ?kernel_mutation ~bf16:(approved_forms profile) ?plan ~other
+      ~attention artifact
   in
+  let* () = admit_bf16 profile h.Q.Helpers.bf16 in
+  let helpers = h.Q.Helpers.modules in
+  let rv32_profile = Q.image_profile artifact h in
   let build ?overlays ?(resident = helpers) ?(rv32_profile = rv32_profile) m =
     Coral_image.build ?overlays ~rv32_profile
       ~matrix:

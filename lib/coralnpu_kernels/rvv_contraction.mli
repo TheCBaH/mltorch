@@ -67,7 +67,32 @@ module Mutation : sig
             whole tile's VL *)
     | Seed_zeroed  (** a seeded product started from zero, not from C *)
     | Tail_vl  (** the last column tile one lane short *)
+    | Unboxed_scalar
+        (** under Zvfbfwma, A's bfloat16 scalars not NaN-boxed: the multiply-add
+            reads each as the canonical NaN *)
 end
+
+(** The bfloat16 multiply-add: B's row widened to binary32 by integer operations
+    and [vfmacc.vf] (any core with Zve32f), or Zvfbfwma's [vfwmaccbf16.vf] on
+    B's row as it is loaded, A's scalar NaN-boxed by integer operations or
+    loaded by Zfbfmin's [flh], which boxes it. *)
+module Mac : sig
+  type t = Widened | Wmacc_vf | Wmacc_vf_flh
+
+  val name : t -> string
+end
+
+val mac :
+  wmacc:bool ->
+  flh:bool ->
+  ?plan:Coral_transfer.Transfer_plan.Witness.t ->
+  Contraction.t ->
+  Mac.t
+(** [Wmacc_vf] where [wmacc] (the executor is approved for [vfwmaccbf16.vf]) and
+    the product takes it: bfloat16 operands, [Fused_sequential], A not streamed;
+    [Wmacc_vf_flh] when [flh] (approved for [flh]) too. Otherwise [Widened]. All
+    three store the same sums bit for bit: a bfloat16 product is exact in
+    binary32, and each is added once, rounded. *)
 
 val symbol : Contraction.t -> string
 (** {!Contraction.symbol}. *)
@@ -75,6 +100,7 @@ val symbol : Contraction.t -> string
 val module_ :
   ?mutation:Mutation.t ->
   ?plan:Coral_transfer.Transfer_plan.Witness.t ->
+  ?mac:Mac.t ->
   Contraction.t ->
   ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Kernel_refusal.t )

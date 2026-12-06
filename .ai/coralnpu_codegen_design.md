@@ -468,8 +468,10 @@ accepts two `F32_exact` ones and refuses a mix (`format`); the SSA
 interpreter, the verifiers (`Ssa_op.contract_operands`) and the helper
 model read the operands at their format.
 
-The RVV function widens without Zvfbfwma (`vfwmaccbf16` would fuse a
-product the ordered requirement rounds). From v0.0.12 the manifest declares
+The RVV function widens without Zvfbfwma under `Ordered` (`vfwmaccbf16`
+would fuse a product the ordered requirement rounds); under
+`Fused_sequential` it takes `vfwmaccbf16.vf` where the executor is approved
+for it (below, "Zvfbfwma's multiply-add, by approval"). From v0.0.12 the manifest declares
 Zvfbfwma and Zvfbfmin on the RVV and VME RTL and on MPACT m3 and m4, and
 Zfbfmin on the RTL only; a declaration is necessary, not sufficient: a
 bfloat16 form is used only where `Coral_bf16_approval` approves it for the
@@ -538,6 +540,58 @@ an unqualified binary's empty set and refusal, and a native narrowing through
 the standard image path under the derived profile on adversarial inputs,
 bitwise. The mutation that admits by extensions instead of approvals lets the
 unqualified binary through.
+
+### Zvfbfwma's multiply-add, by approval (2026-12-06)
+
+`Rvv_contraction.Mac` names the bfloat16 multiply-add: `Widened` (the
+integer widening above and `vfmacc.vf`), `Wmacc_vf` (`vfwmaccbf16.vf` on B's
+row as loaded, A's scalar `lhu`, `or` with 0xFFFF0000 held in `s5`,
+`fmv.w.x`) and `Wmacc_vf_flh` (the same, A's scalar by Zfbfmin's `flh`,
+which NaN-boxes it). `Rvv_contraction.mac` picks one per product: a Zvfbfwma
+form only for bfloat16 operands under `Fused_sequential` with A not streamed
+(the ring owns `s5`), and only where the forms the route was given hold
+`Wmacc_vf` (and `Flh` for the third). The k steps run at e16 m4, B's element
+width, whose VL equals e32 m8's at every VLEN (the same SEW/LMUL ratio); the
+zeroing, the epilogue and the stores keep e32 m8. B's rows load into v0 (a
+pair's second into v4), outside every accumulator's group.
+
+The three store the same bytes: a bfloat16 product is exact in binary32 and
+each is added to the accumulator with one rounding, so the fused widened step
+and the Zvfbfwma one are the same operation; every NaN they produce is the
+canonical 0x7FC00000, and a product of no k steps moves C's words bit for bit
+(a payload NaN, a signaling NaN, -0).
+
+The choice is made where the helpers are generated
+(`Rv32_mir_route.helpers`), from the executor's approved forms, not recorded
+in the descriptor: helpers are regenerated for each image, so a product
+replayed on an unapproved executor gets the widened function rather than a
+refusal. The forms a helper uses are returned beside the modules
+(`Helpers.bf16`), admitted against the approvals with the artifact's own
+(`admit_bf16`), and select the encoder profile (`image_profile`: the
+Zvfbfwma one when any is used). A traced run's executor is a binary of its
+own, approved for nothing, so a traced run keeps the widened function; its
+cycles come from `mcycle` across the call instead.
+
+Measured on the RVV RTL core (bmm, `Fp32_contracted`, `mcycle` across the
+call, operands in DTCM; RAM in brackets): 1x640x65 binary32 20,313 [26,099],
+bfloat16 widened 22,260, `Wmacc_vf_flh` 15,358 [21,144]; 2x4x1024 3,058
+[4,498], 4,151, 2,647 [4,055]; 3x4x96 489 [678], 623, 457 [646].
+`Wmacc_vf` without `flh` reaches 18,888 / 3,452 / 568: at a small K the
+three-instruction box of A's scalar, repeated per column tile, costs more
+than the multiply-add saves. MPACT m3 is approved for `wmacc_vf` but not
+`flh`; the RTL for both. On the VME RTL core, contracted, against the
+widened function: bmm 3x7x29 K=63 13,667 to 8,356 cycles, linear 9x32 K=64
+11,079 to 9,238, and the same linear with B prepacked 6,300 to 3,883
+(`vme_test.ml`).
+
+Evidence: `test/machine_rivet_riscv32_mir/wmacc_test.ml` (qemu at VLEN 128
+and 1024: the selection; 108 products, row and column tails, pairs, B by
+rows and by columns, batched, seeded, biased by row and by column, each
+bitwise `Contraction.eval` under all three variants with the same bytes; raw
+NaN rows; K = 0 seeds; the unboxed-scalar mutation caught, and `flw` in place
+of `flh` fails every product) and
+`test/machine_rivet_riscv32_coral/wmacc_route_test.ml` (the forms and profile
+per configuration and policy, bitwise on MPACT m3 and the RTL).
 
 ## A whole model on the RTL (stage 7)
 
