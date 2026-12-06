@@ -172,8 +172,7 @@ let fit_details ~limits ~install candidates =
       in
       settle (take (max_bytes - base_bytes) [] candidates)
 
-let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
-    ~bytes =
+let session_parts ~empty_caches ~limits ~(options : Options.t) ~bytes =
   let* () =
     let n = Int64.of_int (String.length bytes) in
     if Int64.compare n (max_bytes_for ~limits bytes) > 0 then
@@ -215,9 +214,23 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
           ~verify_symbolic:options.Options.verify_symbolic ~archive
           ~stages:options.Options.stages lowered
   in
-  let collection =
-    Model_explorer.GraphCollection.create ~label ~graphs:shape.graphs ()
+  (* The stage graphs' pane-only metadata leaves the session here, BEFORE the
+     expression graphs are fitted, so the room they are fitted into is the
+     split session's. *)
+  let graphs, node_info =
+    Me_node_info.split
+      ~graphs:
+        (List.filter_map
+           (fun (v : Me_session.View.t) ->
+             match v.Me_session.View.kind with
+             | Me_session.View.Stage _ -> Some v.Me_session.View.graph
+             | Me_session.View.Compare | Me_session.View.Detail _
+             | Me_session.View.Flow ->
+                 None)
+           shape.views)
+      shape.graphs
   in
+  let collection = Model_explorer.GraphCollection.create ~label ~graphs () in
   (* One expression graph per distinct computation is eager, but a model with
      more of them than the graph ceilings or the session bytes leave room for
      would otherwise fail the whole session on the graph that crosses them.
@@ -301,10 +314,19 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
              session detail))
       session details
   in
-  fit_details ~limits ~install candidates
+  let+ session = fit_details ~limits ~install candidates in
+  (session, node_info)
+
+let session_with_empty_caches ~empty_caches ~limits ~options ~bytes =
+  let+ session, _ = session_parts ~empty_caches ~limits ~options ~bytes in
+  session
+
+let session_and_node_info ~limits ~options ~bytes =
+  session_parts ~empty_caches:None ~limits ~options ~bytes
 
 let session ~limits ~options ~bytes =
-  session_with_empty_caches ~empty_caches:None ~limits ~options ~bytes
+  let+ session, _ = session_and_node_info ~limits ~options ~bytes in
+  session
 
 (* --- one value's expression ---------------------------------------------- *)
 
@@ -508,7 +530,12 @@ let declared_format_disagrees (source : Me_request.Source.t)
   in
   detected <> source.Me_request.Source.format
 
-let handle ?lower ?summary ?(bundle = canonical_bundle) ~emit request ~bytes =
+let node_info_table ~limits ~options ~bytes =
+  let+ _, table = session_and_node_info ~limits ~options ~bytes in
+  table
+
+let handle ?lower ?summary ?(bundle = canonical_bundle)
+    ?(node_info = node_info_table) ~emit request ~bytes =
   let id = Me_request.Request.id request in
   let key = Me_request.Request.key request in
   let limits =
@@ -541,106 +568,129 @@ let handle ?lower ?summary ?(bundle = canonical_bundle) ~emit request ~bytes =
       source_sha256 = Me_request.Source.verified_sha256 source;
     }
   in
-  match
-    ( Me_request.Request.lowering request,
-      Me_request.Request.summary request,
-      key )
-  with
-  | Some lowering, _, _ -> (
-      match lower with
-      | None -> failed `Lowering_not_provided
-      | Some lower -> (
-          match
-            bundle ~dialect:lowering.Lowering_key.dialect ~limits ~options
-              ~bytes
-          with
+  match Me_request.Request.node_info request with
+  | Some k -> (
+      match
+        let open Err.Syntax in
+        let* table = node_info ~limits ~options ~bytes in
+        let* info =
+          Err.of_option `Unknown_node
+            (Me_node_info.Table.find table
+               ~graph:k.Me_request.Node_info_key.graph
+               ~node:k.Me_request.Node_info_key.node)
+        in
+        progress Me_response.Phase.Encode 0L None;
+        encode_bounded ~max_bytes:limits.Me_limits.Limits.max_detail_bytes
+          Me_node_info.Info.jsont info
+      with
+      | Error e -> failed (Err.Error.kind e)
+      | Ok json ->
+          Me_response.Handle_result.Node_info
+            { Me_response.Node_info.id; key = k; json })
+  | None -> (
+      match
+        ( Me_request.Request.lowering request,
+          Me_request.Request.summary request,
+          key )
+      with
+      | Some lowering, _, _ -> (
+          match lower with
+          | None -> failed `Lowering_not_provided
+          | Some lower -> (
+              match
+                bundle ~dialect:lowering.Lowering_key.dialect ~limits ~options
+                  ~bytes
+              with
+              | Error e -> failed (Err.Error.kind e)
+              | Ok bundle -> (
+                  progress Me_response.Phase.Encode 0L None;
+                  match
+                    encode_bounded
+                      ~max_bytes:Me_limits.Hard.max_response_document_bytes
+                      Me_artifact.jsont
+                      (lower ~limits lowering bundle)
+                  with
+                  | Error e -> failed (Err.Error.kind e)
+                  | Ok json ->
+                      Me_response.Handle_result.Artifact
+                        { Me_response.Artifact.id; key = lowering; json })))
+      | None, Some summary_key, _ -> (
+          match summary with
+          | None -> failed `Lowering_not_provided
+          | Some summary -> (
+              let { Me_request.Summary_wire.dialect; metric } = summary_key in
+              match bundle ~dialect ~limits ~options ~bytes with
+              | Error e -> failed (Err.Error.kind e)
+              | Ok bundle -> (
+                  let invocations = bundle.Loop_ir.Loop_bundle.invocations in
+                  let total = List.length invocations in
+                  match
+                    let open Err.Syntax in
+                    (* The count is bounded BEFORE the walk that is linear in it,
+                   and the walk reports its position: a metric costs seconds
+                   on a large model, and the page can show it is alive. *)
+                    let* () =
+                      wrap
+                        (fun e -> `Summary e)
+                        (Me_summary.check_count ~limits total)
+                    in
+                    let values =
+                      List.mapi
+                        (fun i (inv : Loop_ir.Loop_bundle.invocation) ->
+                          if i land 15 = 0 then
+                            progress Me_response.Phase.Lower (Int64.of_int i)
+                              (Some (Int64.of_int total));
+                          ( inv.Loop_ir.Loop_bundle.node,
+                            summary ~dialect metric inv ))
+                        invocations
+                    in
+                    progress Me_response.Phase.Encode 0L None;
+                    let* values =
+                      wrap
+                        (fun e -> `Summary e)
+                        (Me_summary.create ~limits ~metric values)
+                    in
+                    encode_bounded
+                      ~max_bytes:Me_limits.Hard.max_response_document_bytes
+                      Me_summary.jsont values
+                  with
+                  | Error e -> failed (Err.Error.kind e)
+                  | Ok json ->
+                      Me_response.Handle_result.Summary
+                        { Me_response.Summary.id; key = summary_key; json })))
+      | None, None, Some key -> (
+          match detail ~limits ~options ~key ~bytes with
           | Error e -> failed (Err.Error.kind e)
-          | Ok bundle -> (
+          | Ok d -> (
+              match
+                encode_bounded
+                  ~max_bytes:limits.Me_limits.Limits.max_detail_bytes
+                  Me_detail.Delta.jsont d
+              with
+              | Error e -> failed (Err.Error.kind e)
+              | Ok json ->
+                  Me_response.Handle_result.Delta
+                    { Me_response.Delta.id; key; json }))
+      | None, None, None -> (
+          match session ~limits ~options ~bytes with
+          | Error e -> failed (Err.Error.kind e)
+          | Ok s when declared_format_disagrees source s ->
+              (* The request DECLARED a format; the bytes are content-validated
+         regardless, and a disagreement is a fact about the source rather than
+         about the model. *)
+              failed `Declared_format_disagrees
+          | Ok s -> (
               progress Me_response.Phase.Encode 0L None;
               match
                 encode_bounded
-                  ~max_bytes:Me_limits.Hard.max_response_document_bytes
-                  Me_artifact.jsont
-                  (lower ~limits lowering bundle)
+                  ~max_bytes:limits.Me_limits.Limits.max_session_bytes
+                  Me_session.Session.jsont s
               with
               | Error e -> failed (Err.Error.kind e)
               | Ok json ->
-                  Me_response.Handle_result.Artifact
-                    { Me_response.Artifact.id; key = lowering; json })))
-  | None, Some summary_key, _ -> (
-      match summary with
-      | None -> failed `Lowering_not_provided
-      | Some summary -> (
-          let { Me_request.Summary_wire.dialect; metric } = summary_key in
-          match bundle ~dialect ~limits ~options ~bytes with
-          | Error e -> failed (Err.Error.kind e)
-          | Ok bundle -> (
-              let invocations = bundle.Loop_ir.Loop_bundle.invocations in
-              let total = List.length invocations in
-              match
-                let open Err.Syntax in
-                (* The count is bounded BEFORE the walk that is linear in it,
-                   and the walk reports its position: a metric costs seconds
-                   on a large model, and the page can show it is alive. *)
-                let* () =
-                  wrap
-                    (fun e -> `Summary e)
-                    (Me_summary.check_count ~limits total)
-                in
-                let values =
-                  List.mapi
-                    (fun i (inv : Loop_ir.Loop_bundle.invocation) ->
-                      if i land 15 = 0 then
-                        progress Me_response.Phase.Lower (Int64.of_int i)
-                          (Some (Int64.of_int total));
-                      (inv.Loop_ir.Loop_bundle.node, summary ~dialect metric inv))
-                    invocations
-                in
-                progress Me_response.Phase.Encode 0L None;
-                let* values =
-                  wrap
-                    (fun e -> `Summary e)
-                    (Me_summary.create ~limits ~metric values)
-                in
-                encode_bounded
-                  ~max_bytes:Me_limits.Hard.max_response_document_bytes
-                  Me_summary.jsont values
-              with
-              | Error e -> failed (Err.Error.kind e)
-              | Ok json ->
-                  Me_response.Handle_result.Summary
-                    { Me_response.Summary.id; key = summary_key; json })))
-  | None, None, Some key -> (
-      match detail ~limits ~options ~key ~bytes with
-      | Error e -> failed (Err.Error.kind e)
-      | Ok d -> (
-          match
-            encode_bounded ~max_bytes:limits.Me_limits.Limits.max_detail_bytes
-              Me_detail.Delta.jsont d
-          with
-          | Error e -> failed (Err.Error.kind e)
-          | Ok json ->
-              Me_response.Handle_result.Delta
-                { Me_response.Delta.id; key; json }))
-  | None, None, None -> (
-      match session ~limits ~options ~bytes with
-      | Error e -> failed (Err.Error.kind e)
-      | Ok s when declared_format_disagrees source s ->
-          (* The request DECLARED a format; the bytes are content-validated
-         regardless, and a disagreement is a fact about the source rather than
-         about the model. *)
-          failed `Declared_format_disagrees
-      | Ok s -> (
-          progress Me_response.Phase.Encode 0L None;
-          match
-            encode_bounded ~max_bytes:limits.Me_limits.Limits.max_session_bytes
-              Me_session.Session.jsont s
-          with
-          | Error e -> failed (Err.Error.kind e)
-          | Ok json ->
-              Me_response.Handle_result.Session
-                {
-                  Me_response.Session.id;
-                  limits = Me_request.Request.limits request;
-                  json;
-                }))
+                  Me_response.Handle_result.Session
+                    {
+                      Me_response.Session.id;
+                      limits = Me_request.Request.limits request;
+                      json;
+                    })))

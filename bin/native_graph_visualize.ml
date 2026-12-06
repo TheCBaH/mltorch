@@ -34,17 +34,17 @@ let read_bounded limits path =
     Ok s
   end
 
-let visualize model limits output format fold verify_symbolic constants :
-    (unit, string) result =
+let visualize model limits output format fold verify_symbolic constants
+    node_info : (unit, string) result =
   (* Size is rejected BEFORE the rest of the file is read, so an oversized
      file never becomes an OCaml string. Only a filesystem caller can do
      that, which is why it is here and not in the library. *)
   let* bytes = read_bounded limits model in
   let size = Int64.of_int (String.length bytes) in
   let collection_label = Filename.remove_extension (Filename.basename model) in
-  let* session =
+  let* session, table =
     to_cli Me_export.pp_error
-      (Me_export.session ~limits
+      (Me_export.session_and_node_info ~limits
          ~options:
            {
              (* Every stage: the CLI exports one complete, standalone
@@ -61,6 +61,27 @@ let visualize model limits output format fold verify_symbolic constants :
              source_sha256 = None;
            }
          ~bytes)
+  in
+  (* After the export, so the expression graphs were fitted into the session the
+     browser receives; the inline document is a superset of it. *)
+  let session, max_bytes =
+    match node_info with
+    | `On_demand -> (session, limits.Me_limits.Limits.max_session_bytes)
+    | `Inline ->
+        ( {
+            session with
+            Me_session.Session.graph_collections =
+              List.map
+                (fun (c : Model_explorer.GraphCollection.t) ->
+                  {
+                    c with
+                    Model_explorer.GraphCollection.graphs =
+                      Me_node_info.inline table
+                        c.Model_explorer.GraphCollection.graphs;
+                  })
+                session.Me_session.Session.graph_collections;
+          },
+          Me_limits.Hard.max_session_bytes )
   in
   (* Presentation-only, applied after the export the browser bridge's own
      [groupConstants] also starts from -- see [Me_group_constants]. [Explicit]
@@ -101,9 +122,7 @@ let visualize model limits output format fold verify_symbolic constants :
     match format with
     | `Session ->
         to_cli Me_export.pp_error
-          (Me_export.encode_bounded
-             ~max_bytes:limits.Me_limits.Limits.max_session_bytes
-             Me_session.Session.jsont session)
+          (Me_export.encode_bounded ~max_bytes Me_session.Session.jsont session)
     | `Collections ->
         prerr_endline
           "warning: --format collections is lossy; comparisons, capabilities \
@@ -190,4 +209,4 @@ let visualize_cmd =
     (Cmd.info "visualize" ~doc)
     Term.(
       const visualize $ model_arg $ limits_arg $ output_arg $ format_arg
-      $ fold_arg $ verify_symbolic_arg $ constants_arg)
+      $ fold_arg $ verify_symbolic_arg $ constants_arg $ node_info_arg)

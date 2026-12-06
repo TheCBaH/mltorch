@@ -35,7 +35,7 @@ accepted a graph it should not have is supposed to do.
 
   $ for m in group3 group3-transpose group3-transpose-refused group3-malformed; do
   >   printf '%-28s ' "$m"
-  >   if ../bin/native_graph.exe visualize --model $m.json --output $m.session.json >/dev/null 2>err.txt; then
+  >   if ../bin/native_graph.exe visualize --node-info inline --model $m.json --output $m.session.json >/dev/null 2>err.txt; then
   >     echo lowered
   >   else
   >     head -1 err.txt

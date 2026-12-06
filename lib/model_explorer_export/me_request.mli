@@ -146,6 +146,26 @@ module Summary_wire : sig
       name is a decode error. *)
 end
 
+(** {1 What a node-info request names} *)
+
+module Node_info_key : sig
+  type t = { graph : string; node : string }
+  (** A node of a stage graph, by the session's own ids. *)
+
+  type invalid = [ `Node_info_key_too_long ]
+
+  val pp_invalid : Format.formatter -> [< invalid ] -> unit
+
+  val validate :
+    limits:Me_limits.Limits.t ->
+    t ->
+    (unit, [> `Invalid_node_info_key of invalid ]) Err.t
+  (** Each id within [max_id_bytes]: they name session ids, which are. *)
+
+  val jsont : t Jsont.t
+  (** [{graph; node}]. *)
+end
+
 (** {1 Where the bytes came from} *)
 
 module Source : sig
@@ -282,15 +302,27 @@ module Request : sig
     }
   end
 
+  module Build_node_info : sig
+    type t = private {
+      id : Request_id.t;
+      source : Source.t;
+      options : Options.t;
+      limits : Me_limits.Wire_limits.t;
+      node_info : Node_info_key.t;
+    }
+  end
+
   type t = private
     | Build_detail of Build_detail.t
     | Build_lowering of Build_lowering.t
     | Build_lowering_summary of Build_lowering_summary.t
+    | Build_node_info of Build_node_info.t
     | Build_session of Build_session.t
 
   type error =
     [ `Invalid_detail_key of Detail_key.invalid
     | `Invalid_limits of Me_limits.error
+    | `Invalid_node_info_key of Node_info_key.invalid
     | `Invalid_options
     | `Invalid_source of Source.Invalid.t
     | `Malformed_request_id ]
@@ -346,17 +378,31 @@ module Request : sig
   (** The overlay request: one metric of every node. Same identity grammar and
       revalidation as {!build_lowering}. *)
 
+  val build_node_info :
+    id:Request_id.t ->
+    source:Source.t ->
+    options:Options.t ->
+    limits:Me_limits.Wire_limits.t ->
+    node_info:Node_info_key.t ->
+    (t, [> error ]) Err.t
+  (** One stage-graph node's pane-only metadata. Same identity grammar and
+      revalidation as {!build_lowering}, plus the key's ids under the request's
+      own profile. *)
+
   val id : t -> Request_id.t
   val epoch : t -> string
 
   val key : t -> Detail_key.t option
-  (** [None] for a session AND for a lowering or summary request: use
-      {!lowering} or {!summary}. *)
+  (** [None] for a session AND for a lowering, summary or node-info request: use
+      {!lowering}, {!summary} or {!node_info}. *)
 
   val lowering : t -> Lowering_key.t option
 
   val summary : t -> Summary_wire.t option
   (** [Some] exactly for a {!build_lowering_summary} request. *)
+
+  val node_info : t -> Node_info_key.t option
+  (** [Some] exactly for a {!build_node_info} request. *)
 
   val limits : t -> Me_limits.Wire_limits.t
   val source : t -> Source.t

@@ -445,6 +445,29 @@ let build_lowering_summary raw =
             ~summary:{ Me_request.Summary_wire.dialect; metric }))
   with exn -> response false ~error:(error_text exn)
 
+(* The node pane's request: [nodeInfo] is [{graph, node}], the session's own
+   ids of a stage-graph node. *)
+let build_node_info raw =
+  try
+    let id, source, options, limits = read_common raw in
+    let key_raw = Js_read.field raw "nodeInfo" in
+    if not (Js_read.is_object key_raw) then
+      Err.or_raise ~pp_error:Js_read.pp_error
+        (Js_read.fail (`Not_an_object "nodeInfo"));
+    let field name =
+      Err.or_raise ~pp_error:Js_read.pp_error
+        (Js_read.string_field key_raw name ~label:("nodeInfo." ^ name))
+    in
+    encode_request
+      (Err.or_raise ~pp_error:Me_request.Request.pp_error
+         (Me_request.Request.build_node_info ~id ~source ~options ~limits
+            ~node_info:
+              {
+                Me_request.Node_info_key.graph = field "graph";
+                node = field "node";
+              }))
+  with exn -> response false ~error:(error_text exn)
+
 (* The lowering pane's vocabulary, from [Lowering_key] alone: the page keeps no
    second copy of a family or variant name. Only the families whose artifact is
    text today are offered (alphabetical); each lists its default first, then the
@@ -719,6 +742,7 @@ let () =
         ("buildLowering", Js.Unsafe.inject (Js.wrap_callback build_lowering));
         ( "buildLoweringSummary",
           Js.Unsafe.inject (Js.wrap_callback build_lowering_summary) );
+        ("buildNodeInfo", Js.Unsafe.inject (Js.wrap_callback build_node_info));
       |]
   in
   let lowering =

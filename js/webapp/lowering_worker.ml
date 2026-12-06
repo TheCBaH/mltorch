@@ -108,6 +108,22 @@ let bundle ~dialect ~limits ~options ~bytes =
           Ok b
       | Error _ as e -> e)
 
+(* The same one-entry shape for the pane-only node metadata: the first
+   selection on a model pays for one session export, the rest are lookups. A
+   failure is not remembered. *)
+let node_info_memo = ref None
+
+let node_info ~limits ~options ~bytes =
+  let digest = Digest.string bytes in
+  match !node_info_memo with
+  | Some (d, o, l, t) when d = digest && o = options && l = limits -> Ok t
+  | _ -> (
+      match Me_export.node_info_table ~limits ~options ~bytes with
+      | Ok t ->
+          node_info_memo := Some (digest, options, limits, t);
+          Ok t
+      | Error _ as e -> e)
+
 let post wire =
   let message =
     match wire.Me_response.Wire.payload with
@@ -177,7 +193,7 @@ let handle event =
       <> 0
     then raise Exit;
     let result =
-      Me_export.handle ~lower ~summary ~bundle ~emit request
+      Me_export.handle ~lower ~summary ~bundle ~node_info ~emit request
         ~bytes:(Buffer.to_string (Js.Unsafe.coerce bytes) ~len:bytes_length)
     in
     match

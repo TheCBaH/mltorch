@@ -33,7 +33,7 @@ print/eval/transform/to4d — and is driven directly in
 
   $ for m in dim-absent dim-pos dim-neg vit-rank5 count-mismatch over-limit graph-list; do
   >   printf '%-16s ' "$m"
-  >   if ../bin/native_graph.exe visualize --model u-$m.json >/dev/null 2>err.txt; then
+  >   if ../bin/native_graph.exe visualize --node-info inline --model u-$m.json >/dev/null 2>err.txt; then
   >     echo lowered
   >   else
   >     head -1 err.txt
@@ -59,7 +59,7 @@ represents it happily — `dim=0` on a rank-five tensor is an ordinary `T`-axis
 unbind — and only the Native4D row goes unavailable.
 
   $ caps() {
-  >   ../bin/native_graph.exe visualize --model "$1" --output "$2" 2>/dev/null
+  >   ../bin/native_graph.exe visualize --node-info inline --model "$1" --output "$2" 2>/dev/null
   >   ./cram_probe.exe brief "$2"
   > }
   $ caps u-dim-neg.json neg.json

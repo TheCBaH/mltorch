@@ -70,6 +70,14 @@ module Summary = struct
   }
 end
 
+module Node_info = struct
+  type t = {
+    id : Me_request.Request_id.t;
+    key : Me_request.Node_info_key.t;
+    json : string;
+  }
+end
+
 module Failed = struct
   type t = {
     id : Me_request.Request_id.t;
@@ -88,6 +96,7 @@ module Handle_result = struct
     | Artifact of Artifact.t
     | Delta of Delta.t
     | Failed of Failed.t
+    | Node_info of Node_info.t
     | Session of Session.t
     | Summary of Summary.t
 end
@@ -97,6 +106,7 @@ module Final = struct
     | Artifact of Artifact.t
     | Delta of Delta.t
     | Failed of Failed.t
+    | Node_info of Node_info.t
     | Protocol_failure of Protocol_failure.t
     | Session of Session.t
     | Summary of Summary.t
@@ -105,6 +115,7 @@ module Final = struct
     | Handle_result.Artifact a -> Artifact a
     | Handle_result.Delta d -> Delta d
     | Handle_result.Failed f -> Failed f
+    | Handle_result.Node_info n -> Node_info n
     | Handle_result.Session s -> Session s
     | Handle_result.Summary s -> Summary s
 end
@@ -138,10 +149,19 @@ module Meta = struct
     }
   end
 
+  module Node_info = struct
+    type t = {
+      id : Me_request.Request_id.t;
+      key : Me_request.Node_info_key.t;
+      bytes : int;
+    }
+  end
+
   type t =
     | Artifact of Artifact.t
     | Delta of Delta.t
     | Failed of Failed.t
+    | Node_info of Node_info.t
     | Protocol_failure of Protocol_failure.t
     | Progress of Progress.t
     | Session of Session.t
@@ -151,6 +171,7 @@ module Meta = struct
     | Artifact _ -> "artifact"
     | Delta _ -> "delta"
     | Failed _ -> "failed"
+    | Node_info _ -> "node_info"
     | Protocol_failure _ -> "protocol_failure"
     | Progress _ -> "progress"
     | Session _ -> "session"
@@ -163,7 +184,20 @@ module Meta = struct
      and no stable field layout. *)
   let jsont =
     Jsont.Object.map ~kind:"responseMeta"
-      (fun kind id phase done_ total limits key lowering summary bytes error ->
+      (fun
+        kind
+        id
+        phase
+        done_
+        total
+        limits
+        key
+        lowering
+        node_info
+        summary
+        bytes
+        error
+      ->
         let need what = function
           | Some v -> v
           | None ->
@@ -200,6 +234,13 @@ module Meta = struct
                 key = need "summary" summary;
                 bytes = need "bytes" bytes;
               }
+        | "node_info" ->
+            Node_info
+              {
+                Node_info.id = need "id" id;
+                key = need "nodeInfo" node_info;
+                bytes = need "bytes" bytes;
+              }
         | "delta" ->
             Delta
               {
@@ -225,6 +266,7 @@ module Meta = struct
       | Artifact a -> Some a.Artifact.id
       | Delta d -> Some d.Delta.id
       | Summary s -> Some s.Summary.id
+      | Node_info n -> Some n.Node_info.id
       | Failed f -> Some f.Failed.id
       | Protocol_failure _ -> None)
     |> Jsont.Object.opt_mem "phase" Phase.jsont ~enc:(function
@@ -251,6 +293,10 @@ module Meta = struct
          | Artifact a -> Some a.Artifact.key
          | Failed f -> f.Failed.lowering
          | _ -> None)
+    |> Jsont.Object.opt_mem "nodeInfo" Me_request.Node_info_key.jsont
+         ~enc:(function
+         | Node_info n -> Some n.Node_info.key
+         | _ -> None)
     |> Jsont.Object.opt_mem "summary" Me_request.Summary_wire.jsont
          ~enc:(function
          | Summary s -> Some s.Summary.key
@@ -263,6 +309,7 @@ module Meta = struct
       | Delta d -> Some d.Delta.bytes
       | Artifact a -> Some a.Artifact.bytes
       | Summary s -> Some s.Summary.bytes
+      | Node_info n -> Some n.Node_info.bytes
       | _ -> None)
     |> Jsont.Object.opt_mem "error" Me_limits.Diagnostic.jsont ~enc:(function
       | Failed f -> Some f.Failed.error
@@ -359,6 +406,15 @@ module Wire = struct
                bytes = String.length s.Summary.json;
              })
           (Some s.Summary.json)
+    | Final.Node_info n ->
+        wrap ~max_meta_bytes
+          (Meta.Node_info
+             {
+               Meta.Node_info.id = n.Node_info.id;
+               key = n.Node_info.key;
+               bytes = String.length n.Node_info.json;
+             })
+          (Some n.Node_info.json)
     | Final.Failed f -> wrap ~max_meta_bytes (Meta.Failed f) None
     | Final.Protocol_failure p ->
         wrap ~max_meta_bytes (Meta.Protocol_failure p) None

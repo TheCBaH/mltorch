@@ -71,6 +71,25 @@ const askSummary = async (metric, dialect = 'native') => {
   return { ...final, elapsed };
 };
 const artifactOf = (final) => JSON.parse(new TextDecoder().decode(final.payload));
+/* One stage node's pane-only metadata, as the node pane asks for it. */
+const askNodeInfo = async (graph, node) => {
+  const id = `0f8fad5b-d9cb-469f-a165-70867728950e-${counter++}`;
+  const built = mltorch.request.buildNodeInfo({
+    id, options: {}, nodeInfo: { graph, node },
+    source: { name: 'model.json', bytes: String(bytes.length), kind: 'local' },
+  });
+  assert.equal(built.ok, true, built.error);
+  const seen = replies.length;
+  const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
+  const started = performance.now();
+  await globalThis.onmessage({ data: { request: built.request, bytes: copy } });
+  const elapsed = performance.now() - started;
+  const final = replies.slice(seen).map((r) => ({ meta: JSON.parse(r.meta), payload: r.payload }))
+    .find((r) => r.meta.kind !== 'progress');
+  assert.ok(final, 'the worker answered');
+  assert.equal(final.meta.id, id);
+  return { ...final, elapsed };
+};
 
 test('node 0 of mobilenetv2_050 lowers to the JavaScript the CLI prints', async () => {
   const first = await ask(0, 'js');
@@ -134,6 +153,25 @@ test('a summary request answers one metric of every node, timed', async () => {
     timings[metric] = `${(r.elapsed / 1000).toFixed(1)}s`;
   }
   console.log(`summary timings (memoized bundle) ${JSON.stringify(timings)}`);
+});
+
+test('node info answers a stage node, the second from the memo', async () => {
+  const first = await askNodeInfo('g/native/001', 'n0');
+  assert.equal(first.meta.kind, 'node_info', JSON.stringify(first.meta));
+  const doc = JSON.parse(new TextDecoder().decode(first.payload));
+  assert.equal(doc.graph, 'g/native/001');
+  assert.equal(doc.node, 'n0');
+  assert.ok(doc.attrs.some((a) => a.key === 'params'), 'an operator has params');
+  assert.ok(doc.outputs.some((m) => m.attrs.some((a) => a.key === 'tensor_id')), 'its output has a tensor id');
+  // The default options export the canonical stage only.
+  const second = await askNodeInfo('g/native/001', 'n415');
+  assert.equal(second.meta.kind, 'node_info', JSON.stringify(second.meta));
+  assert.equal(JSON.parse(new TextDecoder().decode(second.payload)).node, 'n415');
+  const absent = await askNodeInfo('g/native/001', 'n99999');
+  assert.equal(absent.meta.kind, 'failed');
+  assert.equal(absent.meta.error.code, 'unsupported_detail_key');
+  console.log(`node info: first ${(first.elapsed / 1000).toFixed(1)}s, memoized ${(second.elapsed / 1000).toFixed(2)}s`);
+  assert.ok(second.elapsed < first.elapsed, 'the second answer came from the memo');
 });
 
 test('a Native4D summary has no Coral estimate', async () => {

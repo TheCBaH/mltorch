@@ -460,3 +460,49 @@ export function renderLoweringAction(container, index, selection, onAction) {
   button.addEventListener('click', () => onAction(selection.nodeId, dialect));
   container.append(button);
 }
+
+/* The selected stage node's pane-only metadata, which the session no longer
+ * carries: `state` is `{ graph, node, state: 'loading'|'ready'|'error', attrs,
+ * outputs, message }` for the node last asked about, or null. Hidden unless the
+ * selection is a node of a stage view. */
+export function isStageSelection(index, selection) {
+  const view = selection ? index?.viewByGraph?.get(selection.graphId) : null;
+  return typeof view?.kind === 'string' && view.kind.startsWith('stage:');
+}
+
+const attrText = (value) => (typeof value === 'string' ? value : JSON.stringify(value));
+
+export function renderNodeInfo(container, index, selection, state) {
+  container.replaceChildren();
+  if (!isStageSelection(index, selection)) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  container.append(el('p', `Node details: ${selection.nodeId}`, 'note'));
+  const mine = state && state.graph === selection.graphId && state.node === selection.nodeId ? state : null;
+  if (!mine || mine.state === 'loading') {
+    container.append(el('p', 'Loading node details…', 'note'));
+    return;
+  }
+  if (mine.state === 'error') {
+    container.append(el('p', `Node details unavailable: ${mine.message}`, 'note'));
+    return;
+  }
+  const rows = [
+    ...mine.attrs.map((a) => [a.key, attrText(a.value)]),
+    ...mine.outputs.flatMap((m) => m.attrs.map((a) => [`output ${m.id}: ${a.key}`, a.value])),
+  ];
+  if (rows.length === 0) {
+    container.append(el('p', 'No further details.', 'note'));
+    return;
+  }
+  const list = el('dl', null, 'node-info');
+  for (const [key, value] of rows) {
+    list.append(el('dt', key));
+    const dd = el('dd');
+    dd.append(el('pre', value));
+    list.append(dd);
+  }
+  container.append(list);
+}

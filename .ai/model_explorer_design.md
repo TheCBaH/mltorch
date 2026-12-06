@@ -1048,7 +1048,11 @@ capability table accepts, so it cannot show `propagate` carrying forward somethi
 native_graph visualize --model MODEL.json|MODEL.pt2   (--pt2 is an alias)
     [--output SESSION.json] [--format session|collections]
     [--limits untrusted|small] [--fold] [--constants explicit|grouped]
+    [--node-info on-demand|inline]
 ```
+
+`--node-info` (default `on-demand`) is §22's: whether the stage nodes' pane-only metadata
+is left out, as the browser receives it, or appended back for an offline reader.
 
 `--constants` (default `explicit`) is §21's flag, not this section's — a constant
 boundary's namespace, moved into its consumers' or left as the exporter emits it.
@@ -1326,12 +1330,13 @@ real model can be too big and that is a bound doing its job — and an invariant
 Generated JavaScript is **not** part of the session: the `generated_js` option, its
 capability row and the `out<i>` attributes were retired when the lowering inspector landed.
 The same text is requested per node by the lowering pane, from its own worker
-(`lowering_worker.js`, started on first open; the session worker stays `worker.js`) — see the
+(`lowering_worker.js`, started by the first node selection — §22 — or the first pane open;
+the session worker stays `worker.js`) — see the
 `.ai/` docs on the lowering inspector and on generated JavaScript (superseded, kept for the
 pass-naming mechanism and the CLI section).
 
-The lowering worker answers two request kinds, both over its one-entry memo of the
-canonical bundle, which is keyed on the dialect as well as the source: a per-node
+The lowering worker answers three request kinds. A node-info request is §22's; the other
+two are both over its one-entry memo of the canonical bundle, which is keyed on the dialect as well as the source: a per-node
 `Build_lowering` (an artifact) and a whole-graph `Build_lowering_summary` (one
 `Lowering_key.Metric` of every invocation, as `{metric, values: {nodeId: number|null}}`
 for a node data provider). A summary is bounded by the session's own
@@ -2157,3 +2162,46 @@ round-trip and `Coordinator` behavior against fakes); and a `webapp.spec.ts` sec
 proving, against the real built app, that toggling sends no worker message, never shows
 two visualizer slots at once, and survives history back/forward and a direct reload of
 the `constants=explicit` URL.
+
+---
+
+## 22. Pane-only node metadata — `Me_node_info`
+
+**The session carries what the renderer draws, searches or links by; the rest is
+fetched per selected node.** A stage graph's nodes used to carry everything the side
+pane might show: a Stage value's printed `body`, an operator's `params`, each output's
+`tensor_id`, the source graph's ATen arguments. On the catalogue's larger models that was
+over a third of the session (`csatv2`: `body` 471 kB, `params` 260 kB, `tensor_id`
+160 kB of 4.18 MB) — and it scaled the one document the element holds, at ~35–65 MiB of
+renderer memory per MB. `Me_node_info.split` takes it out of every graph a `Stage` view
+names (the flow and expression graphs are untouched), **before** the expression graphs
+are fitted, so the bytes it frees are room for them: `csatv2`'s omitted operators went
+from 776 to 191 of 979, `convit_tiny`'s session from 3.48 to 2.78 MB.
+
+**An eager allowlist, not a pane-only list.** A node keeps `canonical_native_node` and
+`canonical_output_slot` (`Me_detail.apply` links by them); an output keeps `dtype` and
+`shape` (shown and searched). Everything else defaults to the pane, so new metadata cannot
+silently grow the session. A key-only rule could not have been a pane-only list anyway:
+pt2's `size` argument and a Stage value's `size` share a name.
+
+**The answer is a lookup in what was split off, not a re-derivation.** A node-info request
+(`Me_request.Node_info_key` `{graph; node}`, the session's own ids, each within
+`max_id_bytes`) is answered by `Me_export.handle` from `session_and_node_info`'s table, so
+it cannot disagree with what the session would have carried. A node no stage graph has is
+`` `Unknown_node ``, on the wire as `unsupported_detail_key` (a node's details are a detail
+of the session; no new wire code). The answer is bounded by `max_detail_bytes`.
+
+**Served by the lowering worker, from a one-entry memo.** The session worker is
+terminated after every transaction, so it cannot remember anything; the lowering worker is
+kept and already memoizes per source digest. The memo is the whole table, keyed on digest,
+options and limits, so the first selection on a model pays one export (2.0 s for
+`mobilenetv2_050` under node) and the rest are lookups (0.02 s). That is why a
+**selection** now spawns the lowering worker, where before only opening the lowering pane
+did. A summary cancelled mid-run terminates that worker; a posted node-info request is
+asked again of the fresh one, as a pane request is.
+
+**The CLI keeps one code path and offers the inverse.** `visualize` emits what the browser
+receives; `--node-info inline` appends the table back (`Me_node_info.inline`, which
+`split` undoes exactly — `me_export_test`) for a reader of the file alone, bounded by the
+hard session ceiling since it is larger than the profile's session. The crams that read
+node attributes (`me_group*`, `unbind_native`) use it.

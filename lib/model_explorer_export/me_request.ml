@@ -228,6 +228,26 @@ module Summary_wire = struct
     |> Jsont.Object.finish
 end
 
+module Node_info_key = struct
+  type t = { graph : string; node : string }
+  type invalid = [ `Node_info_key_too_long ]
+
+  let pp_invalid fmt : [< invalid ] -> unit = function
+    | `Node_info_key_too_long -> Fmt.string fmt "node-info key is too long"
+
+  let validate ~limits t =
+    let max = limits.Me_limits.Limits.max_id_bytes in
+    if String.length t.graph > max || String.length t.node > max then
+      Err.fail (`Invalid_node_info_key `Node_info_key_too_long)
+    else Err.return ()
+
+  let jsont =
+    Jsont.Object.map ~kind:"nodeInfoKey" (fun graph node -> { graph; node })
+    |> Jsont.Object.mem "graph" Jsont.string ~enc:(fun t -> t.graph)
+    |> Jsont.Object.mem "node" Jsont.string ~enc:(fun t -> t.node)
+    |> Jsont.Object.finish
+end
+
 (* --- where the bytes came from ------------------------------------------ *)
 
 module Source = struct
@@ -439,15 +459,27 @@ module Request = struct
     }
   end
 
+  module Build_node_info = struct
+    type t = {
+      id : Request_id.t;
+      source : Source.t;
+      options : Options.t;
+      limits : Me_limits.Wire_limits.t;
+      node_info : Node_info_key.t;
+    }
+  end
+
   type t =
     | Build_detail of Build_detail.t
     | Build_lowering of Build_lowering.t
     | Build_lowering_summary of Build_lowering_summary.t
+    | Build_node_info of Build_node_info.t
     | Build_session of Build_session.t
 
   type error =
     [ `Invalid_detail_key of Detail_key.invalid
     | `Invalid_limits of Me_limits.error
+    | `Invalid_node_info_key of Node_info_key.invalid
     | `Invalid_options
     | `Invalid_source of Source.Invalid.t
     | `Malformed_request_id ]
@@ -455,6 +487,7 @@ module Request = struct
   let pp_error fmt : [< error ] -> unit = function
     | `Invalid_detail_key i -> Detail_key.pp_invalid fmt i
     | `Invalid_limits e -> Me_limits.pp_error fmt e
+    | `Invalid_node_info_key i -> Node_info_key.pp_invalid fmt i
     | `Invalid_options ->
         Fmt.string fmt "a request must ask for at least one stage"
     | `Invalid_source i -> Source.pp_invalid fmt i
@@ -497,42 +530,67 @@ module Request = struct
     Build_lowering_summary
       { Build_lowering_summary.id; source; options; limits; summary }
 
+  let build_node_info ~id ~source ~options ~limits ~node_info =
+    let open Err.Syntax in
+    let* () = revalidate ~limits ~source ~key:None in
+    let+ () =
+      Node_info_key.validate
+        ~limits:(Me_limits.Wire_limits.limits limits)
+        node_info
+    in
+    Build_node_info { Build_node_info.id; source; options; limits; node_info }
+
   let id = function
     | Build_detail d -> d.Build_detail.id
     | Build_lowering l -> l.Build_lowering.id
     | Build_lowering_summary l -> l.Build_lowering_summary.id
+    | Build_node_info n -> n.Build_node_info.id
     | Build_session s -> s.Build_session.id
 
   let epoch t = Request_id.epoch (id t)
 
   let key = function
     | Build_detail d -> Some d.Build_detail.key
-    | Build_lowering _ | Build_lowering_summary _ | Build_session _ -> None
+    | Build_lowering _ | Build_lowering_summary _ | Build_node_info _
+    | Build_session _ ->
+        None
 
   let lowering = function
     | Build_lowering l -> Some l.Build_lowering.lowering
-    | Build_detail _ | Build_lowering_summary _ | Build_session _ -> None
+    | Build_detail _ | Build_lowering_summary _ | Build_node_info _
+    | Build_session _ ->
+        None
 
   let summary = function
     | Build_lowering_summary l -> Some l.Build_lowering_summary.summary
-    | Build_detail _ | Build_lowering _ | Build_session _ -> None
+    | Build_detail _ | Build_lowering _ | Build_node_info _ | Build_session _ ->
+        None
+
+  let node_info = function
+    | Build_node_info n -> Some n.Build_node_info.node_info
+    | Build_detail _ | Build_lowering _ | Build_lowering_summary _
+    | Build_session _ ->
+        None
 
   let limits = function
     | Build_detail d -> d.Build_detail.limits
     | Build_lowering l -> l.Build_lowering.limits
     | Build_lowering_summary l -> l.Build_lowering_summary.limits
+    | Build_node_info n -> n.Build_node_info.limits
     | Build_session s -> s.Build_session.limits
 
   let source = function
     | Build_detail d -> d.Build_detail.source
     | Build_lowering l -> l.Build_lowering.source
     | Build_lowering_summary l -> l.Build_lowering_summary.source
+    | Build_node_info n -> n.Build_node_info.source
     | Build_session s -> s.Build_session.source
 
   let options = function
     | Build_detail d -> d.Build_detail.options
     | Build_lowering l -> l.Build_lowering.options
     | Build_lowering_summary l -> l.Build_lowering_summary.options
+    | Build_node_info n -> n.Build_node_info.options
     | Build_session s -> s.Build_session.options
 
   (* STAGED. Jsont decodes an object's fields independently, but [Source.create]
@@ -543,28 +601,41 @@ module Request = struct
      that happen to agree. *)
   let jsont =
     Jsont.Object.map ~kind:"request"
-      (fun id limits lowering options source key summary ->
-        match (key, lowering, summary) with
-        | Some _, Some _, _ | Some _, _, Some _ | _, Some _, Some _ ->
-            Jsont.Error.msgf Jsont.Meta.none
-              "a request names one of a detail key, a lowering key and a \
-               summary key"
-        | _ ->
-            or_jsont pp_error
-              (let open Err.Syntax in
-               let* id = Request_id.of_string id in
-               match (key, lowering, summary) with
-               | Some key, _, _ ->
-                   build_detail ~id ~source ~options ~limits ~key
-               | None, Some lowering, _ ->
-                   build_lowering ~id ~source ~options ~limits ~lowering
-               | None, None, Some summary ->
-                   build_lowering_summary ~id ~source ~options ~limits ~summary
-               | None, None, None -> build_session ~id ~source ~options ~limits))
+      (fun id limits lowering node_info options source key summary ->
+        let named =
+          List.length
+            (List.filter Fun.id
+               [
+                 Option.is_some key;
+                 Option.is_some lowering;
+                 Option.is_some node_info;
+                 Option.is_some summary;
+               ])
+        in
+        if named > 1 then
+          Jsont.Error.msgf Jsont.Meta.none
+            "a request names one of a detail key, a lowering key, a node-info \
+             key and a summary key"
+        else
+          or_jsont pp_error
+            (let open Err.Syntax in
+             let* id = Request_id.of_string id in
+             match (key, lowering, node_info, summary) with
+             | Some key, _, _, _ ->
+                 build_detail ~id ~source ~options ~limits ~key
+             | None, Some lowering, _, _ ->
+                 build_lowering ~id ~source ~options ~limits ~lowering
+             | None, None, Some node_info, _ ->
+                 build_node_info ~id ~source ~options ~limits ~node_info
+             | None, None, None, Some summary ->
+                 build_lowering_summary ~id ~source ~options ~limits ~summary
+             | None, None, None, None ->
+                 build_session ~id ~source ~options ~limits))
     |> Jsont.Object.mem "id" Jsont.string ~enc:(fun t ->
         Request_id.to_string (id t))
     |> Jsont.Object.mem "limits" Me_limits.Wire_limits.jsont ~enc:limits
     |> Jsont.Object.opt_mem "lowering" Lowering_wire.jsont ~enc:lowering
+    |> Jsont.Object.opt_mem "nodeInfo" Node_info_key.jsont ~enc:node_info
     |> Jsont.Object.mem "options" Options.jsont ~enc:options
     |> Jsont.Object.mem "source" Source.jsont ~enc:source
     |> Jsont.Object.opt_mem "key" Detail_key.jsont ~enc:key

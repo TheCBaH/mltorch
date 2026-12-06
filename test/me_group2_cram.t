@@ -14,7 +14,7 @@ that drops it and re-derives the default.
 
   $ ./cram_probe.exe fixture group2
 
-  $ ../bin/native_graph.exe visualize --model group2.json --output session.json
+  $ ../bin/native_graph.exe visualize --node-info inline --model group2.json --output session.json
 
 The complete capability vector. Native4D is available: every weight here is
 already rank 4, so none needs the Const-SSA folding resnet18 needs (and this

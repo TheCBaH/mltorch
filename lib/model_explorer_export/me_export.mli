@@ -63,6 +63,8 @@ type error =
   | `Summary of Me_summary.error
     (** a whole-graph summary with more nodes than the overlay ceiling *)
   | `Too_large of int64  (** the byte count offered *)
+  | `Unknown_node
+    (** a node-info request naming no node of a stage graph of this session *)
   | `Unrecognised_format
   | `Unsupported_detail_key
     (** a detail request naming a value this model does not produce — or one it
@@ -110,7 +112,26 @@ val session :
     A model this repository cannot LOWER is not an error here: the exported
     program decoded, which is the whole of what [Graph_stage Source] claims, so
     the result is a successful session whose capabilities say what is missing
-    and why. Only a [Me_classify.Fatal] row fails. *)
+    and why. Only a [Me_classify.Fatal] row fails.
+
+    Its stage graphs carry only the eager node metadata; the rest is served per
+    node ({!session_and_node_info}). *)
+
+val session_and_node_info :
+  limits:Me_limits.Limits.t ->
+  options:Options.t ->
+  bytes:string ->
+  (Me_session.Session.t * Me_node_info.Table.t, [> error ]) Err.t
+(** {!session}, with the pane-only node metadata its stage graphs no longer
+    carry ({!Me_node_info.split}): what a node-info request answers from. *)
+
+val node_info_table :
+  limits:Me_limits.Limits.t ->
+  options:Options.t ->
+  bytes:string ->
+  (Me_node_info.Table.t, [> error ]) Err.t
+(** The second half of {!session_and_node_info}: [handle]'s default [node_info].
+*)
 
 val session_with_empty_caches :
   empty_caches:(Native_interp.Empty_cache_report.t -> unit) option ->
@@ -184,6 +205,11 @@ val handle :
     options:Options.t ->
     bytes:string ->
     (Loop_ir.Loop_bundle.t, error) Err.t) ->
+  ?node_info:
+    (limits:Me_limits.Limits.t ->
+    options:Options.t ->
+    bytes:string ->
+    (Me_node_info.Table.t, error) Err.t) ->
   emit:(Me_response.Progress.t -> unit) ->
   Me_request.Request.t ->
   bytes:string ->
@@ -217,6 +243,12 @@ val handle :
     answers many requests about one model passes a one-entry memo of it: the
     function is pure in its arguments, so a cache keyed on all of them cannot be
     stale.
+
+    [node_info] is where a node-info request gets the pane-only metadata table
+    ({!session_and_node_info}); it defaults to building it. The lowering worker
+    passes a one-entry memo, as for [bundle], so only the first selection on a
+    model pays for the export. An absent node is [`Unknown_node]; the answer is
+    bounded by [max_detail_bytes].
 
     The request carries no separate identity: [id] is a field of the request, so
     a response cannot name one request in its id and another beside it. *)

@@ -200,6 +200,22 @@ let constants_arg =
         Me_group_constants.Explicit
     & info [ "constants" ] ~doc)
 
+let node_info_arg =
+  let doc =
+    "Where a stage node's pane-only metadata goes (an operator's $(b,params), \
+     a value's $(b,body), each output's $(b,tensor_id), ...): $(b,on-demand) \
+     (the default) leaves it out of the session, as the browser receives it \
+     and fetches it per selected node; $(b,inline) appends it back onto each \
+     node, for a reader of the file alone. An inline document is bounded by \
+     the hard session ceiling rather than the profile's."
+  in
+  Arg.(
+    value
+    & opt
+        (Arg.enum [ ("inline", `Inline); ("on-demand", `On_demand) ])
+        `On_demand
+    & info [ "node-info" ] ~doc)
+
 let model_arg =
   let doc = "Path to the model: a .pt2 archive or an exported model.json." in
   Arg.(

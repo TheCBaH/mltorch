@@ -14,7 +14,7 @@ only Model Explorer evidence, and will remain so until the decomposition
 
   $ ./cram_probe.exe fixture group8
 
-  $ ../bin/native_graph.exe visualize --model group8.json --output session.json
+  $ ../bin/native_graph.exe visualize --node-info inline --model group8.json --output session.json
 
 The complete capability vector: every stage available, Native4D included.
 This graph's batch is D = 1 -- SDPA's batch axis genuinely is D (heads are on

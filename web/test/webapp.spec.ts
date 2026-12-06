@@ -852,18 +852,37 @@ async function selectCanonicalNode(page: Page, nodeId: string) {
 const paneText = (page: Page, side = 'left') => page.locator(`#code-pane .code-column[data-side="${side}"] .code-text`);
 const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key);
 
+test('the node pane shows on selection what the session leaves out', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await expect(page.locator('#node-info')).toBeHidden();
+  // An operator's params and its output's tensor id are not in the session;
+  // the pane asks the worker for them when the node is selected.
+  await selectCanonicalNode(page, 'n0');
+  await expect(page.locator('#node-info')).toContainText('params', { timeout: 120_000 });
+  await expect(page.locator('#node-info')).toContainText('output 0: tensor_id');
+  // A second node is answered from the worker's memo.
+  await selectCanonicalNode(page, 'n415');
+  await expect(page.locator('#node-info')).toContainText('Node details: n415');
+  await expect(page.locator('#node-info dl')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#error')).toBeHidden();
+});
+
 test('the lowering pane: select, open, switch family, compare, reload, history', async ({ page }) => {
   test.setTimeout(240_000);
   await page.addInitScript(COUNT_LOWERING_WORKERS);
   await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
   await loaded(page);
   await expect(page.locator('#code-pane')).toBeHidden();
-  expect(await loweringWorkers(page), 'no lowering worker before the pane opens').toBe(0);
+  expect(await loweringWorkers(page), 'no lowering worker before a selection').toBe(0);
 
-  // Selecting offers the action and starts nothing.
+  // Selecting offers the action and opens no pane. It does start the lowering
+  // worker: the node pane's metadata is answered there, from its memo.
   await selectCanonicalNode(page, 'n0');
   await expect(page.locator('#lowering-action .flow-action')).toHaveText('Show lowering');
-  expect(await loweringWorkers(page), 'selection alone spawned the worker').toBe(0);
+  await expect(page.locator('#code-pane')).toBeHidden();
+  expect(await loweringWorkers(page), 'selection spawned more than the one worker').toBe(1);
   expect(param(page, 'lower')).toBeNull();
 
   await page.locator('#lowering-action .flow-action').click();

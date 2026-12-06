@@ -72,6 +72,14 @@ module Summary : sig
   }
 end
 
+module Node_info : sig
+  type t = {
+    id : Me_request.Request_id.t;
+    key : Me_request.Node_info_key.t;
+    json : string;  (** an encoded {!Me_node_info.Info.t} *)
+  }
+end
+
 module Failed : sig
   type t = {
     id : Me_request.Request_id.t;
@@ -101,6 +109,7 @@ module Handle_result : sig
     | Artifact of Artifact.t
     | Delta of Delta.t
     | Failed of Failed.t
+    | Node_info of Node_info.t
     | Session of Session.t
     | Summary of Summary.t
         (** What a handler may return: narrower than {!Final.t} by one
@@ -116,6 +125,7 @@ module Final : sig
     | Artifact of Artifact.t
     | Delta of Delta.t
     | Failed of Failed.t
+    | Node_info of Node_info.t
     | Protocol_failure of Protocol_failure.t
     | Session of Session.t
     | Summary of Summary.t
@@ -169,10 +179,19 @@ module Meta : sig
     }
   end
 
+  module Node_info : sig
+    type t = private {
+      id : Me_request.Request_id.t;
+      key : Me_request.Node_info_key.t;
+      bytes : int;
+    }
+  end
+
   type t = private
     | Artifact of Artifact.t
     | Delta of Delta.t
     | Failed of Failed.t
+    | Node_info of Node_info.t
     | Protocol_failure of Protocol_failure.t
     | Progress of Progress.t
     | Session of Session.t

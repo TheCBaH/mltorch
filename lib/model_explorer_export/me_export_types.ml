@@ -50,6 +50,7 @@ type error =
   | `Source_view of Me_source.error
   | `Summary of Me_summary.error
   | `Too_large of int64
+  | `Unknown_node
   | `Unrecognised_format
   | `Unsupported_detail_key
   | `Value_graph of Me_kernel.error
@@ -81,6 +82,7 @@ let pp_error fmt : [< error ] -> unit = function
   | `Source_view e -> Me_source.pp_error fmt e
   | `Summary e -> Me_summary.pp_error fmt e
   | `Too_large n -> Fmt.pf fmt "%Ld bytes is over the ceiling" n
+  | `Unknown_node -> Fmt.string fmt "the key names no node of a stage graph"
   | `Unrecognised_format ->
       Fmt.string fmt "not a zip archive and not a JSON object"
   | `Unsupported_detail_key ->
@@ -102,7 +104,9 @@ let diagnostic_code : [< error ] -> Me_limits.Diagnostic.Code.t =
   | `Unrecognised_format ->
       Code.Invalid_source
   | `Document_too_large | `Too_large _ -> Code.Over_limit
-  | `Unsupported_detail_key -> Code.Unsupported_detail_key
+  (* A node-info key is a detail of a stage node; its absence is the same
+     fact about the request as a detail key's. *)
+  | `Unknown_node | `Unsupported_detail_key -> Code.Unsupported_detail_key
   | `Bundle _ | `Kernel _ | `Lowering _ | `Lowering_not_provided | `Native4d _
   | `Native4d_bundle _ ->
       Code.Internal
