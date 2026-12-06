@@ -89,14 +89,23 @@ able to fail (the `round32 (Float.fma ..)` shortcut differs on the same sample).
 instance's `FAST` pieces): `pow2_int` for an integer `|n| <= 126` and
 `trunc_small` for `|x| < 2^23` (a zero result may be `-0`) replace the 2^n
 ladder (about 40 operations and a division per factor) and the add/subtract
-truncation. The call sites prove the contracts. `k` comes from a second clamp
-that sends a NaN to the lower bound and equals the first clamp elsewhere, so
-`|t +- 0.5| < 151` and `k1`, `k2` lie in [-75, 64]. A `-0` from `trunc_small`
-arises only for an argument in (-1, 0), where `xc` is nonzero and the powers
-are 1, so the bits are unchanged. `log`, `sin` and `cos` keep the reference
-truncation: their arguments have no bounding clamp. A piece must not fail
-outside its contract, which is why a NaN is kept away by the clamp rather than
-by the piece. The reference construction of `pow2_int` is
+truncation. The call sites prove the contracts. For every non-NaN `x`,
+`|t +- 0.5| < 151`. The fast form splits `k` differently: `k1` is `k / 2`
+rounded to an integer by adding and subtracting `1.5 * 2^23` (no second
+truncation), `k2 = k - k1`, both in [-75, 64]; `y * 2^k1` is exact under
+either split (`y` in [0.7, 1.42]), so the last product rounds the same
+`y * 2^k`. A NaN `x` takes no second clamp: whatever a piece returns for a NaN
+`t` (outside its contract a piece may return anything but must not fail), the
+NaN reaches the result through `xc`, `r` and `y`. Both were the clamp and the
+second `trunc_small` the fast form had at first; on the Coral RTL at LMUL 4
+they were 11.5% of tanh GELU's kernel (18,493 to 16,363 cycles, 2x160 / 1x67 /
+1x33 summed). Rounding `t` itself to nearest the same way is not the same
+function: at a `t` an integer and a half it takes the even neighbour where the
+reference goes away from zero, and the exhaustive run differs on ten inputs.
+A `-0` from `trunc_small` arises only for an argument in (-1, 0), where `xc`
+is nonzero and the powers are 1, so the bits are unchanged. `log`, `sin` and
+`cos` keep the reference truncation: their arguments have no bounding clamp.
+The reference construction of `pow2_int` is
 `F32_math.pow2_int32`: `n + 1.5 * 2^23 + 127` holds `n + 127` in its low nine
 bits, and a shift left by 23 puts them in the exponent field (no integer add,
 so no target needs a vector add of i32 lanes). `test/f32_math` checks it over
@@ -107,7 +116,9 @@ point where `k` steps, the clamps, the `-0` region and NaN payloads. A bias of
 prints both forms as C (`truncf` and the bit construction as the pieces),
 compiles them natively and compares `exp` and `erf` over all 2^32 inputs, NaNs
 by their bits: no difference; the bias-128 build differs on 3,258,020,377
-inputs, and the target runs it as a must-fail step. `tanh`, GELU and softmax
+inputs, and the target runs it as a must-fail step. Splitting `k` with
+`2^23` in place of `1.5 * 2^23` (not an integer below zero) differs on
+58,663,846. `tanh`, GELU and softmax
 reach the fast form only through `exp`. Machine IR lowers only the fast form
 (see the Machine IR design record); C, Wasm and JavaScript keep the
 reference.

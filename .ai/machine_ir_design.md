@@ -354,7 +354,7 @@ census slice that will admit it.
   splat to the lanes, every operation lanewise, a select on the lanewise
   mask), so each lane is exactly the scalar sequence. The sequence is always
   `F32_math.Make_fast`: `exp`'s powers of two from their bits (a float add, a
-  bitcast to i32, a shift by 23, a bitcast back) and its truncations as
+  bitcast to i32, a shift by 23, a bitcast back) and its truncation as
   `ftrunc`, the same bits as the reference sequence for every input (the
   exhaustive check is in `test/f32_math`, `make f32.exhaustive`), so there is
   no choice for a planner or a cost model to see. It was an option (default
