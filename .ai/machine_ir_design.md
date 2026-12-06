@@ -769,6 +769,42 @@ planned binary32 pointwise, mask and matmul kernels agree selected, allocated
 and realized (`test/machine_riscv32/rv32_vector_test.ml`, which also counts the
 vector forms), and under qemu (see the RV32 process record).
 
+**Native bfloat16 conversions (Zvfbfmin).** `Rv32_select.program ~bf16` first
+runs `Mir_bf16_legalize` with the target's table of native shapes
+(`Rv32_select.bf16_native`): sixteen lanes filling a group of four at 64-byte
+registers (`Grouped`) or thirty-two filling a group of eight at 128
+(`Grouped8`), over contiguous cells. Every `load.bf16`/`store.bf16` outside
+the table, or whose form the route did not approve, becomes the expanded
+integer sequence again, before `Mir_vsplit` sees it; a single register's four
+lanes is never native. The rest are selected as `Vle_bf16` (`vle16.v` into
+the narrow scratch group, `vfwcvtbf16.f.f.v`) and `Vse_bf16`
+(`vfncvtbf16.f.f.w` into it, `vse16.v`). Both run under the group's own
+configuration, which sets VL (a `vsetvli` by register for thirty-two lanes),
+and switch to half the SEW and LMUL with `vsetvli zero, zero`, which keeps
+VL because the ratio is unchanged; then they restore the group's. The narrow
+group is v24 (m2 or m4), the grouped choices' copy scratch, free within a
+form and declared as the form's scratch so no value sits there on any pool.
+With `Narrow_v_nan_fixup` the store first marks the binary32 source's NaN
+lanes into v0 (`vmfne.vv`: at e16 a binary16 compare would read the bfloat16
+infinity as a NaN), and `vmerge.vxm` writes `0x7FC0` there after narrowing.
+Its v0 scratch constraint also keeps the source group off v0, where the
+compare would overwrite it before the narrowing reads it; dropping it lets
+the allocator put the source there, and qemu shows the lanes wrong. The two
+forms' features are `Zve32f` and `Zvfbfmin`. `Rv32_select.features` collects
+each selected form's own, so a form that legalization expanded asks for
+nothing. The route derives its encoder profile from them:
+`Rv32imf_zve32f_zvfbfwma_ilp32f` exactly when `Zvfbfmin` is present.
+`Rv32_op.bf16_form` reads an artifact's forms back from its selected code.
+Evidence: `test/machine_rivet_riscv32_mir/bf16_native_test.ml` covers every
+set of approved forms at m4 and m8, at VLEN 128 and 1024, special values with
+and without the fixup, and an approved form at a shape no form takes. All of
+it is bitwise under qemu, and the census of each kernel's forms and profile
+shows only the approved forms reached the code. Groups of eight now take
+bfloat16 kernels that were refused while the narrow i16 half had to be a
+value. Mutations: a conversion without its own `vsetvli` traps; dropping the
+fixup's v0 constraint gives wrong lanes; a legalization that admits every
+shape is refused by the splitter.
+
 ## Allocated stage, checking and reference allocation
 
 **Form** (`Mir_phys`): SSA is gone. A location is a register view or a frame

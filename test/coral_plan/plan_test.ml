@@ -27,6 +27,7 @@ let show ~matrix name =
     R.Route.Custom
       {
         R.Custom.name = "planned SSA, generic execution";
+        bf16 = Machine_ir.Mir_bf16.Forms.empty;
         in_place = None;
         plan =
           (fun p ->

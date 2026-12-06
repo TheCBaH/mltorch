@@ -556,15 +556,14 @@ and exec st ~depth frame (i : Mir_op.t Mir_instr.t) =
                   Mir_memory.load st.memory (vaddr acc k) ~bytes:2L
                     ~align:acc.Mir_op.Vaccess.align
                 with
-                | Ok x -> Mir_numeric.f32_of_bf16 x
+                | Ok x -> Mir_bf16.f32_of_bf16 x
                 | Error e -> memory_fault st frame e)))
   | Mir_op.Store_bf16 (acc, v) ->
       Array.iteri
         (fun k x ->
           match
             Mir_memory.store st.memory (vaddr acc k) ~bytes:2L
-              ~align:acc.Mir_op.Vaccess.align
-              (Mir_numeric.bf16_of_f32 x)
+              ~align:acc.Mir_op.Vaccess.align (Mir_bf16.bf16_of_f32 x)
           with
           | Ok () -> ()
           | Error e -> memory_fault st frame e)

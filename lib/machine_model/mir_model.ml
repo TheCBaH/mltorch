@@ -171,7 +171,11 @@ let source ?contractions ?bf16_pairs ?site ?(constant = fun _ -> false)
     in
     Result.map_error
       (fun r -> Reason.Lowering r)
-      (Err.payload (Ml.program ~planning:(Some (planning ~group p)) p))
+      (Err.payload
+         (Ml.program
+            ~bf16:(Mir_model_route.bf16 route)
+            ~planning:(Some (planning ~group p))
+            p))
   in
   let exact () =
     Result.map_error
@@ -260,7 +264,10 @@ let source ?contractions ?bf16_pairs ?site ?(constant = fun _ -> false)
         Result.map_error
           (fun r -> Reason.Lowering r)
           (Err.payload
-             (Ml.program ~planning:(Some (Ml.summary ~target plan)) program))
+             (Ml.program
+                ~bf16:(Mir_model_route.bf16 route)
+                ~planning:(Some (Ml.summary ~target plan))
+                program))
       in
       Ok (l, None, packs)
   | Ssa_backends.Pipeline.Planned _, _ ->

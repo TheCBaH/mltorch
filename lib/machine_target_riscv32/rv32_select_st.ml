@@ -46,6 +46,8 @@ type st = {
   b : (Rv32.op, Rv32.test) Mir_select.t;
   esc : Refusal.t Err.Escape.t;
   mutation : Mutation.t option;
+  bf16 : Mir_bf16.Forms.t;
+      (** the approved bfloat16 forms: a narrowing store's NaN fixup *)
   sites : Mir_failure.Site_entry.t array;
   unlisted : Mir_failure.Unlisted.t;
   fallible : Mir_op.Callee.t -> bool;

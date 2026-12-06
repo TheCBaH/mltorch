@@ -50,6 +50,9 @@ module Custom : sig
     name : string;
     plan : Ssa_ir.Ssa_program.t -> (Ssa_ir.Ssa_program.t, string) result;
         (** Final implementation decisions, before generic MIR lowering. *)
+    bf16 : Machine_ir.Mir_bf16.Forms.t;
+        (** the bfloat16 forms its lowering may emit natively: those its
+            executor is approved for *)
     in_place : Ssa_ir.Ssa_contract.Capability.t option;
         (** what its contraction helpers realize of an output written in place
             ([None]: every product keeps its scratch buffer) *)
@@ -76,6 +79,10 @@ end
 
 val finalize :
   Route.t -> Ssa_ir.Ssa_program.t -> (Ssa_ir.Ssa_program.t, string) result
+
+val bf16 : Route.t -> Machine_ir.Mir_bf16.Forms.t
+(** The bfloat16 forms a route's lowering emits natively: a custom route's own,
+    none on the others. *)
 
 val in_place : Route.t -> Ssa_ir.Ssa_contract.Capability.t option
 (** What a route's contraction helpers realize of an output written in place: a

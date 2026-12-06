@@ -153,22 +153,3 @@ let float_unary (u : Mir_op.Funary.t) x =
   | Mir_op.Funary.Neg -> Float.neg x
   | Mir_op.Funary.Sqrt -> Float.sqrt x
   | Mir_op.Funary.Trunc -> Float.trunc x
-
-(* A bfloat16 cell's binary32 lane: its sixteen bits the high half, so a NaN
-   keeps its bits. *)
-let f32_of_bf16 cell = Int64.shift_left (Int64.logand cell 0xFFFFL) 16
-
-(* A binary32 lane's bfloat16 cell: to nearest, ties to even, on the high half
-   of its bits; a NaN the canonical [0x7FC0]. No finite or infinite lane
-   carries out of 32 bits, since every lane at or past [0xFF800001] is a NaN. *)
-let bf16_of_f32 bits =
-  let bits = Int64.logand bits 0xFFFF_FFFFL in
-  if
-    Int64.equal (Int64.logand bits 0x7F80_0000L) 0x7F80_0000L
-    && not (Int64.equal (Int64.logand bits 0x7F_FFFFL) 0L)
-  then 0x7FC0L
-  else
-    let lsb = Int64.logand (Int64.shift_right_logical bits 16) 1L in
-    Int64.logand
-      (Int64.shift_right_logical (Int64.add bits (Int64.add 0x7FFFL lsb)) 16)
-      0xFFFFL

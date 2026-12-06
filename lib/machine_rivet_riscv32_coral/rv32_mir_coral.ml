@@ -676,6 +676,7 @@ let route ?mutation ?kernel_mutation ?route_mutation ?registers ?engine ?prove
   Route.Route.Custom
     {
       Route.Custom.plan = finalize ?engine ?prove ?stage c;
+      bf16 = Machine_ir.Mir_bf16.Forms.empty;
       in_place =
         (* the RVV helper and the scalar expansion add an epilogue, the Zvt
            helper does not, so a configuration with the matrix engine keeps a

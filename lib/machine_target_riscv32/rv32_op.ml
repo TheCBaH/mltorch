@@ -192,10 +192,31 @@ let ordered = function
   | Vec x -> Rv32_vop.ordered x
   | _ -> false
 
+(* The group a bfloat16 conversion of [n] binary32 lanes holds its sixteen-bit
+   half in: v24, two registers for sixteen lanes and four for thirty-two. The
+   grouped choices allocate nothing there (it is their copy scratch, free
+   within a form); elsewhere the form's clobber keeps values off it. *)
+let bf16_scratch n =
+  Err.or_raise ~pp_error:Rv32_reg.pp_group_error
+    (Rv32_reg.group
+       (if Mir_type.Lanes.to_int n = 32 then Mir_target.Span.Four
+        else Mir_target.Span.Two)
+       (Rv32_reg.Num.of_int 24))
+
 (* The forms whose sequence writes v0 on its way (see [Rv32_mir_form]): a
-   compare's mask, a slide's temporary, the scalar a lane insert slides up. *)
+   compare's mask, a slide's temporary, the scalar a lane insert slides up;
+   and the bfloat16 conversions' narrow group, with v0 for the NaN fixup's
+   mask. *)
 let vector_scratch (x : Rv32_vop.t) =
   match x with
+  | Rv32_vop.Vle_bf16 (n, _) -> [ bf16_scratch n ]
+  | Rv32_vop.Vse_bf16 { fixup; x; _ } ->
+      let n =
+        match Rv32_vop.lanes_of x.Mir_value.ty with
+        | Some n -> n
+        | None -> invalid_arg "Rv32_op.vector_scratch: a bfloat16 store's lanes"
+      in
+      (if fixup then [ Rv32_reg.vector_scratch ] else []) @ [ bf16_scratch n ]
   | Rv32_vop.Vext { first; _ } when Mir_type.Lane.to_int first <> 0 ->
       [ Rv32_reg.vector_scratch ]
   | Rv32_vop.Vfcmp _ | Rv32_vop.Vfredosum _ | Rv32_vop.Vinsert _
@@ -289,7 +310,22 @@ let writes_flags _ = false
 let flags_defined _ = 0L
 let flags_read _ = 0L
 let test_flags_read _ = 0L
-let op_features = function Vec _ -> [ Mir_target.Feature.Zve32f ] | _ -> []
+
+(* The bfloat16 form a selected operation is, if any: what an artifact's
+   recorded forms are read from, after legalization. *)
+let bf16_form = function
+  | Vec (Rv32_vop.Vle_bf16 _) -> Some Mir_bf16.Form.Widen_v
+  | Vec (Rv32_vop.Vse_bf16 { fixup = true; _ }) ->
+      Some Mir_bf16.Form.Narrow_v_nan_fixup
+  | Vec (Rv32_vop.Vse_bf16 { fixup = false; _ }) -> Some Mir_bf16.Form.Narrow_v
+  | _ -> None
+
+let op_features = function
+  | Vec (Rv32_vop.Vle_bf16 _ | Rv32_vop.Vse_bf16 _) ->
+      [ Mir_target.Feature.Zve32f; Mir_target.Feature.Zvfbfmin ]
+  | Vec _ -> [ Mir_target.Feature.Zve32f ]
+  | _ -> []
+
 let imm12 k = Int64.compare k (-2048L) >= 0 && Int64.compare k 2047L <= 0
 let imm20 k = Int64.compare k 0L >= 0 && Int64.compare k 0xFFFFFL <= 0
 let ( let* ) = Result.bind

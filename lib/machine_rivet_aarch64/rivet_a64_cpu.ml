@@ -11,7 +11,7 @@ let flag = function
   | Feature.Fp -> Some "fp"
   | Feature.Neon -> Some "asimd"
   | Feature.Avx | Feature.Avx2 | Feature.Fma | Feature.Sse2 | Feature.Sse41
-  | Feature.Zve32f ->
+  | Feature.Zve32f | Feature.Zvfbfmin ->
       None
 
 let features_line path =
