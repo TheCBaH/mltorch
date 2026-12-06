@@ -76,10 +76,17 @@ widening multiply-add (`vfwmaccbf16`) and the Zfbfmin and Zvfbfmin it requires,
 the BF16 part of upstream Coral NPU's `-march`
 (`rv32imf_zve32f_zicsr_zifencei_zbb_zfbfmin_zvfbfmin_zvfbfwma`). Zfbfmin brings
 `flh`, `fsh` and the half-word moves, so the core's missing Zfhmin stays off and
-its conversions (`fcvt.s.h`, `fcvt.h.s`) are refused. The emulator release's
-manifest lists no Zvfbfwma for the RVV cores, though their RTL runs
-`vfwmaccbf16` (the peak suite's BF16 GEMM). The peak suite builds every kernel
-under it (see the Coral simulators record).
+its conversions (`fcvt.s.h`, `fcvt.h.s`) are refused. The emulator release
+declares Zvfbfwma and Zvfbfmin on the RVV and VME cores and MPACT m3/m4 from
+v0.0.12 (Zfbfmin on the RTL only). The profile is what the encoder admits, not
+what a route may use: a bfloat16 form is used only where the approval table
+(`Coral_bf16_approval`) approves it for the executor, a Coral configuration's
+artifact or a qemu binary and `-cpu`, from the bfloat16 numerics probe (see
+the Coral simulators record). The kernel DSL has the forms the probe needs:
+`Vfwcvtbf16`, `Vfncvtbf16`, `Fcvt_s_bf16`, `Fcvt_bf16_s` beside
+`Vfwmaccbf16`, and `Fmv_x_w` and `Csrw frm` to read results as bits and to
+set the rounding mode. The peak suite builds every kernel under it (see the
+Coral simulators record).
 
 The text pipeline (`Riscv32`) and the encoder (`Riscv32_encode`) each have a
 state; `Rv32_profile.config` is the one feature set both are made from.

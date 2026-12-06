@@ -627,6 +627,10 @@ jobs:
       if: matrix.suite == 'coralnpu'
       run: |
         ${{ env.EXEC }} make coralnpu.zvt.numerics.runtest
+    - name: coralnpu bfloat16 instruction numerics
+      if: matrix.suite == 'coralnpu'
+      run: |
+        ${{ env.EXEC }} make coralnpu.bf16.numerics.runtest
     # Peak throughput of the RVV and VME cores: kernels built here, run traced on
     # the RTL, measured by coralview from the waveform.
     - name: coralnpu peak throughput (coralview)

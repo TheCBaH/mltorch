@@ -384,9 +384,13 @@ accepts two `F32_exact` ones and refuses a mix (`format`); the SSA
 interpreter, the verifiers (`Ssa_op.contract_operands`) and the helper
 model read the operands at their format.
 
-The RVV function widens without Zvfbfwma, so it needs no capability the
-manifest does not state (Q4 stays open, and `vfwmaccbf16` would fuse a
-product the ordered requirement rounds): A's scalar is `lhu`, `slli 16`,
+The RVV function widens without Zvfbfwma (`vfwmaccbf16` would fuse a
+product the ordered requirement rounds). From v0.0.12 the manifest declares
+Zvfbfwma and Zvfbfmin on the RVV and VME RTL and on MPACT m3 and m4, and
+Zfbfmin on the RTL only; a declaration is necessary, not sufficient: a
+bfloat16 form is used only where `Coral_bf16_approval` approves it for the
+executor's identity (configuration ID and artifact digest), from the raw-bit
+probe the Coral simulators record describes. A's scalar is `lhu`, `slli 16`,
 `fmv.w.x`; B's row is `vle16.v`/`vlse16.v` into v4 (EMUL 4 under the
 tile's e32 m8, the high half of v0's group, where a widening may overlap its
 source), then `vzext.vf2 v0, v4` and `vsll.vi v0, v0, 16`. The rest of the
@@ -1019,7 +1023,8 @@ store as 16-bit lanes. Under groups one `vnsrl.wi` at e16/m2 narrows a group
 into half a group (`Vnsrl16`) and `vse16.v` at m2 stores it (`Vse_int`); on
 single registers two `vnsrl.wi` at e16/mf2 fill the low lanes of the result
 and of v0, which a tail-undisturbed `vslideup.vi` by 4 joins
-(`Vnsrl16_pair`). No `vfncvtbf16` (no `Zvfbfmin` declared). The bf16-in,
+(`Vnsrl16_pair`). No `vfncvtbf16` yet: Zvfbfmin is declared from v0.0.12,
+and the form waits on its approval per executor. The bf16-in,
 bf16-out fixtures (a `To_copy` to `Bfloat16` after each operation, so one
 more invocation: the bundle does not fuse the narrowing into its producer)
 are bitwise on qemu at VLEN 128 and 1024, MPACT m3 and the RTL. RTL cycles

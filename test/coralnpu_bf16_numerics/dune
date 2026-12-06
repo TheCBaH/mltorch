@@ -1,0 +1,122 @@
+; The bfloat16 instruction forms' numerics, in raw bits, per executor: the
+; probe runs each form's rows on a Coral configuration (CORALNPU_DATA) or
+; qemu and writes a golden per executor, the evidence the approval table
+; (Coral_bf16_approval) rests on. Enabled by CORALNPU_DATA
+; (make coralnpu.bf16.numerics.runtest). The drift test, which checks the
+; table against the committed goldens, needs no simulator and always runs.
+
+(executable
+ (name bf16_probe)
+ (modules bf16_probe bf16_programs bf16_rows)
+ (libraries
+  coral_transfer
+  coralnpu
+  coralnpu_kernels
+  coralnpu_rv32
+  core
+  err_trace.err
+  f32_math
+  fmt
+  machine_rivet_riscv32
+  pt2_sha256
+  unix)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} "")))
+
+; One run per executor, each rerun whenever the suite is asked for: the
+; simulators and qemu are outside the build.
+
+(rule
+ (targets rvv-core-mini-highmem-axi.out)
+ (deps (universe))
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (with-stdout-to
+   %{targets}
+   (run %{exe:bf16_probe.exe} rvv-core-mini-highmem-axi))))
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (diff golden/rvv-core-mini-highmem-axi.txt rvv-core-mini-highmem-axi.out)))
+
+(rule
+ (targets vme-core-mini-axi.out)
+ (deps (universe))
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (with-stdout-to
+   %{targets}
+   (run %{exe:bf16_probe.exe} vme-core-mini-axi))))
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (diff golden/vme-core-mini-axi.txt vme-core-mini-axi.out)))
+
+(rule
+ (targets mpact-m3.out)
+ (deps (universe))
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (with-stdout-to
+   %{targets}
+   (run %{exe:bf16_probe.exe} mpact-m3))))
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (diff golden/mpact-m3.txt mpact-m3.out)))
+
+(rule
+ (targets mpact-m4.out)
+ (deps (universe))
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (with-stdout-to
+   %{targets}
+   (run %{exe:bf16_probe.exe} mpact-m4))))
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (diff golden/mpact-m4.txt mpact-m4.out)))
+
+(rule
+ (targets qemu.out)
+ (deps (universe))
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (with-stdout-to
+   %{targets}
+   (run %{exe:bf16_probe.exe} qemu))))
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (diff golden/qemu.txt qemu.out)))
+
+(library
+ (name coralnpu_bf16_approval_test)
+ (modules drift_test)
+ (libraries coralnpu fmt)
+ (inline_tests
+  (deps
+   (glob_files golden/*.txt)))
+ (preprocess
+  (pps ppx_expect)))

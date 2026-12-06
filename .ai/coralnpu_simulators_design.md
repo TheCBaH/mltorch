@@ -819,6 +819,69 @@ not fit, and (unmeasured) at 512 x 64 x 1024 where it does, since the larger
 operand then arrives at the core's copy rate in the prologue; split K where
 neither operand fits.
 
+## bfloat16 instruction numerics (`test/coralnpu_bf16_numerics`)
+
+v0.0.12 declares Zvfbfmin and Zvfbfwma on the RVV and VME RTL and on MPACT m3
+and m4, and Zfbfmin on the RTL only. A declaration is necessary, not
+sufficient: a form is used only where `Coral_bf16_approval` approves it for the
+executor's identity, which is the tested binary, never a name. For a Coral
+configuration that is the manifest's configuration ID and the selected
+artifact's SHA-256 (verified at load); the traced and fast artifacts are
+separate rows. For qemu it is the SHA-256 of the `qemu-riscv32` that PATH
+resolves to, its `--version` line and the exact `-cpu`. An identity not in the
+table has no approved form, so it gets the expanded sequences and is never
+refused for lack of approval. Only the v0.0.12 aarch64 fast artifacts and the
+devcontainer's qemu are probed; an x86_64 artifact has another digest and
+stays unapproved until it is probed.
+
+The probe (`make coralnpu.bf16.numerics.runtest`, in the `coralnpu` CI job)
+builds one program per form through the typed kernel DSL under
+`Rv32imf_zve32f_zvfbfwma_ilp32f` and runs it on each executor. Everything is
+raw bits: inputs are integer words, results leave through `vse16`/`vse32` or
+`fmv.x.w` then `sw`, and expectations are integer functions, so the host never
+quiets a signaling NaN (a control program shows the capture path keeps them).
+The definitions are ours: widening is the expanded decode's `bits << 16`,
+narrowing is `Encode.Bf16_round` (RNE, every NaN `0x7FC0`), the multiply-add
+is one rounding of the widened operands (`F32_math.fma32`, the
+double-rounding row `2^-75 x 2^-75 + 2^-149` is `0x00000002`) with an explicit
+integer contract for nonfinite rows. The narrowing rows are also run under each
+other `frm`, to learn whether the mode is honored. Each executor's golden
+(`golden/<executor>.txt`) names its configuration, or qemu's version and
+`-cpu`, not the digest, so it serves every host; the probe checks the run's
+identity against the table, and a drift test that needs no simulator checks
+every table row against its golden. A form is approved when its extension is
+declared and every class the lowering can feed it is bitwise;
+`Narrow_v_nan_fixup` would record a narrowing that differs on NaN only.
+
+| Form | RVV RTL | VME RTL | MPACT m3, m4 | qemu 10.0.13 |
+|---|---|---|---|---|
+| `vfwcvtbf16` (`Widen_v`) | finite bitwise; NaN canonical | same | same | same |
+| `fcvt.s.bf16` (`Scalar_widen`) | finite bitwise; NaN canonical | same | same, undeclared | same |
+| `vfncvtbf16` (`Narrow_v`) | bitwise | bitwise | bitwise | bitwise |
+| `fcvt.bf16.s` (`Scalar_narrow`) | bitwise | bitwise | bitwise, undeclared | bitwise |
+| `flh` (`Flh`) | bitwise | bitwise | bitwise, undeclared | bitwise |
+| `vfwmaccbf16.vv`/`.vf` | bitwise, fused | bitwise, fused | bitwise, fused | bitwise, fused |
+| approved | all but widening | all but widening | `Narrow_v`, `Wmacc_vv`, `Wmacc_vf` | all but widening |
+
+- Widening returns the canonical NaN `0x7FC00000` for every NaN, as the ISA
+  says, where our decode keeps sign and payload: it is approved nowhere, and
+  a loaded operand can always be a NaN.
+- Narrowing agrees with `Encode.Bf16_round` everywhere, NaNs included (the
+  RISC-V canonical NaN is ours), and flushes no subnormal; every executor
+  honors `frm` in all four other modes, vector and scalar.
+- The multiply-add is fused on every executor: the double-rounding row, the
+  product that overflows alone (`2^64 x 2^64 - 2^127` is `2^127`) and the
+  underflowing negative product (`-0`) all take one rounding. A NaN operand,
+  `inf x 0` and `inf - inf` give the canonical NaN.
+- A scalar operand that is not NaN-boxed reads as the canonical NaN on the RTL
+  and MPACT. qemu reads it as `0x7E00`, binary16's canonical NaN, which as a
+  bfloat16 is `2^125`: `fcvt.s.bf16` gives `0x7E000000` and `vfwmaccbf16.vf`
+  a finite sum. The lowering only feeds boxed scalars, so this is recorded,
+  not gated.
+- MPACT runs `flh` and `fcvt.*.bf16` bitwise though its manifest does not
+  declare Zfbfmin, which the ISA makes a dependency of Zvfbfwma; they stay
+  unapproved there.
+
 ## Continuous integration
 
 The simulators run in GitHub Actions as three jobs of the `ci` matrix, each downloading the release pinned in `coralnpu.lock` (sha256
@@ -826,6 +889,7 @@ checked) and caching it under the lock's hash, apart per job because a cache is
 immutable:
 
 - `coralnpu`: the manifest and configuration IDs, the matrix engine's rounding,
+  the bfloat16 instruction numerics (a few minutes, mostly the two RTL cores),
   the peak suite (traced on the RTL and measured by coralview, a pinned
   devcontainer package: `make coralnpu.peak.runtest` fails when it is missing,
   because the test is otherwise disabled without a word) and the RV32 route
