@@ -51,6 +51,7 @@ val lower_group :
     each other by construction). *)
 
 val plan_sigs :
+  ?out_fmt:Payload.packed_fmt ->
   limits:Kernel.Limits.t ->
   out_shape:Vec6.shape ->
   sigs:Tensor_sig.t Tensor_id.Map.t ->
@@ -59,7 +60,8 @@ val plan_sigs :
     [> `Kernel of Kernel.error | `Unresolved_source of Tensor_id.t ] )
   Err.t
 (** The placed single-value kernel {!lower_sigs} lowers: for a consumer that
-    lowers plans itself. *)
+    lowers plans itself. Its value is stored at [out_fmt] (binary32 by default);
+    bfloat16 rounds at the store. *)
 
 val plan_group_sigs :
   limits:Kernel.Limits.t ->

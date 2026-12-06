@@ -111,60 +111,60 @@ let%expect_test "native bfloat16 conversions under qemu" =
     groups;
   [%expect
     {|
-    m4, none, residual add bf16->bf16 2x160: [] rv32imf_zve32f-ilp32f; [] rv32imf_zve32f-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, none, residual add bf16->bf16 1x67: [] rv32imf_zve32f-ilp32f; [] rv32imf_zve32f-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, none, residual add bf16->bf16 1x33: [] rv32imf_zve32f-ilp32f; [] rv32imf_zve32f-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, narrow_v, residual add bf16->bf16 2x160: [] rv32imf_zve32f-ilp32f; [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, narrow_v, residual add bf16->bf16 1x67: [] rv32imf_zve32f-ilp32f; [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, narrow_v, residual add bf16->bf16 1x33: [] rv32imf_zve32f-ilp32f; [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, narrow_v_nan_fixup, residual add bf16->bf16 2x160: [] rv32imf_zve32f-ilp32f; [narrow_v_nan_fixup] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, narrow_v_nan_fixup, residual add bf16->bf16 1x67: [] rv32imf_zve32f-ilp32f; [narrow_v_nan_fixup] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, narrow_v_nan_fixup, residual add bf16->bf16 1x33: [] rv32imf_zve32f-ilp32f; [narrow_v_nan_fixup] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, widen_v, residual add bf16->bf16 2x160: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f; [] rv32imf_zve32f-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, widen_v, residual add bf16->bf16 1x67: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f; [] rv32imf_zve32f-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, widen_v, residual add bf16->bf16 1x33: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f; [] rv32imf_zve32f-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, narrow_v, widen_v, residual add bf16->bf16 2x160: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f; [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, narrow_v, widen_v, residual add bf16->bf16 1x67: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f; [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m4, narrow_v, widen_v, residual add bf16->bf16 1x33: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f; [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
+    m4, none, residual add bf16->bf16 2x160: [] rv32imf_zve32f-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, none, residual add bf16->bf16 1x67: [] rv32imf_zve32f-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, none, residual add bf16->bf16 1x33: [] rv32imf_zve32f-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, narrow_v, residual add bf16->bf16 2x160: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, narrow_v, residual add bf16->bf16 1x67: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, narrow_v, residual add bf16->bf16 1x33: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, narrow_v_nan_fixup, residual add bf16->bf16 2x160: [narrow_v_nan_fixup] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, narrow_v_nan_fixup, residual add bf16->bf16 1x67: [narrow_v_nan_fixup] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, narrow_v_nan_fixup, residual add bf16->bf16 1x33: [narrow_v_nan_fixup] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, widen_v, residual add bf16->bf16 2x160: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, widen_v, residual add bf16->bf16 1x67: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, widen_v, residual add bf16->bf16 1x33: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, narrow_v, widen_v, residual add bf16->bf16 2x160: [narrow_v, widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, narrow_v, widen_v, residual add bf16->bf16 1x67: [narrow_v, widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m4, narrow_v, widen_v, residual add bf16->bf16 1x33: [narrow_v, widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
     m8, none, residual add bf16->bf16 2x160: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice; invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice; invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
     m8, none, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice; invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice; invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
     m8, none, residual add bf16->bf16 1x33: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice; invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice; invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
     m8, narrow_v, residual add bf16->bf16 2x160: refused
       vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
       vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
@@ -184,23 +184,23 @@ let%expect_test "native bfloat16 conversions under qemu" =
       vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
       vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
     m8, widen_v, residual add bf16->bf16 2x160: refused
-      vlen 128: refused: invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
     m8, widen_v, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
     m8, widen_v, residual add bf16->bf16 1x33: refused
-      vlen 128: refused: invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 1 (n1): type vec<x32,i16> has no riscv32 register in this slice
-    m8, narrow_v, widen_v, residual add bf16->bf16 2x160: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f; [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m8, narrow_v, widen_v, residual add bf16->bf16 1x67: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f; [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise
-    m8, narrow_v, widen_v, residual add bf16->bf16 1x33: [widen_v] rv32imf_zve32f_zvfbfwma-ilp32f; [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-      vlen 128 (2 invocations): bitwise
-      vlen 1024 (2 invocations): bitwise |}]
+      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+    m8, narrow_v, widen_v, residual add bf16->bf16 2x160: [narrow_v, widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m8, narrow_v, widen_v, residual add bf16->bf16 1x67: [narrow_v, widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m8, narrow_v, widen_v, residual add bf16->bf16 1x33: [narrow_v, widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise |}]
 
 (* NaNs of either sign, infinities, subnormals and values that round to
    infinity through both narrowings, with and without the fixup, compared as
@@ -240,24 +240,24 @@ let%expect_test "native bfloat16 narrowing on special values" =
     residual_adds;
   [%expect
     {|
-    m4, narrow_v, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    m4, narrow_v, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    m4, narrow_v, residual add bf16->bf16 1x33 (2 invocations): bitwise
-    m4, narrow_v_nan_fixup, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    m4, narrow_v_nan_fixup, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    m4, narrow_v_nan_fixup, residual add bf16->bf16 1x33 (2 invocations): bitwise
-    m8, narrow_v, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    m8, narrow_v, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    m8, narrow_v, residual add bf16->bf16 1x33 (2 invocations): bitwise
-    m8, narrow_v_nan_fixup, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    m8, narrow_v_nan_fixup, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    m8, narrow_v_nan_fixup, residual add bf16->bf16 1x33 (2 invocations): bitwise
+    m4, narrow_v, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    m4, narrow_v, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    m4, narrow_v, residual add bf16->bf16 1x33 (1 invocations): bitwise
+    m4, narrow_v_nan_fixup, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    m4, narrow_v_nan_fixup, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    m4, narrow_v_nan_fixup, residual add bf16->bf16 1x33 (1 invocations): bitwise
+    m8, narrow_v, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    m8, narrow_v, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    m8, narrow_v, residual add bf16->bf16 1x33 (1 invocations): bitwise
+    m8, narrow_v_nan_fixup, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    m8, narrow_v_nan_fixup, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    m8, narrow_v_nan_fixup, residual add bf16->bf16 1x33 (1 invocations): bitwise
     timeout: the monitored command dumped core
-    stale SEW, residual add bf16->bf16 2x160 (2 invocations): invocation 1 (n1): unsupported(the process was stopped by signal -5)
+    stale SEW, residual add bf16->bf16 2x160 (1 invocations): invocation 0 (n0): unsupported(the process was stopped by signal -5)
     timeout: the monitored command dumped core
-    stale SEW, residual add bf16->bf16 1x67 (2 invocations): invocation 1 (n1): unsupported(the process was stopped by signal -5)
+    stale SEW, residual add bf16->bf16 1x67 (1 invocations): invocation 0 (n0): unsupported(the process was stopped by signal -5)
     timeout: the monitored command dumped core
-    stale SEW, residual add bf16->bf16 1x33 (2 invocations): invocation 1 (n1): unsupported(the process was stopped by signal -5) |}]
+    stale SEW, residual add bf16->bf16 1x33 (1 invocations): invocation 0 (n0): unsupported(the process was stopped by signal -5) |}]
 
 (* Approved but expanded: under single registers a sixteen-lane conversion is
    four slices, which no native form covers, so legalization expands it before
@@ -277,9 +277,9 @@ let%expect_test "approved forms at a shape no form takes stay expanded" =
     residual_adds;
   [%expect
     {|
-    m1, residual add bf16->bf16 2x160: [] rv32imf_zve32f-ilp32f; [] rv32imf_zve32f-ilp32f
-      vlen 128 (2 invocations): bitwise
-    m1, residual add bf16->bf16 1x67: [] rv32imf_zve32f-ilp32f; [] rv32imf_zve32f-ilp32f
-      vlen 128 (2 invocations): bitwise
-    m1, residual add bf16->bf16 1x33: [] rv32imf_zve32f-ilp32f; [] rv32imf_zve32f-ilp32f
-      vlen 128 (2 invocations): bitwise |}]
+    m1, residual add bf16->bf16 2x160: [] rv32imf_zve32f-ilp32f
+      vlen 128 (1 invocations): bitwise
+    m1, residual add bf16->bf16 1x67: [] rv32imf_zve32f-ilp32f
+      vlen 128 (1 invocations): bitwise
+    m1, residual add bf16->bf16 1x33: [] rv32imf_zve32f-ilp32f
+      vlen 128 (1 invocations): bitwise |}]

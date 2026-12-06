@@ -236,9 +236,9 @@ let region_program ~(dialect : (_, _) Loop_dialect.t) ~limits (g : _ Graph.t)
         let ({ Output.ordinal = output; oid; _ } : Output.t) =
           List.hd outputs
         in
-        let* out_shape =
+        let* out_shape, out_fmt =
           match Tensor_id.Map.find_opt oid g.Graph.tensors with
-          | Some sg -> Err.return sg.Tensor_sig.shape
+          | Some sg -> Err.return (sg.Tensor_sig.shape, sg.Tensor_sig.fmt)
           | None -> Err.fail (`Missing_signature oid)
         in
         let* program =
@@ -259,7 +259,8 @@ let region_program ~(dialect : (_, _) Loop_dialect.t) ~limits (g : _ Graph.t)
         | Region_execution.Pixel_loop _ -> assert false
         | Region_execution.Region_loop l ->
             let* plan =
-              Loop_region_program.plan_sigs ~limits ~sigs:(sigs ()) ~out_shape
+              Loop_region_program.plan_sigs ~out_fmt ~limits ~sigs:(sigs ())
+                ~out_shape
                 (Region_execution.program l)
               |> Err.map_error (fun e -> `Region_lower e)
             in
@@ -449,8 +450,11 @@ let build_with ~(dialect : (_, _) Loop_dialect.t)
 
 (* The Native public contract: [build]'s error row is unchanged, so the generic
    arms map back to the [Eval_direct.error] ones they replaced. *)
+(* A narrowing copy whose producer can store bfloat16 itself is folded into
+   it first ([Fold_narrowing_copy]): the same bits, one invocation fewer. *)
 let build ?limits ?config ?plan ?granted (g : graph) : (t, error) Err.t =
-  build_with ~dialect:Loop_dialect.native ?limits ?config ?plan ?granted g
+  build_with ~dialect:Loop_dialect.native ?limits ?config ?plan ?granted
+    (Fold_narrowing_copy.apply g)
   |> Err.map_error ~pos:__POS__ (function
     | #Arena_plan.error as e -> (e :> error)
     | #Loop_node_program.error as e -> (e :> error)

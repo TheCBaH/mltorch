@@ -58,15 +58,15 @@ let%expect_test "binary32 bundles on MPACT" =
     mpact-v2, scalar, tanh gelu mul bf16 2x160 (2 invocations): bitwise
     mpact-v2, scalar, tanh gelu mul bf16 1x67 (2 invocations): bitwise
     mpact-v2, scalar, tanh gelu mul bf16 1x33 (2 invocations): bitwise
-    mpact-v2, scalar, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    mpact-v2, scalar, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    mpact-v2, scalar, residual add bf16->bf16 1x33 (2 invocations): bitwise
-    mpact-v2, scalar, rms norm bf16->bf16 2x160 (2 invocations): bitwise
-    mpact-v2, scalar, rms norm bf16->bf16 1x67 (2 invocations): bitwise
-    mpact-v2, scalar, rms norm bf16->bf16 1x33 (2 invocations): bitwise
-    mpact-v2, scalar, tanh gelu mul bf16->bf16 2x160 (3 invocations): bitwise
-    mpact-v2, scalar, tanh gelu mul bf16->bf16 1x67 (3 invocations): bitwise
-    mpact-v2, scalar, tanh gelu mul bf16->bf16 1x33 (3 invocations): bitwise
+    mpact-v2, scalar, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    mpact-v2, scalar, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    mpact-v2, scalar, residual add bf16->bf16 1x33 (1 invocations): bitwise
+    mpact-v2, scalar, rms norm bf16->bf16 2x160 (1 invocations): bitwise
+    mpact-v2, scalar, rms norm bf16->bf16 1x67 (1 invocations): bitwise
+    mpact-v2, scalar, rms norm bf16->bf16 1x33 (1 invocations): bitwise
+    mpact-v2, scalar, tanh gelu mul bf16->bf16 2x160 (2 invocations): bitwise
+    mpact-v2, scalar, tanh gelu mul bf16->bf16 1x67 (2 invocations): bitwise
+    mpact-v2, scalar, tanh gelu mul bf16->bf16 1x33 (2 invocations): bitwise
     mpact-m3, scalar, relu then add over C=32 (2 invocations): bitwise
     mpact-m3, scalar, softmax over H, W=32 (1 invocations): bitwise
     mpact-m3, scalar, layer_norm over H, W=32 (1 invocations): bitwise
@@ -89,15 +89,15 @@ let%expect_test "binary32 bundles on MPACT" =
     mpact-m3, scalar, tanh gelu mul bf16 2x160 (2 invocations): bitwise
     mpact-m3, scalar, tanh gelu mul bf16 1x67 (2 invocations): bitwise
     mpact-m3, scalar, tanh gelu mul bf16 1x33 (2 invocations): bitwise
-    mpact-m3, scalar, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    mpact-m3, scalar, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    mpact-m3, scalar, residual add bf16->bf16 1x33 (2 invocations): bitwise
-    mpact-m3, scalar, rms norm bf16->bf16 2x160 (2 invocations): bitwise
-    mpact-m3, scalar, rms norm bf16->bf16 1x67 (2 invocations): bitwise
-    mpact-m3, scalar, rms norm bf16->bf16 1x33 (2 invocations): bitwise
-    mpact-m3, scalar, tanh gelu mul bf16->bf16 2x160 (3 invocations): bitwise
-    mpact-m3, scalar, tanh gelu mul bf16->bf16 1x67 (3 invocations): bitwise
-    mpact-m3, scalar, tanh gelu mul bf16->bf16 1x33 (3 invocations): bitwise
+    mpact-m3, scalar, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    mpact-m3, scalar, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    mpact-m3, scalar, residual add bf16->bf16 1x33 (1 invocations): bitwise
+    mpact-m3, scalar, rms norm bf16->bf16 2x160 (1 invocations): bitwise
+    mpact-m3, scalar, rms norm bf16->bf16 1x67 (1 invocations): bitwise
+    mpact-m3, scalar, rms norm bf16->bf16 1x33 (1 invocations): bitwise
+    mpact-m3, scalar, tanh gelu mul bf16->bf16 2x160 (2 invocations): bitwise
+    mpact-m3, scalar, tanh gelu mul bf16->bf16 1x67 (2 invocations): bitwise
+    mpact-m3, scalar, tanh gelu mul bf16->bf16 1x33 (2 invocations): bitwise
     mpact-m3, zve32f128, relu then add over C=32 (2 invocations): bitwise
     mpact-m3, zve32f128, softmax over H, W=32 (1 invocations): bitwise
     mpact-m3, zve32f128, layer_norm over H, W=32 (1 invocations): bitwise
@@ -120,15 +120,15 @@ let%expect_test "binary32 bundles on MPACT" =
     mpact-m3, zve32f128, tanh gelu mul bf16 2x160 (2 invocations): bitwise
     mpact-m3, zve32f128, tanh gelu mul bf16 1x67 (2 invocations): bitwise
     mpact-m3, zve32f128, tanh gelu mul bf16 1x33 (2 invocations): bitwise
-    mpact-m3, zve32f128, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    mpact-m3, zve32f128, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    mpact-m3, zve32f128, residual add bf16->bf16 1x33 (2 invocations): bitwise
-    mpact-m3, zve32f128, rms norm bf16->bf16 2x160 (2 invocations): bitwise
-    mpact-m3, zve32f128, rms norm bf16->bf16 1x67 (2 invocations): bitwise
-    mpact-m3, zve32f128, rms norm bf16->bf16 1x33 (2 invocations): bitwise
-    mpact-m3, zve32f128, tanh gelu mul bf16->bf16 2x160 (3 invocations): bitwise
-    mpact-m3, zve32f128, tanh gelu mul bf16->bf16 1x67 (3 invocations): bitwise
-    mpact-m3, zve32f128, tanh gelu mul bf16->bf16 1x33 (3 invocations): bitwise
+    mpact-m3, zve32f128, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    mpact-m3, zve32f128, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    mpact-m3, zve32f128, residual add bf16->bf16 1x33 (1 invocations): bitwise
+    mpact-m3, zve32f128, rms norm bf16->bf16 2x160 (1 invocations): bitwise
+    mpact-m3, zve32f128, rms norm bf16->bf16 1x67 (1 invocations): bitwise
+    mpact-m3, zve32f128, rms norm bf16->bf16 1x33 (1 invocations): bitwise
+    mpact-m3, zve32f128, tanh gelu mul bf16->bf16 2x160 (2 invocations): bitwise
+    mpact-m3, zve32f128, tanh gelu mul bf16->bf16 1x67 (2 invocations): bitwise
+    mpact-m3, zve32f128, tanh gelu mul bf16->bf16 1x33 (2 invocations): bitwise
     mpact-v2, zve32f128, relu then add over C=32: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
     mpact-v2, zve32f128, softmax over H, W=32 (1 invocations): bitwise
     mpact-v2, zve32f128, layer_norm over H, W=32 (1 invocations): bitwise
@@ -151,15 +151,15 @@ let%expect_test "binary32 bundles on MPACT" =
     mpact-v2, zve32f128, tanh gelu mul bf16 2x160: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
     mpact-v2, zve32f128, tanh gelu mul bf16 1x67: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
     mpact-v2, zve32f128, tanh gelu mul bf16 1x33: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
-    mpact-v2, zve32f128, residual add bf16->bf16 2x160: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
-    mpact-v2, zve32f128, residual add bf16->bf16 1x67: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
-    mpact-v2, zve32f128, residual add bf16->bf16 1x33: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
-    mpact-v2, zve32f128, rms norm bf16->bf16 2x160: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
-    mpact-v2, zve32f128, rms norm bf16->bf16 1x67: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
-    mpact-v2, zve32f128, rms norm bf16->bf16 1x33: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
-    mpact-v2, zve32f128, tanh gelu mul bf16->bf16 2x160: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 2 (n2): configuration mpact-v2 has no Zve32f, which the kernel uses
-    mpact-v2, zve32f128, tanh gelu mul bf16->bf16 1x67: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 2 (n2): configuration mpact-v2 has no Zve32f, which the kernel uses
-    mpact-v2, zve32f128, tanh gelu mul bf16->bf16 1x33: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 2 (n2): configuration mpact-v2 has no Zve32f, which the kernel uses |}]
+    mpact-v2, zve32f128, residual add bf16->bf16 2x160: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses
+    mpact-v2, zve32f128, residual add bf16->bf16 1x67: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses
+    mpact-v2, zve32f128, residual add bf16->bf16 1x33: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses
+    mpact-v2, zve32f128, rms norm bf16->bf16 2x160: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses
+    mpact-v2, zve32f128, rms norm bf16->bf16 1x67: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses
+    mpact-v2, zve32f128, rms norm bf16->bf16 1x33: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses
+    mpact-v2, zve32f128, tanh gelu mul bf16->bf16 2x160: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
+    mpact-v2, zve32f128, tanh gelu mul bf16->bf16 1x67: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses
+    mpact-v2, zve32f128, tanh gelu mul bf16->bf16 1x33: refused: invocation 0 (n0): configuration mpact-v2 has no Zve32f, which the kernel uses; invocation 1 (n1): configuration mpact-v2 has no Zve32f, which the kernel uses |}]
 
 (* The same Zve32f plans with sixteen-lane vectors in groups of four
    registers (LMUL 4) on MPACT. *)
@@ -198,15 +198,15 @@ let%expect_test "register groups on MPACT" =
     mpact-m3, grouped, tanh gelu mul bf16 2x160 (2 invocations): bitwise
     mpact-m3, grouped, tanh gelu mul bf16 1x67 (2 invocations): bitwise
     mpact-m3, grouped, tanh gelu mul bf16 1x33 (2 invocations): bitwise
-    mpact-m3, grouped, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    mpact-m3, grouped, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    mpact-m3, grouped, residual add bf16->bf16 1x33 (2 invocations): bitwise
-    mpact-m3, grouped, rms norm bf16->bf16 2x160 (2 invocations): bitwise
-    mpact-m3, grouped, rms norm bf16->bf16 1x67 (2 invocations): bitwise
-    mpact-m3, grouped, rms norm bf16->bf16 1x33 (2 invocations): bitwise
-    mpact-m3, grouped, tanh gelu mul bf16->bf16 2x160 (3 invocations): bitwise
-    mpact-m3, grouped, tanh gelu mul bf16->bf16 1x67 (3 invocations): bitwise
-    mpact-m3, grouped, tanh gelu mul bf16->bf16 1x33 (3 invocations): bitwise |}]
+    mpact-m3, grouped, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    mpact-m3, grouped, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    mpact-m3, grouped, residual add bf16->bf16 1x33 (1 invocations): bitwise
+    mpact-m3, grouped, rms norm bf16->bf16 2x160 (1 invocations): bitwise
+    mpact-m3, grouped, rms norm bf16->bf16 1x67 (1 invocations): bitwise
+    mpact-m3, grouped, rms norm bf16->bf16 1x33 (1 invocations): bitwise
+    mpact-m3, grouped, tanh gelu mul bf16->bf16 2x160 (2 invocations): bitwise
+    mpact-m3, grouped, tanh gelu mul bf16->bf16 1x67 (2 invocations): bitwise
+    mpact-m3, grouped, tanh gelu mul bf16->bf16 1x33 (2 invocations): bitwise |}]
 
 (* [on_elf] hands over the image each run loads, once per run: a two-node
    bundle runs twice. *)

@@ -131,10 +131,14 @@ val build :
   ?granted:(Node_id.t -> bool) ->
   graph ->
   (t, error) Err.t
-(** [build_with ~dialect:Loop_dialect.native], with the error row it always had.
-    [config] defaults to [Separate] layout with constants and inputs both
-    [Copied] -- the simplest fully-owned corner of the storage contract (no
-    caller lifetime obligations to track yet). *)
+(** [build_with ~dialect:Loop_dialect.native] over the graph with its bfloat16
+    narrowing copies folded into their producers ({!Fold_narrowing_copy}), with
+    the error row it always had. The bundle's [graph] is the folded one; its
+    inputs, outputs and every surviving node keep their ids. A [plan] must be
+    witnessed against the folded graph's script. [config] defaults to [Separate]
+    layout with constants and inputs both [Copied] -- the simplest fully-owned
+    corner of the storage contract (no caller lifetime obligations to track
+    yet). *)
 
 (** [granted] (default: none) names the nodes whose body the caller replaces: a
     node no Loop body realizes ({!Loop_dialect.field-granted_only}, an attention
