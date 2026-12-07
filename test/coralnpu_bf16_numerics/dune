@@ -60,6 +60,46 @@
  (action
   (diff golden/vme-core-mini-axi.txt vme-core-mini-axi.out)))
 
+; The traced build, for runs whose kernel windows are measured.
+
+(rule
+ (targets rvv-core-mini-highmem-axi-traced.out)
+ (deps (universe))
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (with-stdout-to
+   %{targets}
+   (run %{exe:bf16_probe.exe} rvv-core-mini-highmem-axi traced))))
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (diff
+   golden/rvv-core-mini-highmem-axi-traced.txt
+   rvv-core-mini-highmem-axi-traced.out)))
+
+; The traced build, for runs whose kernel windows are measured.
+
+(rule
+ (targets vme-core-mini-axi-traced.out)
+ (deps (universe))
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (with-stdout-to
+   %{targets}
+   (run %{exe:bf16_probe.exe} vme-core-mini-axi traced))))
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} ""))
+ (action
+  (diff golden/vme-core-mini-axi-traced.txt vme-core-mini-axi-traced.out)))
+
 (rule
  (targets mpact-m3.out)
  (deps (universe))

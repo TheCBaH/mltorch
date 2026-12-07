@@ -210,7 +210,8 @@ let coral executor configuration_id artifact_sha256 forms =
   }
 
 (* The v0.0.12 archives' fast artifacts and the devcontainer's qemu, on both
-   hosts (the traced builds were not probed). The RTL cores and qemu give the
+   hosts, and the aarch64 RTL cores' traced builds, whose rows are the fast
+   builds' bit for bit, so a traced run measures the code a fast one runs. The RTL cores and qemu give the
    same golden on aarch64 and x86-64, so each has a row per host's binary.
    MPACT computes with the host's floating point: its x86-64 build returns a
    negative NaN for an invalid operation, which the canonical contract refuses,
@@ -235,11 +236,19 @@ let table : Row.t list =
       "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
       "eb4ba4de48597f64919fcf1b46f8848cc5e77c2d9bfb2b2660a8203f7511d7a6"
       [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+    coral "rvv-core-mini-highmem-axi-traced"
+      "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
+      "8c352aa7243b5a3817c8e6f131ec34bd11d4cc0f3ed045149b95b090fd75c251"
+      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
     coral "vme-core-mini-axi" "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
       "569df19a14c525ae15735db56ed4ec9bc98069d99e32a2fb906092194372ad7a"
       [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
     coral "vme-core-mini-axi" "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
       "3f6ff37bf7baf7cbc17af4c333eb8c744e73f7efe4e89e040fdb722ea80b4ece"
+      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+    coral "vme-core-mini-axi-traced"
+      "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
+      "6b01bbd83c02b3c9c2e850d4ad28be2e69f1ee75939c7f8e50f9970d6fdba7a9"
       [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
     {
       Row.executor = "qemu";

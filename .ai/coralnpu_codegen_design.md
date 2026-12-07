@@ -513,8 +513,10 @@ The offered forms are that identity's `Coral_bf16_approval` approvals, mapped
 into Machine IR's vocabulary (`Mir_bf16.Form`). The same set reaches RV32
 selection, where legalization expands whatever no native shape takes. A binary
 the table does not know is offered nothing, whatever extensions its manifest
-lists. Traced artifacts were not probed, so a traced run emits the expanded
-sequences.
+lists. The RTL cores' traced builds are probed as executors of their own
+(`bf16_probe.exe CONFIGURATION traced`); their rows are the fast builds' bit for
+bit, so they carry the same approvals and a traced run measures the native
+code a fast run executes.
 
 Admission compares the artifact's selected forms (`Rv32_mir_route.bf16_forms`,
 read back from its code) with the executor's approvals, never with its
@@ -574,9 +576,8 @@ replayed on an unapproved executor gets the widened function rather than a
 refusal. The forms a helper uses are returned beside the modules
 (`Helpers.bf16`), admitted against the approvals with the artifact's own
 (`admit_bf16`), and select the encoder profile (`image_profile`: the
-Zvfbfwma one when any is used). A traced run's executor is a binary of its
-own, approved for nothing, so a traced run keeps the widened function; its
-cycles come from `mcycle` across the call instead.
+Zvfbfwma one when any is used). The figures below were taken before the
+traced builds had rows, so they are `mcycle` across the call.
 
 Measured on the RVV RTL core (bmm, `Fp32_contracted`, `mcycle` across the
 call, operands in DTCM; RAM in brackets): 1x640x65 binary32 20,313 [26,099],

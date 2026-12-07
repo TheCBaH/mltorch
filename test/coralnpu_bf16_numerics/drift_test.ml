@@ -98,7 +98,9 @@ let%expect_test "what each golden approves" =
     mpact-m3: narrow_v wmacc_vf wmacc_vv
     mpact-m4: narrow_v wmacc_vf wmacc_vv
     qemu: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
+    rvv-core-mini-highmem-axi-traced: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
     rvv-core-mini-highmem-axi: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
+    vme-core-mini-axi-traced: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
     vme-core-mini-axi: flh narrow_v scalar_narrow wmacc_vf wmacc_vv |}]
 
 let same_classes a b =
@@ -142,8 +144,10 @@ let%expect_test "every table row is its golden's approvals" =
     mpact-m4: identity named by its golden, approvals agree
     rvv-core-mini-highmem-axi: identity named by its golden, approvals agree
     rvv-core-mini-highmem-axi: identity named by its golden, approvals agree
+    rvv-core-mini-highmem-axi-traced: identity named by its golden, approvals agree
     vme-core-mini-axi: identity named by its golden, approvals agree
     vme-core-mini-axi: identity named by its golden, approvals agree
+    vme-core-mini-axi-traced: identity named by its golden, approvals agree
     qemu: identity named by its golden, approvals agree
     qemu: identity named by its golden, approvals agree |}]
 

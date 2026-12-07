@@ -1,6 +1,6 @@
-(* [bf16_probe.exe EXECUTOR]: every probe program on one executor (a Coral
-   configuration from the archive at CORALNPU_DATA, or [qemu]), its golden on
-   standard output. The golden names the configuration (or qemu's [-cpu] and
+(* [bf16_probe.exe EXECUTOR [traced]]: every probe program on one executor (a
+   Coral configuration from the archive at CORALNPU_DATA, its traced build with
+   [traced], or [qemu]), its golden on standard output. The golden names the configuration (or qemu's [-cpu] and
    version), not the artifact's digest, so one golden serves every host of a
    configuration, except where the simulator computes with the host's floating
    point: MPACT's x86-64 build returns a negative NaN for an invalid operation,
@@ -188,19 +188,21 @@ let () =
           report ~identity
             ~declared:(bf16_extensions (A.declared_by_cpu qemu_cpu))
             ~run:qemu_run)
-  | [| _; name |] -> (
+  | [| _; name |] | [| _; name; "traced" |] -> (
+      let traced = Array.length Sys.argv = 3 in
       let dir = Sys.getenv "CORALNPU_DATA" in
-      match Err.payload (Coral_profile.load ~dir name) with
+      match Err.payload (Coral_profile.load ~traced ~dir name) with
       | Error e ->
           Fmt.epr "bf16_probe: %a@." Coral_profile.pp_error e;
           exit 1
       | Ok profile ->
-          Fmt.pr "executor %s@.configuration %s@." name
+          Fmt.pr "executor %s@.configuration %s@."
+            (if traced then name ^ "-traced" else name)
             profile.Coral_profile.configuration_id;
           report
             ~identity:(A.Identity.of_profile profile)
             ~declared:(bf16_extensions profile.Coral_profile.extensions)
             ~run:(coral_run dir profile))
   | _ ->
-      Fmt.epr "usage: bf16_probe.exe (CONFIGURATION | qemu)@.";
+      Fmt.epr "usage: bf16_probe.exe (CONFIGURATION [traced] | qemu)@.";
       exit 2
