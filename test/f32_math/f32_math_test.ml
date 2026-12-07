@@ -88,3 +88,135 @@ let%expect_test "pow2_int32 over its whole contract" =
     Fmt.(list ~sep:(any " ") int)
     (List.rev !wrong);
   [%expect {| 253 integers, wrong at: [] |}]
+
+(* ---- the approximate tanh ------------------------------------------------------ *)
+
+(* [tanh_approx] over every 4093rd bit pattern, every binary32 in a window at
+   the clamp and in one where its rounding wobbles most: the checks the full
+   sweep ([tanh_approx_c.exe]) makes, and its error and largest decrease,
+   which must stay within the frozen bounds that sweep enforces. *)
+type tanh_stats = {
+  inputs : int;
+  not_odd : int;
+  over_one : int;
+  unsaturated : int;
+  nan_lost : int;
+  abs : float;
+  drop : float;
+}
+
+let tanh_stats bits =
+  let f = F32_math.Value.tanh_approx in
+  let clamp = F32_math.tanh_approx_clamp in
+  let step (s, prev) b =
+    let x = Int32.float_of_bits b in
+    let r = f x in
+    let bad c = if c then 1 else 0 in
+    let s =
+      if Float.is_nan x then
+        {
+          s with
+          inputs = s.inputs + 1;
+          nan_lost = s.nan_lost + bad (not (Float.is_nan r));
+        }
+      else
+        {
+          s with
+          inputs = s.inputs + 1;
+          not_odd =
+            s.not_odd
+            + bad
+                (not
+                   (Int32.equal
+                      (Int32.bits_of_float (f (-.x)))
+                      (Int32.logxor (Int32.bits_of_float r) Int32.min_int)));
+          over_one = s.over_one + bad (not (Float.abs r <= 1.));
+          unsaturated =
+            s.unsaturated + bad (Float.abs x >= clamp && Float.abs r <> 1.);
+          abs = Float.max s.abs (Float.abs (r -. Stdlib.tanh x));
+          drop =
+            (match prev with
+            | Some p when x >= 0. && r < p -> Float.max s.drop (p -. r)
+            | _ -> s.drop);
+        }
+    in
+    (s, if x >= 0. then Some r else None)
+  in
+  fst
+    (Seq.fold_left step
+       ( {
+           inputs = 0;
+           not_odd = 0;
+           over_one = 0;
+           unsaturated = 0;
+           nan_lost = 0;
+           abs = 0.;
+           drop = 0.;
+         },
+         None )
+       bits)
+
+let pattern_range lo hi =
+  Seq.map Int32.of_int (Seq.init (hi - lo + 1) (fun i -> lo + i))
+
+let around x n =
+  let b = Int32.to_int (Int32.bits_of_float x) in
+  pattern_range (b - n) (b + n)
+
+let%expect_test "tanh_approx: sampled checks within the frozen bounds" =
+  let show name s =
+    Fmt.pr
+      "%-18s %8d inputs; not odd %d, |r| > 1 %d, unsaturated %d, NaN lost %d; \
+       max abs error %.4g, largest decrease %.4g@."
+      name s.inputs s.not_odd s.over_one s.unsaturated s.nan_lost s.abs s.drop
+  in
+  show "every 4093rd"
+    (tanh_stats
+       (Seq.map
+          (fun i -> Int32.of_int (i * 4093))
+          (Seq.init ((0x1_0000_0000 / 4093) + 1) Fun.id)));
+  show "at the clamp" (tanh_stats (around F32_math.tanh_approx_clamp 200_000));
+  show "near 3.2" (tanh_stats (around 0x1.997f6ap+1 200_000));
+  [%expect
+    {|
+    every 4093rd        1049345 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 1.586e-06, largest decrease 2.384e-07
+    at the clamp         400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 1.586e-06, largest decrease 3.576e-07
+    near 3.2             400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 1.098e-06, largest decrease 4.768e-07 |}]
+
+let%expect_test "tanh_approx: special values" =
+  let clamp = F32_math.tanh_approx_clamp in
+  List.iter
+    (fun x ->
+      let y = F32_math.Value.tanh_approx x in
+      Fmt.pr "%h -> %s@." x
+        (if Float.is_nan y then "nan" else Printf.sprintf "%h" y))
+    [
+      0.;
+      -0.;
+      Int32.float_of_bits 1l;
+      0.5;
+      -1.;
+      Int32.float_of_bits (Int32.pred (Int32.bits_of_float clamp));
+      clamp;
+      -.clamp;
+      9.;
+      3e38;
+      infinity;
+      neg_infinity;
+      nan;
+    ];
+  [%expect
+    {|
+    0x0p+0 -> 0x0p+0
+    -0x0p+0 -> -0x0p+0
+    0x1p-149 -> 0x1p-149
+    0x1p-1 -> 0x1.d93558p-2
+    -0x1p+0 -> -0x1.85efbcp-1
+    0x1.c186bcp+2 -> 0x1.fffff8p-1
+    0x1.c186bep+2 -> 0x1p+0
+    -0x1.c186bep+2 -> -0x1p+0
+    0x1.2p+3 -> 0x1p+0
+    0x1.c363cbf21f28ap+127 -> 0x1p+0
+    infinity -> 0x1p+0
+    -infinity -> -0x1p+0
+    nan -> nan |}]

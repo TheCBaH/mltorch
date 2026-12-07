@@ -44,3 +44,12 @@
  (name exhaustive_c)
  (modules exhaustive_c)
  (libraries f32_math unix))
+
+; tanh_approx over all 2^32 inputs, as native C (a few minutes): its error
+; against binary64 tanh and its symmetry, range, saturation and NaN checks,
+; against frozen bounds. make f32.exhaustive. Not in runtest.
+
+(executable
+ (name tanh_approx_c)
+ (modules tanh_approx_c)
+ (libraries f32_math unix))

@@ -2216,9 +2216,10 @@ fp32.bench:
 # which must fail: the check is shown able to fail on every run.
 .PHONY: f32.exhaustive
 f32.exhaustive:
-	opam exec -- dune build ./test/f32_math/exhaustive_c.exe
+	opam exec -- dune build ./test/f32_math/exhaustive_c.exe ./test/f32_math/tanh_approx_c.exe
 	./_build/default/test/f32_math/exhaustive_c.exe
 	! ./_build/default/test/f32_math/exhaustive_c.exe --bias 128
+	./_build/default/test/f32_math/tanh_approx_c.exe
 
 # The same programs through the direct Wasm backend under node: modules lowered for
 # standard SIMD (and relaxed SIMD where node validates it), instantiated once,

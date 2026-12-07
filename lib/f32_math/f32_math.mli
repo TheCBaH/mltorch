@@ -1,8 +1,9 @@
-(** Binary32 [exp], [log], [sin], [cos] and [erf] as sequences of binary32
-    operations: add, subtract, multiply, divide, and a select on a comparison.
-    Each is specified operation by operation, so an instance that rounds every
-    operation to binary32 (and contracts none) computes the same bits whatever
-    carries it: the Loop and SSA interpreters, generated C, Wasm, Machine IR.
+(** Binary32 [exp], [log], [sin], [cos], [erf] and an approximate [tanh] as
+    sequences of binary32 operations: add, subtract, multiply, divide, and a
+    select on a comparison. Each is specified operation by operation, so an
+    instance that rounds every operation to binary32 (and contracts none)
+    computes the same bits whatever carries it: the Loop and SSA interpreters,
+    generated C, Wasm, Machine IR.
 
     The algorithms are the Cephes single-precision ones, with the exponent split
     (for [exp]) and the exponent extraction (for [log]) done by staged
@@ -59,7 +60,23 @@ module type FNS = sig
   val exp : t -> t
   val log : t -> t
   val sin : t -> t
+
+  val tanh_approx : t -> t
+  (** An approximation of [tanh], not a correctly rounded one: an odd [7/6]
+      rational in [y^2] after a clamp of [y] to [+-tanh_approx_clamp], fixed
+      binary32 coefficients, no fused operation. The approximate-activation
+      policy's tanh, never the reference's. Exhaustively over binary32: within
+      [1.6e-6] of [tanh] (absolute and relative; [1.586e-6], about [2^-19.3], at
+      the clamp), [tanh_approx (-y)] is [-(tanh_approx y)] bit for bit ([-0] for
+      [-0]), [|tanh_approx y| <= 1] with exactly [+-1] from the clamp on, a NaN
+      for a NaN. It is not monotone: between consecutive binary32 inputs it may
+      decrease by up to [4.8e-7] (eight units in the last place below 1), the
+      rounding of its numerator and denominator. *)
 end
+
+val tanh_approx_clamp : float
+(** [tanh_approx]'s clamp: the least binary32 [y] for which the rational returns
+    exactly 1 in binary32. *)
 
 (** The reference sequences. *)
 module Make (O : OPS) : FNS with type t := O.t
