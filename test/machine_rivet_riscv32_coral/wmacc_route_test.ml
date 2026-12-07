@@ -70,20 +70,23 @@ let%expect_test "the forms a bfloat16 product's helper uses" =
           ("contracted", Ssa_ir.Ssa_numerics.Fp32_contracted);
           ("ordered", Ssa_ir.Ssa_numerics.Fp32_ordered);
         ])
-    [ "mpact-m3"; "rvv-core-mini-highmem-axi" ];
-  [%expect {|
-    mpact-m3, contracted, bmm bf16 3x7x29 k63: [wmacc_vf] rv32imf_zve32f_zvfbfwma-ilp32f
-    mpact-m3, contracted, linear bf16 9x32 k64: [wmacc_vf] rv32imf_zve32f_zvfbfwma-ilp32f
-    mpact-m3, contracted, linear bf16 7x29 k63 bias: [wmacc_vf] rv32imf_zve32f_zvfbfwma-ilp32f
-    mpact-m3, ordered, bmm bf16 3x7x29 k63: [] rv32imf_zve32f-ilp32f
-    mpact-m3, ordered, linear bf16 9x32 k64: [] rv32imf_zve32f-ilp32f
-    mpact-m3, ordered, linear bf16 7x29 k63 bias: [] rv32imf_zve32f-ilp32f
+    (* the RTL cores' approvals cover both hosts' archives; MPACT's x86-64
+       build has none, so its forms would be the host's *)
+    [ "rvv-core-mini-highmem-axi"; "vme-core-mini-axi" ];
+  [%expect
+    {|
     rvv-core-mini-highmem-axi, contracted, bmm bf16 3x7x29 k63: [flh, wmacc_vf] rv32imf_zve32f_zvfbfwma-ilp32f
     rvv-core-mini-highmem-axi, contracted, linear bf16 9x32 k64: [flh, wmacc_vf] rv32imf_zve32f_zvfbfwma-ilp32f
     rvv-core-mini-highmem-axi, contracted, linear bf16 7x29 k63 bias: [flh, wmacc_vf] rv32imf_zve32f_zvfbfwma-ilp32f
     rvv-core-mini-highmem-axi, ordered, bmm bf16 3x7x29 k63: [] rv32imf_zve32f-ilp32f
     rvv-core-mini-highmem-axi, ordered, linear bf16 9x32 k64: [] rv32imf_zve32f-ilp32f
-    rvv-core-mini-highmem-axi, ordered, linear bf16 7x29 k63 bias: [] rv32imf_zve32f-ilp32f |}]
+    rvv-core-mini-highmem-axi, ordered, linear bf16 7x29 k63 bias: [] rv32imf_zve32f-ilp32f
+    vme-core-mini-axi, contracted, bmm bf16 3x7x29 k63: [flh, wmacc_vf] rv32imf_zve32f_zvfbfwma-ilp32f
+    vme-core-mini-axi, contracted, linear bf16 9x32 k64: [flh, wmacc_vf] rv32imf_zve32f_zvfbfwma-ilp32f
+    vme-core-mini-axi, contracted, linear bf16 7x29 k63 bias: [flh, wmacc_vf] rv32imf_zve32f_zvfbfwma-ilp32f
+    vme-core-mini-axi, ordered, bmm bf16 3x7x29 k63: [] rv32imf_zve32f-ilp32f
+    vme-core-mini-axi, ordered, linear bf16 9x32 k64: [] rv32imf_zve32f-ilp32f
+    vme-core-mini-axi, ordered, linear bf16 7x29 k63 bias: [] rv32imf_zve32f-ilp32f |}]
 
 (* operands in their own format, across their range *)
 let in_format ~salt id sg = T.in_format sg (T.adversarial_input ~salt id sg)
@@ -109,7 +112,8 @@ let%expect_test "bitwise on MPACT, and the RTL core's cycles" =
         ~input:in_format ~constant ~calls:1 ("rtl, " ^ name) g;
       Cycle_report.pr "  cycles %Ld@." !cycles)
     T.bf16_fixtures;
-  [%expect {|
+  [%expect
+    {|
     mpact-m3, bmm bf16 3x7x29 k63 (1 invocations): bitwise
     rtl, bmm bf16 3x7x29 k63 (1 invocations): bitwise
       cycles 8356
