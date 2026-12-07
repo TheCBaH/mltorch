@@ -59,6 +59,8 @@ type error =
   | C_workspace_plan.error
   | Loop_wasm.error
   | Wasm_check.error
+  | Loop_numerics.activation_refused
+    (* the bundle's activation is one [numerics] does not admit *)
   | `Kernel_refused of string
     (** the [kernel] hook declined an invocation: its own words *)
   | `Memory_over_policy of int64

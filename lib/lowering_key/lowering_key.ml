@@ -118,15 +118,26 @@ module Coral_view = struct
   end)
 end
 
+module Activation = Numerics.Activation
+
 module Loop_spec = struct
-  type t = { passes : Pass.t list; numerics : Numerics.t option }
+  type t = {
+    passes : Pass.t list;
+    numerics : Numerics.t option;
+    activation : Activation.t;
+  }
 
   (* A selection is a sub-sequence of the fixed pipeline, whatever order or
      repetition it was written in. *)
-  let make ?numerics passes =
-    { passes = List.filter (fun p -> List.mem p passes) Pass.all; numerics }
+  let make ?numerics ?(activation = Activation.Reference) passes =
+    {
+      passes = List.filter (fun p -> List.mem p passes) Pass.all;
+      numerics;
+      activation;
+    }
 
-  let default = { passes = Pass.all; numerics = None }
+  let default =
+    { passes = Pass.all; numerics = None; activation = Activation.Reference }
 end
 
 module Ssa_spec = struct
@@ -134,9 +145,16 @@ module Ssa_spec = struct
     frontend : Frontend.t;
     pipeline : Pipeline.t;
     numerics : Numerics.t option;
+    activation : Activation.t;
   }
 
-  let default = { frontend = Structured; pipeline = Planned; numerics = None }
+  let default =
+    {
+      frontend = Structured;
+      pipeline = Planned;
+      numerics = None;
+      activation = Activation.Reference;
+    }
 end
 
 module Route = struct
@@ -236,9 +254,18 @@ let passes_segment passes =
 
 let numerics_segment = Option.map Numerics.name
 
+(* the reference activation is the default, so it is never written *)
+let activation_segment = function
+  | Activation.Approximate -> Some (Activation.name Activation.Approximate)
+  | Activation.Reference -> None
+
 let loop_segments (s : Loop_spec.t) =
   List.filter_map Fun.id
-    [ passes_segment s.passes; numerics_segment s.numerics ]
+    [
+      passes_segment s.passes;
+      numerics_segment s.numerics;
+      activation_segment s.activation;
+    ]
 
 let ssa_segments (s : Ssa_spec.t) =
   List.filter_map Fun.id
@@ -248,6 +275,7 @@ let ssa_segments (s : Ssa_spec.t) =
       (if s.pipeline = Ssa_spec.default.pipeline then None
        else Some (Pipeline.name s.pipeline));
       numerics_segment s.numerics;
+      activation_segment s.activation;
     ]
 
 let route_segments : Route.t -> string list = function
@@ -308,44 +336,57 @@ let pass_list seg =
           | _ -> None)
         names (Some [])
 
-(* A segment of the Loop spec: a pass selection or a numerics policy. Their
-   names are disjoint, so the axis is read off the name. *)
-let loop_step fam (passes, numerics) seg =
+(* A segment of the Loop spec: a pass selection, a numerics policy or an
+   activation. Their names are disjoint, so the axis is read off the name. *)
+let loop_step fam (passes, numerics, activation) seg =
   match Numerics.of_name seg with
-  | Some n -> if numerics <> None then Duplicate else Next (passes, Some n)
+  | Some n ->
+      if numerics <> None then Duplicate else Next (passes, Some n, activation)
   | None -> (
-      match pass_list seg with
-      | Some p -> if passes <> None then Duplicate else Next (Some p, numerics)
-      | None ->
-          ignore fam;
-          Unknown)
+      match Activation.of_name seg with
+      | Some a ->
+          if activation <> None then Duplicate
+          else Next (passes, numerics, Some a)
+      | None -> (
+          match pass_list seg with
+          | Some p ->
+              if passes <> None then Duplicate
+              else Next (Some p, numerics, activation)
+          | None ->
+              ignore fam;
+              Unknown))
 
 let loop_spec fam segs =
   Result.map
-    (fun (passes, numerics) ->
-      Loop_spec.make ?numerics (Option.value passes ~default:Pass.all))
-    (fold_segments fam (None, None) (loop_step fam) segs)
+    (fun (passes, numerics, activation) ->
+      Loop_spec.make ?numerics ?activation
+        (Option.value passes ~default:Pass.all))
+    (fold_segments fam (None, None, None) (loop_step fam) segs)
 
-let ssa_step (f, p, n) seg =
+let ssa_step (f, p, n, a) seg =
   match Frontend.of_name seg with
-  | Some v -> if f <> None then Duplicate else Next (Some v, p, n)
+  | Some v -> if f <> None then Duplicate else Next (Some v, p, n, a)
   | None -> (
       match Pipeline.of_name seg with
-      | Some v -> if p <> None then Duplicate else Next (f, Some v, n)
+      | Some v -> if p <> None then Duplicate else Next (f, Some v, n, a)
       | None -> (
           match Numerics.of_name seg with
-          | Some v -> if n <> None then Duplicate else Next (f, p, Some v)
-          | None -> Unknown))
+          | Some v -> if n <> None then Duplicate else Next (f, p, Some v, a)
+          | None -> (
+              match Activation.of_name seg with
+              | Some v -> if a <> None then Duplicate else Next (f, p, n, Some v)
+              | None -> Unknown)))
 
 let ssa_spec fam segs =
   Result.map
-    (fun (f, p, numerics) : Ssa_spec.t ->
+    (fun (f, p, numerics, a) : Ssa_spec.t ->
       {
         frontend = Option.value f ~default:Ssa_spec.default.frontend;
         pipeline = Option.value p ~default:Ssa_spec.default.pipeline;
         numerics;
+        activation = Option.value a ~default:Ssa_spec.default.activation;
       })
-    (fold_segments fam (None, None, None) ssa_step segs)
+    (fold_segments fam (None, None, None, None) ssa_step segs)
 
 let route fam segs : (Route.t, Parse_error.t) result =
   match segs with

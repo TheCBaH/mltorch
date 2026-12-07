@@ -33,6 +33,7 @@ val lower_placed_of_program :
 
 val kernel :
   ?limits:Kernel.Limits.t ->
+  ?activation:Activation_policy.t ->
   Graph_ir.graph ->
   Graph_ir.node ->
   output:Output_ordinal.t ->
@@ -49,16 +50,20 @@ val kernel :
 val lower_placed :
   ?limits:Kernel.Limits.t ->
   ?passes:Loop_opt.pass list ->
+  ?activation:Activation_policy.t ->
   Graph_ir.graph ->
   Graph_ir.node ->
   output:Output_ordinal.t ->
   (Fusion_plan.t * Loop_program.t, error) Err.t
 (** {!lower} with the placed kernel it lowered, for a consumer that lowers plans
-    itself: both come from the one kernel. *)
+    itself: both come from the one kernel. [activation] is tanh GELU's inner
+    tanh ({!Activation_policy.Reference} by default), in {!kernel} and {!lower}
+    alike. *)
 
 val lower :
   ?limits:Kernel.Limits.t ->
   ?passes:Loop_opt.pass list ->
+  ?activation:Activation_policy.t ->
   Graph_ir.graph ->
   Graph_ir.node ->
   output:Output_ordinal.t ->

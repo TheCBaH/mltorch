@@ -27,6 +27,7 @@ type error =
   [ P.error
   | W.error
   | Loop_c.error
+  | Loop_numerics.activation_refused
   | `Kernel_refused of string
   | `Missing_signature of Tensor_id.t
   | `Output_outside_workspace of Tensor_id.t ]
@@ -35,6 +36,8 @@ let pp_error ppf : [< error ] -> unit = function
   | #P.error as e -> P.pp_error ppf e
   | #W.error as e -> W.pp_error ppf e
   | #Loop_c.error as e -> Loop_c.pp_error ppf e
+  | #Loop_numerics.activation_refused as e ->
+      Loop_numerics.pp_activation_refused ppf e
   | `Kernel_refused m -> Format.fprintf ppf "a kernel was refused: %s" m
   | `Missing_signature id ->
       Format.fprintf ppf "t%d: no tensor signature" (Tensor_id.to_int id)
@@ -206,6 +209,8 @@ let invocation_text ?dialect ws ~position ~kernel (inv : Loop_bundle.invocation)
 let build ?(dialect = Loop_c_dialect.Gnu) ?vector
     ?(numerics = Loop_numerics.Reference_f64) ?kernel (b : Loop_bundle.t) :
     (t, error) Err.t =
+  let open Err.Syntax in
+  let* _ = Loop_numerics.check_activation numerics b.Loop_bundle.activation in
   let produce ~name (inv : Loop_bundle.invocation) =
     match kernel with
     | Some k -> (
@@ -335,7 +340,8 @@ let build ?(dialect = Loop_c_dialect.Gnu) ?vector
              here, under the identity digest. *)
           Printf.sprintf
             "/* %s; %d of %d invocations and %d of %d kernels binary32 */"
-            (Loop_numerics.identity numerics)
+            (Loop_numerics.identity ~activation:b.Loop_bundle.activation
+               numerics)
             f32_invocations (List.length compiled) f32_kernels
             (List.length (Kernels.all kernels));
           run;

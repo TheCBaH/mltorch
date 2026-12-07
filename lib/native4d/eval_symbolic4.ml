@@ -141,8 +141,8 @@ let fresh_fill (g : Graph.graph) =
 (* One node's stages, shared by [run] (folded over the graph) and
    [node_program] (applied to a single node), as in [Eval_symbolic]. [limits]
    bounds the Region programs a node builds. *)
-let process_node ~limits ~fill (g : Graph.graph) (env, stages, stages_i64)
-    (node : Graph.node) =
+let process_node ?activation ~limits ~fill (g : Graph.graph)
+    (env, stages, stages_i64) (node : Graph.node) =
   let op = node.Graph.Node.op in
   check_mixed_dtype g op;
   let operand r = Tensor_id.Map.find r env in
@@ -327,7 +327,8 @@ let process_node ~limits ~fill (g : Graph.graph) (env, stages, stages_i64)
             let out_sig = Tensor_id.Map.find oid g.Graph.Graph.tensors in
             let float_pixel () =
               Expr.Builder.run
-                (E.pixel op ~output ~operand ~shape_of ~fill Symbolic.out_vec)
+                (E.pixel ?activation op ~output ~operand ~shape_of ~fill
+                   Symbolic.out_vec)
             in
             if is_index_output op output && is_i64 out_sig.Tensor_sig.fmt then
               (* The index output is declared I64; see [Eval_symbolic]'s
@@ -389,11 +390,13 @@ let run ?(limits = Kernel.Limits.default) (g : Graph.graph) : Stage_program.t =
    an upstream node's output is a boundary load in a one-node program, and the
    caller binds every operand directly. [input_kinds] narrows the graph's sparse
    classification to just those operands. *)
-let node_program ?(limits = Kernel.Limits.default) (g : Graph.graph)
+let node_program ?(limits = Kernel.Limits.default) ?activation (g : Graph.graph)
     (node : Graph.node) : Stage_program.t =
   let fill, consts = fresh_fill g in
   let _env, rev_stages, rev_stages_i64 =
-    process_node ~limits ~fill g (g.Graph.Graph.tensors, [], []) node
+    process_node ?activation ~limits ~fill g
+      (g.Graph.Graph.tensors, [], [])
+      node
   in
   let operand_ids =
     List.fold_left

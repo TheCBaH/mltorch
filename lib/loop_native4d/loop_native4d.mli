@@ -11,6 +11,7 @@ val build :
   ?limits:Kernel.Limits.t ->
   ?config:Storage_script.Config.t ->
   ?plan:Storage_plan.t ->
+  ?activation:Activation_policy.t ->
   Native4d.Graph.graph ->
   ( Loop_ir.Loop_bundle.t,
     Native4d.Eval_direct4.error Loop_ir.Loop_bundle.generic_error )

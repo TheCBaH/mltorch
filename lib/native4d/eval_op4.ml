@@ -43,7 +43,7 @@ module Make (S : Semantics.SEMANTICS) = struct
      Native's own [Eval_op] arms use) — every other op in the dialect has
      exactly one output, but the drivers have always threaded a real value,
      so nothing outside this file changed when it stopped being ignored. *)
-  let pixel (op : Op.t) ~output ~(operand : Tensor_ref.t -> S.input)
+  let pixel ?activation (op : Op.t) ~output ~(operand : Tensor_ref.t -> S.input)
       ~(shape_of : Tensor_ref.t -> Vec6.shape)
       ~(fill : float -> Vec6.shape -> S.input)
       (out : Semantics.position S.index Vec6.t) : S.t =
@@ -171,7 +171,7 @@ module Make (S : Semantics.SEMANTICS) = struct
         C.pixel ~scalar (operand x) out
     | Gelu { Pointwise.Gelu.x; approximate } ->
         let module C = Pointwise.Gelu.Compute (S) in
-        C.pixel approximate (operand x) out
+        C.pixel ?activation approximate (operand x) out
     (* Through [Graph_shape4]'s adapter, so the axis and group count the
        shape rule validated are what the reduction runs over -- the same
        discipline the [Layer_norm] arm above follows, absent operands filled

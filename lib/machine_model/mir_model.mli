@@ -18,6 +18,9 @@ open Machine_ir
 (** Why an invocation has no Machine IR kernel. *)
 module Reason : sig
   type t =
+    | Activation of Ssa_ir.Ssa_numerics.activation_refused
+        (** the bundle's activation is one the pipeline's policy does not admit
+            (an unplanned pipeline is the binary64 reference) *)
     | Attention of string
         (** the selected attention's roles bind no buffer, or its program does
             not take one effect *)
@@ -110,13 +113,16 @@ val lower_one :
     (Ssa_ir.Ssa_id.Buffer.t * Machine_ir.Mir_id.Region.t) list ->
     unit) ->
   ?constants:Tensor_id.Set.t ->
+  ?activation:Activation_policy.t ->
   pipeline:Ssa_backends.Pipeline.t ->
   invocation:int32 ->
   Loop_ir.Loop_bundle.invocation ->
   (lowered, Refusal.t) result
 (** What {!prepare} does for one invocation, the same options meaning the same;
     [invocation] is its position in the schedule, and [constants] (default none)
-    the bundle's constant edges, which [prepack] consults. *)
+    the bundle's constant edges, which [prepack] consults. [activation] (default
+    [Reference]) is the bundle's; an approximate one has its loads shared before
+    the plan, which leaves its bits as they were. *)
 
 (** One invocation's program as a target's stage holds it, printed. *)
 module Stage_text : sig

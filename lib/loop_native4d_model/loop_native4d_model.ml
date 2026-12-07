@@ -43,13 +43,15 @@ type t = {
     (Tensor.packed Tensor_id.Map.t, error) Err.t;
 }
 
-let native ~config archive =
+let native ?activation ~config archive =
   let open Err.Syntax in
   let map e = (e :> error) in
   let* lowered = Native_interp.lower_archive archive |> Err.map_error map in
   let g = lowered.Pt2_native_graph.graph in
   let* constants = Native_interp.preload archive lowered |> Err.map_error map in
-  let* bundle = Loop_ir.Loop_bundle.build ~config g |> Err.map_error map in
+  let* bundle =
+    Loop_ir.Loop_bundle.build ~config ?activation g |> Err.map_error map
+  in
   Err.return
     {
       bundle;
@@ -63,7 +65,7 @@ let native ~config archive =
           |> Err.map_error (fun e -> map (`Eval e)));
     }
 
-let native4d ~config archive =
+let native4d ?activation ~config archive =
   let open Err.Syntax in
   let map e = (e :> error) in
   let fail f = Err.map_error (fun e -> `Native4d (f e)) in
@@ -100,7 +102,8 @@ let native4d ~config archive =
       (Constant_store.materialized store)
   in
   let* bundle =
-    Loop_native4d.build ~config g |> fail (fun e -> Native4d_failure.Bundle e)
+    Loop_native4d.build ~config ?activation g
+    |> fail (fun e -> Native4d_failure.Bundle e)
   in
   Err.return
     {
@@ -115,7 +118,7 @@ let native4d ~config archive =
           |> fail (fun e -> Native4d_failure.Reference e));
     }
 
-let load dialect ~config archive =
+let load ?activation dialect ~config archive =
   match dialect with
-  | Dialect.Native -> native ~config archive
-  | Dialect.Native4d -> native4d ~config archive
+  | Dialect.Native -> native ?activation ~config archive
+  | Dialect.Native4d -> native4d ?activation ~config archive

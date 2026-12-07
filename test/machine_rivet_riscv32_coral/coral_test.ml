@@ -342,3 +342,41 @@ let%expect_test "contractions on a scalar core" =
     mpact-v2, scalar contractions, linear 7x29 k63 bias (1 invocations): bitwise
     mpact-v2, scalar contractions, bmm 1x9x32 k64 (1 invocations): bitwise
     mpact-v2, scalar contractions, bmm 3x7x29 k63 (1 invocations): bitwise |}]
+
+(* The approximate activation on MPACT: tanh GELU bitwise the hand-written
+   policy oracle, scalar and Zve32f, ordered and contracted. *)
+let%expect_test "the approximate activation on MPACT" =
+  let module A = Machine_model_test.Approx_fixtures in
+  List.iter
+    (fun (cname, label, pipeline) ->
+      List.iter
+        (fun (name, g) ->
+          A.check
+            ~route:(C.route (config cname))
+            ~pipeline
+            (Fmt.str "%s, %s, %s" cname label name, g))
+        A.fixtures)
+    [
+      ( "mpact-v2",
+        "fp32_ordered scalar",
+        A.pipeline Ssa_ir.Ssa_numerics.Fp32_ordered Ssa_ir.Ssa_target.scalar );
+      ( "mpact-m3",
+        "fp32_ordered zve32f128",
+        A.pipeline Ssa_ir.Ssa_numerics.Fp32_ordered Ssa_ir.Ssa_target.zve32f128
+      );
+      ( "mpact-m3",
+        "fp32_contracted zve32f128",
+        A.pipeline Ssa_ir.Ssa_numerics.Fp32_contracted
+          Ssa_ir.Ssa_target.zve32f128 );
+    ];
+  [%expect
+    {|
+    mpact-v2, fp32_ordered scalar, tanh gelu mul 2x160, approx (2 invocations): bitwise
+    mpact-v2, fp32_ordered scalar, tanh gelu mul 1x67, approx (2 invocations): bitwise
+    mpact-v2, fp32_ordered scalar, tanh gelu mul 1x33, approx (2 invocations): bitwise
+    mpact-m3, fp32_ordered zve32f128, tanh gelu mul 2x160, approx (2 invocations): bitwise
+    mpact-m3, fp32_ordered zve32f128, tanh gelu mul 1x67, approx (2 invocations): bitwise
+    mpact-m3, fp32_ordered zve32f128, tanh gelu mul 1x33, approx (2 invocations): bitwise
+    mpact-m3, fp32_contracted zve32f128, tanh gelu mul 2x160, approx (2 invocations): bitwise
+    mpact-m3, fp32_contracted zve32f128, tanh gelu mul 1x67, approx (2 invocations): bitwise
+    mpact-m3, fp32_contracted zve32f128, tanh gelu mul 1x33, approx (2 invocations): bitwise |}]

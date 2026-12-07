@@ -41,6 +41,13 @@ and the CLI (`Me_export.handle ?lower ?summary ?bundle`).
 - **Defaults are what the drivers run**: C and Wasm Loop route at `simd_fp32_relaxed`
   (neon128 / wasm128); JS is binary64 scalar and refuses an fp32 policy; SSA is opt-in.
   Machine IR uses the scalar fp32 plan every target accepts.
+- **The activation is a key segment** (`approx`, in a Loop or SSA spec; the reference
+  one is elided). The bundle holds one tanh, so the inspector builds it under the
+  activation the key names (`Me_export.canonical_bundle_with`, `--activation` to
+  override), and `Lowering_view.of_invocation` refuses a key naming the other one
+  (`Activation_mismatch`) and a family whose resolved policy does not admit it
+  (`Unsupported_activation`: only `fp32_ordered` and `fp32_contracted` do). The
+  browser worker builds the reference bundle, so an `approx` key there is refused.
 - **The key carries the node, so the family is derived from the variant**; a family with
   another family's axes is unrepresentable.
 - **Granting**: the canonical bundle grants nothing, so `granted` is `fun _ -> false` in

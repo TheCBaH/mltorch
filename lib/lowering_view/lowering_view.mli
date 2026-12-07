@@ -20,13 +20,17 @@ val kernel_name : string
 
 val of_invocation :
   ?dialect:Lowering_key.Dialect.t ->
+  ?activation:Loop_ir.Loop_numerics.Activation.t ->
   granted:(Graph_ir.Node_id.t -> bool) ->
   Loop_ir.Loop_bundle.invocation ->
   Lowering_key.variant ->
   Artifact.t
 (** [granted] names the nodes the bundle was built granting (a bundle does not
     record it, and its graph has no operations to ask): a granted node's
-    placeholder body is shown by no family, each answers [Granted]. *)
+    placeholder body is shown by no family, each answers [Granted]. [activation]
+    is the one the bundle was built under ([Reference] by default): a key naming
+    another is [Activation_mismatch], and a family whose policy does not admit
+    the key's is [Unsupported_activation]. *)
 
 val of_node :
   ?dialect:Lowering_key.Dialect.t ->

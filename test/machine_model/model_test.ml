@@ -28,9 +28,9 @@ let bits (Tensor.Tensor t as packed) =
         Int64.bits_of_float (if Float.is_nan x then Float.nan else x) :: !acc);
   List.rev !acc
 
-let bundle g =
+let bundle ?activation g =
   Err.or_raise ~pp_error:Loop_ir.Loop_bundle.pp_error
-    (Loop_ir.Loop_bundle.build g)
+    (Loop_ir.Loop_bundle.build ?activation g)
 
 let sig_of (g : graph) id = Tensor_id.Map.find id g.Graph.tensors
 
@@ -102,16 +102,16 @@ let in_format (sg : Tensor_sig.t) t =
   | Payload.Fmt _ -> t
 
 let check ?route ?contractions ?bf16_pairs ?attention ?layer ?prepack
-    ?on_program ?(pipeline = Ssa_backends.Pipeline.Exact)
+    ?on_program ?(pipeline = Ssa_backends.Pipeline.Exact) ?activation
     ?(oracle = Reference_f64) ?(same = fun a b -> bits a = bits b) ?(calls = 2)
     ?constant ?(input = fun ~salt _ -> values ~salt) name g =
   let g = g () in
   let b =
     match layer with
-    | None -> bundle g
+    | None -> bundle ?activation g
     | Some layer ->
         Err.or_raise ~pp_error:Loop_ir.Loop_bundle.pp_error
-          (Loop_ir.Loop_bundle.build
+          (Loop_ir.Loop_bundle.build ?activation
              ~granted:(fun id -> Option.is_some (layer id))
              g)
   in

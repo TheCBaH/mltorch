@@ -20,6 +20,7 @@ let node_text n = Core.Pretty.to_string Graph_ir.Node_id.pp n
 let refusal (r : Artifact.Refusal.t) =
   let rendered () = [ Core.Pretty.to_string Artifact.Refusal.pp r ] in
   match r with
+  | Activation_mismatch _ -> tag "activation_mismatch" (rendered ())
   | Coral_kernel _ -> tag "coral_kernel" (rendered ())
   | Coral_transfer _ -> tag "coral_transfer" (rendered ())
   | Granted n -> tag "granted" [ node_text n ]
@@ -35,6 +36,7 @@ let refusal (r : Artifact.Refusal.t) =
   | Ssa_backends s -> tag "ssa_backends" [ s ]
   | Ssa_lowering _ -> tag "ssa_lowering" (rendered ())
   | Unknown_node n -> tag "unknown_node" [ node_text n ]
+  | Unsupported_activation _ -> tag "unsupported_activation" (rendered ())
   | Unsupported_dialect { dialect; family } ->
       tag "unsupported_dialect"
         [ Lowering_key.Dialect.name dialect; Lowering_key.family_name family ]

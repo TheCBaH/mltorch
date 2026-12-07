@@ -72,14 +72,14 @@ let link ~callees kernels =
 (* The numeric policy a module implements. A binary64 module under the reference
    policy keeps the text it has always had, byte for byte; any other says which
    policy it was built under and which working precisions its kernels use. *)
-let numerics_line ~numerics ~precisions =
+let numerics_line ~numerics ~activation ~precisions =
   let module P = Loop_numerics.Precision in
   let f32 = List.mem P.F32 precisions and f64 = List.mem P.F64 precisions in
   match (numerics, f32) with
   | Loop_numerics.Reference_f64, false ->
       "numerics: working=f64 f32=round-and-widen fma=none reassociation=none \
        i64=modular index=i32-checked"
-  | _ ->
+  | _ -> (
       Printf.sprintf
         "numerics: policy=%s working=%s f32=%s fma=%s reassociation=%s \
          i64=modular index=i32-checked"
@@ -92,12 +92,18 @@ let numerics_line ~numerics ~precisions =
         (Loop_numerics.Contraction.name (Loop_numerics.contraction numerics))
         (if Loop_numerics.reassociation_permitted numerics then "permitted"
          else "none")
+      ^
+      match activation with
+      | Loop_numerics.Activation.Approximate ->
+          " act=" ^ Loop_numerics.Activation.name activation
+      | Loop_numerics.Activation.Reference -> "")
 
 (* What a host should know before it compiles the module: the ABI, the
    post-MVP features it needs, what it imports, which helpers it carries and the
    numeric policy it implements. Deterministic text: it is a custom section of
    the module, so the module's digest (its identity) covers it. *)
-let manifest ?(numerics = Loop_numerics.Reference_f64) ?(precisions = [])
+let manifest ?(numerics = Loop_numerics.Reference_f64)
+    ?(activation = Loop_numerics.Activation.Reference) ?(precisions = [])
     ~callees (m : Wasm.Module.t) =
   let callees = reached callees in
   (* A list prints as [key: a b c]; an empty one as [key:], never with a
@@ -116,6 +122,6 @@ let manifest ?(numerics = Loop_numerics.Reference_f64) ?(precisions = [])
              i.Wasm.Import.module_name ^ "." ^ i.Wasm.Import.name)
            m.Wasm.Module.imports);
       line "helpers" (names (fun c -> Option.is_none (R.Callee.import c)));
-      numerics_line ~numerics ~precisions;
+      numerics_line ~numerics ~activation ~precisions;
       "";
     ]

@@ -22,6 +22,7 @@ val link :
 
 val manifest :
   ?numerics:Loop_numerics.t ->
+  ?activation:Loop_numerics.Activation.t ->
   ?precisions:Loop_numerics.Precision.t list ->
   callees:Loop_wasm_runtime.Callee.t list ->
   Wasm.Module.t ->
@@ -31,4 +32,5 @@ val manifest :
     the working [precisions] of the module's kernels are part of it: a binary64
     module under the reference policy prints the text it always has, any other
     names the policy and the precisions it uses, so two numerical plans never
-    share a manifest, and so never an identity. *)
+    share a manifest, and so never an identity. The approximate [activation]
+    adds [act=approx] to the numerics line; the reference one adds nothing. *)

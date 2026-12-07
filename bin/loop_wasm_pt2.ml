@@ -7,6 +7,7 @@
          [--export=DIR] [--via-c] [--cflags=FLAGS] [--wat=FILE] [--simd] [--simd-forced] [--relaxed-simd]
          [--reference] [--numerics=NAME] [--shadow-numeric] [--atol=X] [--rtol=X]
          [--ssa=representation|exact|planned] [--dialect=native|native4d]
+         [--activation=approx|reference]
 
    [--dialect=native4d] compiles the model after the canonical passes and the
    four-axis lowering instead of the lowered Native graph, and [--shadow] then
@@ -252,7 +253,7 @@ let c_route ~dir ~flags b ~constants =
 (* [--dialect=NAME]: which graph the model is compiled from. *)
 let dialect = ref Loop_native4d_model.Dialect.Native
 
-let prepared ~keep ~via_c ~cflags ~wat ~vector ~numerics archive =
+let prepared ~keep ~via_c ~cflags ~wat ~vector ~numerics ~activation archive =
   let open Err.Syntax in
   let map e = (e :> eval) in
   match !cache with
@@ -260,13 +261,15 @@ let prepared ~keep ~via_c ~cflags ~wat ~vector ~numerics archive =
   | None ->
       let t0 = now () in
       let* model =
-        Loop_native4d_model.load !dialect
+        Loop_native4d_model.load ~activation !dialect
           ~config:Loop_bundle_wasm.default_config archive
         |> Err.map_error map
       in
       let b = model.Loop_native4d_model.bundle in
       let constants = model.Loop_native4d_model.constants in
-      Printf.eprintf "loop_wasm_pt2: lower+bundle %.0f ms\n%!" (ms t0);
+      Printf.eprintf "loop_wasm_pt2: lower+bundle %.0f ms; activation %s\n%!"
+        (ms t0)
+        (Loop_numerics.Activation.name activation);
       let dir =
         match keep with
         | Some d -> d
@@ -281,12 +284,12 @@ let prepared ~keep ~via_c ~cflags ~wat ~vector ~numerics archive =
       cache := Some cached;
       Err.return cached
 
-let infer ~keep ~via_c ~cflags ~wat ~vector ~numerics ~export:export_dir ~shadow
-    ~numeric ~poison ~bench:bench_n archive image =
+let infer ~keep ~via_c ~cflags ~wat ~vector ~numerics ~activation
+    ~export:export_dir ~shadow ~numeric ~poison ~bench:bench_n archive image =
   let open Err.Syntax in
   let map e = (e :> eval) in
   let* model, b, route =
-    prepared ~keep ~via_c ~cflags ~wat ~vector ~numerics archive
+    prepared ~keep ~via_c ~cflags ~wat ~vector ~numerics ~activation archive
   in
   let* input = Native_interp.tensor_of_pt2 image |> Err.map_error map in
   let input_id = List.hd b.Loop_bundle.inputs in
@@ -474,6 +477,28 @@ let () =
                (List.map Loop_native4d_model.Dialect.name
                   Loop_native4d_model.Dialect.all));
           exit 2));
+  (* [--activation=NAME]: tanh GELU's inner tanh, admitted only by a policy
+     under which every kernel is binary32 *)
+  let activation_name, argv = valued "--activation=" argv in
+  let activation =
+    match activation_name with
+    | None -> Loop_numerics.Activation.Reference
+    | Some n -> (
+        match Loop_numerics.Activation.of_name n with
+        | Some a -> a
+        | None ->
+            Printf.eprintf
+              "loop_wasm_pt2: unknown --activation=%S (one of %s)\n" n
+              (String.concat ", "
+                 (List.map Loop_numerics.Activation.name
+                    Loop_numerics.Activation.all));
+            exit 2)
+  in
+  (match Err.payload (Loop_numerics.check_activation numerics activation) with
+  | Ok _ -> ()
+  | Error e ->
+      Format.eprintf "loop_wasm_pt2: %a@." Loop_numerics.pp_activation_refused e;
+      exit 2);
   let wat, argv = valued "--wat=" argv in
   let cflags, argv = valued "--cflags=" argv in
   let cflags =
@@ -494,7 +519,7 @@ let () =
              ?max_samples:(Option.map int_of_string samples)
              ~now
              ~infer:
-               (infer ~keep ~via_c ~cflags ~wat ~vector ~numerics
+               (infer ~keep ~via_c ~cflags ~wat ~vector ~numerics ~activation
                   ~export:export_dir ~shadow ~numeric ~poison ~bench:bench_n)
              paths options)
       with

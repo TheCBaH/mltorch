@@ -538,3 +538,49 @@ let%expect_test "relaxed lane trees" =
     lane sum 128+1 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
     lane sum 128+2 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
     lane sum 128+3 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise |}]
+
+(* tanh GELU's kernel window, its first invocation (the [mul] is the second),
+   at LMUL 4 under the reference activation and the approximate one, each
+   bitwise its own oracle: the binary32 bundle oracle, and the hand-written
+   policy oracle. *)
+let%expect_test "tanh GELU's kernel under the approximate activation" =
+  let module A = Machine_model_test.Approx_fixtures in
+  let grouped = Machine_rivet_riscv32_mir.Rv32_mir_route.Registers.Grouped in
+  let kernel ?activation ~oracle name g =
+    let runs = Queue.create () in
+    T.check
+      ~route:
+        (C.route ~registers:grouped
+           ~on_run:(fun (o : C.Run.t) -> Queue.add o.C.Run.mcycle runs)
+           config)
+      ~pipeline:
+        (A.pipeline Ssa_ir.Ssa_numerics.Fp32_ordered Ssa_ir.Ssa_target.zve32f128)
+      ?activation ~oracle ~input:A.wide ~calls:1 name g;
+    Queue.peek runs
+  in
+  let total =
+    List.fold_left
+      (fun (r, a) (name, g) ->
+        let rc = kernel ~oracle:T.Fp32 (name ^ ", reference") g in
+        let ac =
+          kernel ~activation:A.activation ~oracle:A.oracle (name ^ ", approx") g
+        in
+        Cycle_report.pr "  cycles %Ld -> %Ld (%.2fx), the gelu kernel@." rc ac
+          (Int64.to_float rc /. Int64.to_float ac);
+        (Int64.add r rc, Int64.add a ac))
+      (0L, 0L) A.fixtures
+  in
+  Cycle_report.pr "  cycles %Ld -> %Ld over the three shapes@." (fst total)
+    (snd total);
+  [%expect
+    {|
+    tanh gelu mul 2x160, reference (2 invocations): bitwise
+    tanh gelu mul 2x160, approx (2 invocations): bitwise
+      cycles 11901 -> 7366 (1.62x), the gelu kernel
+    tanh gelu mul 1x67, reference (2 invocations): bitwise
+    tanh gelu mul 1x67, approx (2 invocations): bitwise
+      cycles 3098 -> 1870 (1.66x), the gelu kernel
+    tanh gelu mul 1x33, reference (2 invocations): bitwise
+    tanh gelu mul 1x33, approx (2 invocations): bitwise
+      cycles 1517 -> 992 (1.53x), the gelu kernel
+      cycles 16516 -> 10228 over the three shapes |}]

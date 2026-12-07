@@ -36,6 +36,8 @@ type error =
   [ C_payload_layout.error
   | C_workspace_plan.error
   | Loop_c.error
+  | Loop_numerics.activation_refused
+    (* the bundle's activation is one [numerics] does not admit *)
   | `Kernel_refused of string
     (** the [kernel] hook declined an invocation: its own words *)
   | `Missing_signature of Tensor_id.t

@@ -6,7 +6,7 @@
          [--shadow] [--poison] [--samples=N] [--keep=DIR] [--cc=CMD]
          [--bench=N] [--reference] [--vector] [--ssa=representation|exact|planned]
          [--numerics=NAME] [--shadow-numeric] [--atol=X] [--rtol=X]
-         [--dialect=native|native4d]
+         [--dialect=native|native4d] [--activation=approx|reference]
 
    The default is the performance path (numerics simd_fp32_relaxed, vectorized
    for the host). [--reference] selects the binary64 scalar reference path, which
@@ -86,7 +86,7 @@ let ssa_pipeline : Ssa_backends.Pipeline.t option ref = ref None
 (* [--dialect=NAME]: which graph the model is compiled from. *)
 let dialect = ref Loop_native4d_model.Dialect.Native
 
-let prepared ~keep ~compiler ~vector ~numerics archive =
+let prepared ~keep ~compiler ~vector ~numerics ~activation archive =
   let open Err.Syntax in
   let map e = (e :> eval) in
   match !cache with
@@ -94,8 +94,8 @@ let prepared ~keep ~compiler ~vector ~numerics archive =
   | None ->
       let t0 = now () in
       let* model =
-        Loop_native4d_model.load !dialect ~config:Loop_bundle_c.default_config
-          archive
+        Loop_native4d_model.load ~activation !dialect
+          ~config:Loop_bundle_c.default_config archive
         |> Err.map_error map
       in
       let b = model.Loop_native4d_model.bundle in
@@ -133,6 +133,8 @@ let prepared ~keep ~compiler ~vector ~numerics archive =
         (ms t1)
         (Loop_c_exec.Host.compiler_identity p)
         dir;
+      Printf.eprintf "loop_c_pt2: activation %s\n%!"
+        (Loop_numerics.Activation.name activation);
       Printf.eprintf "loop_c_pt2: %s\n%!"
         (Loop_numerics.coverage ~numerics:st.Loop_bundle_c.numerics
            ~f32_kernels:st.Loop_bundle_c.f32_kernels
@@ -184,11 +186,13 @@ let bench p ~bind n =
     (fun f -> try Sys.remove f with Sys_error _ -> ())
     [ inputs; outputs ]
 
-let infer ~keep ~compiler ~vector ~numerics ~shadow ~numeric ~poison
+let infer ~keep ~compiler ~vector ~numerics ~activation ~shadow ~numeric ~poison
     ~bench:bench_n archive image =
   let open Err.Syntax in
   let map e = (e :> eval) in
-  let* model, b, p = prepared ~keep ~compiler ~vector ~numerics archive in
+  let* model, b, p =
+    prepared ~keep ~compiler ~vector ~numerics ~activation archive
+  in
   let* input = Native_interp.tensor_of_pt2 image |> Err.map_error map in
   let input_id = List.hd b.Loop_bundle.inputs in
   let t0 = now () in
@@ -348,6 +352,27 @@ let () =
                (List.map Loop_native4d_model.Dialect.name
                   Loop_native4d_model.Dialect.all));
           exit 2));
+  (* [--activation=NAME]: tanh GELU's inner tanh, admitted only by a policy
+     under which every kernel is binary32 *)
+  let activation_name, argv = valued "--activation=" argv in
+  let activation =
+    match activation_name with
+    | None -> Loop_numerics.Activation.Reference
+    | Some n -> (
+        match Loop_numerics.Activation.of_name n with
+        | Some a -> a
+        | None ->
+            Printf.eprintf "loop_c_pt2: unknown --activation=%S (one of %s)\n" n
+              (String.concat ", "
+                 (List.map Loop_numerics.Activation.name
+                    Loop_numerics.Activation.all));
+            exit 2)
+  in
+  (match Err.payload (Loop_numerics.check_activation numerics activation) with
+  | Ok _ -> ()
+  | Error e ->
+      Format.eprintf "loop_c_pt2: %a@." Loop_numerics.pp_activation_refused e;
+      exit 2);
   let cc, argv = valued "--cc=" argv in
   let compiler =
     Option.map
@@ -365,8 +390,8 @@ let () =
              ?max_samples:(Option.map int_of_string samples)
              ~now
              ~infer:
-               (infer ~keep ~compiler ~vector ~numerics ~shadow ~numeric ~poison
-                  ~bench:bench_n)
+               (infer ~keep ~compiler ~vector ~numerics ~activation ~shadow
+                  ~numeric ~poison ~bench:bench_n)
              paths options)
       with
       | Ok () -> ()

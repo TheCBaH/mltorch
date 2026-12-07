@@ -6,6 +6,7 @@ type ('op, 'err) t = {
   is_region_authored : 'op -> bool;
   node_program :
     limits:Kernel.Limits.t ->
+    activation:Activation_policy.t ->
     'op Graph_common.Graph.t ->
     'op Graph_common.Node.t ->
     Stage_program.t;
@@ -40,7 +41,8 @@ let native : (Graph_ir.op, Eval_direct.error) t =
       | _ -> None);
     is_region_authored = Region_computation.is_region_authored;
     node_program =
-      (fun ~limits g node -> Eval_symbolic.node_program ~limits g node);
+      (fun ~limits ~activation g node ->
+        Eval_symbolic.node_program ~limits ~activation g node);
     region_group = Region_computation.group;
     region_program = Region_computation.program;
     storage_script =

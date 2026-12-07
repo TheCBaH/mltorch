@@ -332,11 +332,53 @@ let artifact ?dialect node variant result =
         notes;
       }
 
-let of_invocation ?(dialect = K.Dialect.Native) ~granted
+(* The key's activation and the policy that would run it: [None] for a family
+   that shows a program without running it (Loop). A family whose key has no
+   spec runs the reference activation under its default policy. *)
+let key_activation variant =
+  let loop language (s : K.Loop_spec.t) =
+    ( s.K.Loop_spec.activation,
+      Some (numerics_of language s.K.Loop_spec.numerics) )
+  in
+  let ssa language (s : K.Ssa_spec.t) =
+    ( s.K.Ssa_spec.activation,
+      Some
+        (match s.K.Ssa_spec.pipeline with
+        | K.Pipeline.Planned -> numerics_of language s.K.Ssa_spec.numerics
+        | K.Pipeline.Exact | K.Pipeline.Representation ->
+            Loop_numerics.Reference_f64) )
+  in
+  let routed language = route ~loop:(loop language) ~ssa:(ssa language) in
+  match variant with
+  | K.C r -> routed Language.C r
+  | K.Js r -> routed Language.Js r
+  | K.Loop s -> (s.K.Loop_spec.activation, None)
+  | K.Ssa s -> ssa Language.Ssa s
+  | K.Wat r -> routed Language.Wat r
+  | K.Asm _ | K.Coral _ | K.Machine_ir _ ->
+      (Loop_numerics.Activation.Reference, None)
+
+(* The bundle's programs hold one tanh: a key naming the other is refused, and
+   so is a policy that does not admit it. *)
+let admit_activation ~bundle variant =
+  match key_activation variant with
+  | key, _ when key <> bundle ->
+      Error (Refusal.Activation_mismatch { key; bundle })
+  | _, None -> Ok ()
+  | activation, Some policy -> (
+      match Err.payload (Loop_numerics.check_activation policy activation) with
+      | Ok _ -> Ok ()
+      | Error (`Unsupported_activation (policy, activation)) ->
+          Error (Refusal.Unsupported_activation { policy; activation }))
+
+let of_invocation ?(dialect = K.Dialect.Native)
+    ?(activation = Loop_numerics.Activation.Reference) ~granted
     (inv : Loop_bundle.invocation) variant =
   let family = K.family variant in
   artifact ~dialect inv.Loop_bundle.node variant
-    (if K.reaches dialect family then make ~granted inv variant
+    (if K.reaches dialect family then
+       let* () = admit_activation ~bundle:activation variant in
+       make ~granted inv variant
      else Error (Refusal.Unsupported_dialect { dialect; family }))
 
 let of_node ?(dialect = K.Dialect.Native) ~granted (b : Loop_bundle.t) node
@@ -347,5 +389,7 @@ let of_node ?(dialect = K.Dialect.Native) ~granted (b : Loop_bundle.t) node
         Graph_ir.Node_id.equal inv.Loop_bundle.node node)
       b.Loop_bundle.invocations
   with
-  | Some inv -> of_invocation ~dialect ~granted inv variant
+  | Some inv ->
+      of_invocation ~dialect ~activation:b.Loop_bundle.activation ~granted inv
+        variant
   | None -> artifact ~dialect node variant (Error (Refusal.Unknown_node node))

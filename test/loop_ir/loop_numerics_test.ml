@@ -252,3 +252,49 @@ let%expect_test "Fp32_ordered admits a dequantizing read" =
     reference_f64: f64, admitted
     simd_fp32_ordered: f64, admitted
     simd_fp32_relaxed: f64, admitted |}]
+
+let%expect_test "the activation axis: names, admission, identity" =
+  List.iter
+    (fun a ->
+      let n = Loop_numerics.Activation.name a in
+      Fmt.pr "%s round trips: %b@." n
+        (Loop_numerics.Activation.of_name n = Some a))
+    Loop_numerics.Activation.all;
+  List.iter
+    (fun p ->
+      List.iter
+        (fun a ->
+          match Err.payload (Loop_numerics.check_activation p a) with
+          | Ok _ ->
+              Fmt.pr "%s %s: ok@." (Loop_numerics.name p)
+                (Loop_numerics.Activation.name a)
+          | Error e -> Fmt.pr "%a@." Loop_numerics.pp_activation_refused e)
+        Loop_numerics.Activation.all)
+    Loop_numerics.all;
+  (* the reference activation leaves every identity as it was; the
+     approximate one marks it *)
+  List.iter
+    (fun p ->
+      assert (
+        Loop_numerics.identity ~activation:Loop_numerics.Activation.Reference p
+        = Loop_numerics.identity p);
+      Fmt.pr "%s@."
+        (Loop_numerics.identity ~activation:Loop_numerics.Activation.Approximate
+           p))
+    Loop_numerics.[ Fp32_contracted; Fp32_ordered ];
+  [%expect
+    {|
+    approx round trips: true
+    reference round trips: true
+    fp32_contracted approx: ok
+    fp32_contracted reference: ok
+    fp32_ordered approx: ok
+    fp32_ordered reference: ok
+    the reference_f64 policy does not run the approx activation: it is admitted only where every kernel is binary32
+    reference_f64 reference: ok
+    the simd_fp32_ordered policy does not run the approx activation: it is admitted only where every kernel is binary32
+    simd_fp32_ordered reference: ok
+    the simd_fp32_relaxed policy does not run the approx activation: it is admitted only where every kernel is binary32
+    simd_fp32_relaxed reference: ok
+    numerics=fp32_contracted vectorized=f32 other=f32 fma=dots reassociation=none act=approx
+    numerics=fp32_ordered vectorized=f32 other=f32 fma=none reassociation=none act=approx |}]

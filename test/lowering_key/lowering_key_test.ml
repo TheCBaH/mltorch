@@ -14,6 +14,17 @@ let variants : variant list =
           frontend = Direct;
           pipeline = Exact;
           numerics = Some Loop_ir.Loop_numerics.Simd_fp32_relaxed;
+          activation = Loop_ir.Loop_numerics.Activation.Reference;
+        };
+      Route.Loop
+        (Loop_spec.make ~numerics:Loop_ir.Loop_numerics.Fp32_ordered
+           ~activation:Loop_ir.Loop_numerics.Activation.Approximate
+           Loop_ir.Loop_opt.Pass.all);
+      Route.Ssa
+        {
+          Ssa_spec.default with
+          numerics = Some Loop_ir.Loop_numerics.Fp32_contracted;
+          activation = Loop_ir.Loop_numerics.Activation.Approximate;
         };
     ]
   in
@@ -32,7 +43,13 @@ let variants : variant list =
           (fun stage -> (Machine_ir { Mir_spec.target; stage } : variant))
           Mir_stage.all)
       Target.all
-  @ [ Loop Loop_spec.default; Loop (Loop_spec.make []) ]
+  @ [
+      Loop Loop_spec.default;
+      Loop (Loop_spec.make []);
+      Loop
+        (Loop_spec.make ~activation:Loop_ir.Loop_numerics.Activation.Approximate
+           []);
+    ]
   @ [ Ssa Ssa_spec.default ]
 
 let%expect_test "every variant round trips through its spelling" =
@@ -44,7 +61,7 @@ let%expect_test "every variant round trips through its spelling" =
       | Error e -> Fmt.pr "ERROR %s: %a@." (name v) Parse_error.pp e)
     variants;
   Fmt.pr "%d checked@." (List.length variants);
-  [%expect {| 46 checked |}]
+  [%expect {| 53 checked |}]
 
 let%expect_test "the bare family name is its default" =
   List.iter
@@ -98,6 +115,14 @@ let%expect_test "spellings, normalisation and rejection" =
       "loop:raw/all";
       "asm:x86_64/x86_64";
       "coral:estimate/estimate";
+      "c:loop/fp32_ordered/approx";
+      "c:loop/approx/fp32_ordered";
+      "c:ssa/fp32_contracted/approx";
+      "wat:ssa/approx/planned/fp32_ordered";
+      "loop:raw/approx";
+      "c:loop/approx/approx";
+      "c:loop/fp32_ordered/reference";
+      "ssa:approx/reference";
     ];
   [%expect
     {|
@@ -126,6 +151,14 @@ let%expect_test "spellings, normalisation and rejection" =
     loop:raw/all                       !! loop: segment "all" repeats an axis already given
     asm:x86_64/x86_64                  !! asm: unknown segment "x86_64"
     coral:estimate/estimate            !! coral: unknown segment "estimate"
+    c:loop/fp32_ordered/approx         -> c:loop/fp32_ordered/approx
+    c:loop/approx/fp32_ordered         -> c:loop/fp32_ordered/approx
+    c:ssa/fp32_contracted/approx       -> c:ssa/fp32_contracted/approx
+    wat:ssa/approx/planned/fp32_ordered -> wat:ssa/fp32_ordered/approx
+    loop:raw/approx                    -> loop:raw/approx
+    c:loop/approx/approx               !! c: segment "approx" repeats an axis already given
+    c:loop/fp32_ordered/reference      -> c:loop/fp32_ordered
+    ssa:approx/reference               !! ssa: segment "reference" repeats an axis already given
     |}]
 
 let%expect_test "key printing" =
@@ -135,3 +168,42 @@ let%expect_test "key printing" =
   in
   Fmt.pr "%a %b@." pp_key k (equal k k);
   [%expect {| native/n3/c:ssa/exact true |}]
+
+(* A key naming the approximate activation under a policy C and Wasm do not
+   run: the production check refuses the policy, whatever the activation; a
+   policy that is not binary32 throughout refuses the activation. *)
+let%expect_test "contracted and relaxed keys with the approximate activation" =
+  List.iter
+    (fun s ->
+      match of_name s with
+      | Error e -> Fmt.pr "%s !! %a@." s Parse_error.pp e
+      | Ok v -> (
+          let backend, spec =
+            match v with
+            | C (Route.Loop spec) -> (Loop_ir.Loop_numerics.Backend.C, spec)
+            | Wat (Route.Loop spec) -> (Loop_ir.Loop_numerics.Backend.Wasm, spec)
+            | _ -> assert false
+          in
+          let p = Option.get spec.Loop_spec.numerics in
+          let open Loop_ir.Loop_numerics in
+          match
+            ( Err.payload (check ~backend p),
+              Err.payload (check_activation p spec.Loop_spec.activation) )
+          with
+          | Ok _, Ok _ -> Fmt.pr "%s: admitted@." s
+          | Error e, _ -> Fmt.pr "%s: %a@." s pp_unsupported e
+          | Ok _, Error e -> Fmt.pr "%s: %a@." s pp_activation_refused e))
+    [
+      "c:loop/fp32_ordered/approx";
+      "c:loop/fp32_contracted/approx";
+      "wat:loop/fp32_contracted/approx";
+      "c:loop/simd_fp32_relaxed/approx";
+      "wat:loop/simd_fp32_ordered/approx";
+    ];
+  [%expect
+    {|
+    c:loop/fp32_ordered/approx: admitted
+    c:loop/fp32_contracted/approx: the c backend does not run the fp32_contracted policy
+    wat:loop/fp32_contracted/approx: the wasm backend does not run the fp32_contracted policy
+    c:loop/simd_fp32_relaxed/approx: the simd_fp32_relaxed policy does not run the approx activation: it is admitted only where every kernel is binary32
+    wat:loop/simd_fp32_ordered/approx: the simd_fp32_ordered policy does not run the approx activation: it is admitted only where every kernel is binary32 |}]
