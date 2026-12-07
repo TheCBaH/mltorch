@@ -141,7 +141,10 @@ let%expect_test "every table row is its golden's approvals" =
     mpact-m3: identity named by its golden, approvals agree
     mpact-m4: identity named by its golden, approvals agree
     rvv-core-mini-highmem-axi: identity named by its golden, approvals agree
+    rvv-core-mini-highmem-axi: identity named by its golden, approvals agree
     vme-core-mini-axi: identity named by its golden, approvals agree
+    vme-core-mini-axi: identity named by its golden, approvals agree
+    qemu: identity named by its golden, approvals agree
     qemu: identity named by its golden, approvals agree |}]
 
 let%expect_test "an identity not in the table has no forms" =

@@ -527,6 +527,12 @@ when a selected form needs Zvfbfmin. An approved form at a shape no native
 form takes (a single register's lanes, a tail) stays expanded, records
 nothing, and leaves the profile alone. Widening is approved nowhere, so loads
 stay expanded; the RVV and VME RTL and MPACT m3/m4 approve `narrow_v`.
+Approvals name a binary, so each host's archive needs its own rows: the RTL
+cores and qemu give the same probe golden on aarch64 and x86-64 and have rows
+for both, while MPACT's x86-64 build computes with the host's floating point
+(a negative NaN for an invalid operation) and is approved for nothing. A test
+that prints forms per configuration therefore names the RTL cores, not
+MPACT.
 
 Measured on the RVV RTL core (`rtl_test.ml`): residual add bf16->bf16 2x160
 under register groups of four went from 1,916 to 1,135 cycles over its two

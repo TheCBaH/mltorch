@@ -29,7 +29,9 @@ let%expect_test "approved forms per executor, and admission" =
   List.iter
     (fun name ->
       Fmt.pr "%s: %a@." name F.Forms.pp (C.approved_forms (profile name)))
-    [ "core-mini-axi"; "mpact-m3"; "rvv-core-mini-highmem-axi" ];
+    (* the RTL cores' rows cover both hosts' archives; MPACT's x86-64 build
+       is approved for nothing, so its forms are the host's *)
+    [ "core-mini-axi"; "rvv-core-mini-highmem-axi"; "vme-core-mini-axi" ];
   let real = profile "rvv-core-mini-highmem-axi" in
   (* the same name and extensions, another binary *)
   let unqualified =
@@ -48,8 +50,8 @@ let%expect_test "approved forms per executor, and admission" =
   [%expect
     {|
     core-mini-axi: []
-    mpact-m3: [narrow_v, wmacc_vf, wmacc_vv]
     rvv-core-mini-highmem-axi: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]
+    vme-core-mini-axi: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]
     unqualified: [], extensions the same
     approved, narrow_v: admitted
     approved, widen_v: configuration rvv-core-mini-highmem-axi: bf16 form not approved: widen_v

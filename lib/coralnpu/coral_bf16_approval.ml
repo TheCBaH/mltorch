@@ -209,10 +209,12 @@ let coral executor configuration_id artifact_sha256 forms =
     approvals = passed forms;
   }
 
-(* The v0.0.12 aarch64 archive's fast artifacts (the traced builds were not
-   probed) and the devcontainer's qemu. No x86-64 archive is in the table:
-   MPACT's build there returns a negative NaN for an invalid operation, which
-   the canonical contract refuses. Widening is approved nowhere: every
+(* The v0.0.12 archives' fast artifacts and the devcontainer's qemu, on both
+   hosts (the traced builds were not probed). The RTL cores and qemu give the
+   same golden on aarch64 and x86-64, so each has a row per host's binary.
+   MPACT computes with the host's floating point: its x86-64 build returns a
+   negative NaN for an invalid operation, which the canonical contract refuses,
+   so only its aarch64 builds are here. Widening is approved nowhere: every
    executor returns the canonical NaN where the expanded decode keeps a NaN's
    payload. MPACT does not declare Zfbfmin, so its scalar forms and [flh] are
    not approved though its rows are bitwise. [test/coralnpu_bf16_numerics]
@@ -229,8 +231,15 @@ let table : Row.t list =
       "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
       "6dcb5864869127093bc1be750c6280d8a555740bb7477605d293274ab9eff416"
       [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+    coral "rvv-core-mini-highmem-axi"
+      "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
+      "eb4ba4de48597f64919fcf1b46f8848cc5e77c2d9bfb2b2660a8203f7511d7a6"
+      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
     coral "vme-core-mini-axi" "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
       "569df19a14c525ae15735db56ed4ec9bc98069d99e32a2fb906092194372ad7a"
+      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+    coral "vme-core-mini-axi" "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
+      "3f6ff37bf7baf7cbc17af4c333eb8c744e73f7efe4e89e040fdb722ea80b4ece"
       [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
     {
       Row.executor = "qemu";
@@ -239,6 +248,20 @@ let table : Row.t list =
           {
             executable_sha256 =
               "802ee3648edd1e7b98790225a5bdf1551477a9ee12de56c05e86c3110d49e5d7";
+            version =
+              "qemu-riscv32 version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)";
+            cpu =
+              "rv32,d=false,zve32f=true,vlen=128,elen=32,zfbfmin=true,zvfbfmin=true,zvfbfwma=true";
+          };
+      approvals = passed [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+    };
+    {
+      Row.executor = "qemu";
+      identity =
+        Identity.Qemu
+          {
+            executable_sha256 =
+              "0aa7f21eae2ad26685d35ffde603165a843a795880c2e2db6fb70cef60007962";
             version =
               "qemu-riscv32 version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)";
             cpu =
