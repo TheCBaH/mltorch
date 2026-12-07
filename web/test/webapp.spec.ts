@@ -874,6 +874,9 @@ test('an operator whose computation the session left out can still open it', asy
   // nf_regnet_b0's expression graphs outgrow the session: n7's is linked,
   // n361's is one of the 49 left out (the over-limit diagnostic counts them).
   await page.goto('/index.html?model=nf_regnet_b0&view=v/canonical');
+  // Without it in the assembled catalogue the page reports an unknown model and
+  // the status never leaves "Starting…"; say so now, not after the load timeout.
+  await expect(page.locator('#catalogue option[value="nf_regnet_b0"]')).toHaveCount(1);
   await expect(page.locator('#status')).toHaveText('Model loaded', { timeout: 180_000 });
   await selectCanonicalNode(page, 'n7');
   await expect(page.locator('#computation-action')).toContainText("open the node's subgraph");
