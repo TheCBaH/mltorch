@@ -60,6 +60,13 @@ let vector st (i : Mir_op.t Mir_instr.t) =
   let narrowing_half (v : Mir_value.t) =
     Hashtbl.find_opt st.narrowing_halves (key v)
   in
+  (* a splat its readers take as the scalar, or the vector itself *)
+  let scalar_splat (v : Mir_value.t) =
+    Hashtbl.find_opt st.scalar_splats (key v)
+  in
+  let lane_or_scalar v =
+    match scalar_splat v with Some x -> u x | None -> u v
+  in
   (* a fused slice or count lives in no register: its consumer reads it *)
   let lane_type (v : Mir_value.t) =
     match Rv32.shape (ty v) with
@@ -116,6 +123,9 @@ let vector st (i : Mir_op.t Mir_instr.t) =
   | Mir_op.Vsplat _ when Option.is_some (shift_count (r ())) ->
       (* the count of the shifts that read it *)
       ()
+  | Mir_op.Vsplat _ when Option.is_some (scalar_splat (r ())) ->
+      (* the scalar of the forms that read it *)
+      ()
   | Mir_op.Iarith (o, a, c) when Mir_op.Iarith.is_shift o && V.is_i32v (ty a)
     -> (
       match shift_count c with
@@ -141,7 +151,7 @@ let vector st (i : Mir_op.t Mir_instr.t) =
   | Mir_op.Bitcast (t, a) -> def (V.Vcast (t, u a))
   | Mir_op.Copy a -> def (V.Vmv (u a))
   | Mir_op.Fbinary (o, a, b) -> (
-      let a = u a and b = u b in
+      let a = lane_or_scalar a and b = lane_or_scalar b in
       match o with
       | Mir_op.Fbinary.Add -> def (V.Vfbin (Rv32_kind.Fop.Add, a, b))
       | Mir_op.Fbinary.Div -> def (V.Vfbin (Rv32_kind.Fop.Div, a, b))
@@ -155,7 +165,7 @@ let vector st (i : Mir_op.t Mir_instr.t) =
       | Mir_op.Fbinary.Mul -> def (V.Vfbin (Rv32_kind.Fop.Mul, a, b))
       | Mir_op.Fbinary.Sub -> def (V.Vfbin (Rv32_kind.Fop.Sub, a, b)))
   | Mir_op.Fcmp (c, a, b) -> (
-      let a = u a and b = u b in
+      let a = lane_or_scalar a and b = lane_or_scalar b in
       match c with
       | Mir_op.Fcmp.Eq -> def (V.Vfcmp (Rv32_kind.Fcmp.Eq, a, b))
       | Mir_op.Fcmp.Le -> def (V.Vfcmp (Rv32_kind.Fcmp.Le, a, b))
@@ -197,7 +207,7 @@ let vector st (i : Mir_op.t Mir_instr.t) =
              u a,
              u b ))
   | Mir_op.Pnot a -> def (V.Vnot (u a))
-  | Mir_op.Select (m, a, b) -> def (V.Vmerge (u b, u a, u m))
+  | Mir_op.Select (m, a, b) -> def (V.Vmerge (u b, lane_or_scalar a, u m))
   | Mir_op.Vextract (lane, a) ->
       if not (Rv32_vop.is_f32v (ty a)) then refuse st (Refusal.Width (ty a));
       def (V.Vfmv_f_s (lane, u a))

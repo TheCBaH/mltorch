@@ -1185,6 +1185,16 @@ the rest is recorded rather than done: a guard-free `trunc_small` form (about
 and fusing a comparison into its one select (660 cycles, 5.6%) is selection
 work for every exact sequence, not a trim of this one.
 
+Selecting the `.vf` forms for splatted binary32 constants (see the Machine IR
+design record) removed the group spills: tanh GELU's kernel went from 16,516
+to 13,452 cycles over the three shapes (11,901 / 3,098 / 1,517 to 9,599 /
+2,604 / 1,249), and under the approximate activation from 10,228 to 7,253
+(7,366 / 1,870 / 992 to 5,169 / 1,377 / 707), all bitwise. Its 2x160 trip
+(`coralview disasm`) went from fifteen group reloads and fifteen stores to the
+input load and the result store. Across the Coral suites 71 cycle figures
+fell, 35 held, and 27 rose by at most 1.1%, each with fewer instructions
+retired.
+
 Residual add 2x160 at LMUL 4 after the addressing and loop work: 612 cycles
 at the start; carrying pointers in one-loop kernels and folding their start
 (`Mir_offsets`), 593; one 320-element loop (`Ssa_opt_collapse`), 568;

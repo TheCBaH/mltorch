@@ -62,6 +62,9 @@ type st = {
           the first lane and the register *)
   shift_counts : (Mir_id.Value.t, int64) Hashtbl.t;
       (** an integer splat read only as a lane shift count: the count *)
+  scalar_splats : (Mir_id.Value.t, Mir_value.t) Hashtbl.t;
+      (** a binary32 splat read only where a vector form takes a scalar: the
+          scalar ({!scalar_splats}) *)
   narrowing_halves : (Mir_id.Value.t, Mir_value.t) Hashtbl.t;
       (** an [i16x4] truncation read only by a join into an [i16x8]: its
           [int32x4] source ({!Mir_vsplit.narrowing_halves}) *)
@@ -290,6 +293,58 @@ let float_loads (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
         b.Mir_block.body)
     f.Mir_func.blocks;
   fused
+
+(* The binary32 splats every use of which can read the scalar itself: one
+   operand of an add, a division, a multiplication, a subtraction or an
+   ordered compare whose other operand is not a splat too, or the [then] arm
+   of a select. Their forms take the scalar ([vfadd.vf], [vmflt.vf],
+   [vfmerge.vfm], ...), so the splat is never made: a constant takes a
+   floating-point register, not a vector group. The key is the splat, the
+   value the scalar. *)
+let scalar_splats (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
+  let splats = Hashtbl.create 64 and other = Hashtbl.create 256 in
+  let body g =
+    List.iter
+      (fun (b : (Mir_op.t, Mir_terminator.t) Mir_block.t) ->
+        List.iter g b.Mir_block.body)
+      f.Mir_func.blocks
+  in
+  body (fun (i : Mir_op.t Mir_instr.t) ->
+      match (i.Mir_instr.op, i.Mir_instr.results) with
+      | ( Mir_op.Vsplat (_, x),
+          [ ({ Mir_value.ty = Mir_type.Vec (Mir_type.Elem.F32, _); _ } as r) ] )
+        when Mir_type.equal x.Mir_value.ty Mir_type.F32 ->
+          Hashtbl.replace splats (key r) x
+      | _ -> ());
+  let is_splat v = Hashtbl.mem splats (key v) in
+  let bar v = Hashtbl.replace other (key v) () in
+  let pair a b =
+    if is_splat a && is_splat b then (
+      bar a;
+      bar b)
+  in
+  body (fun (i : Mir_op.t Mir_instr.t) ->
+      match i.Mir_instr.op with
+      | Mir_op.Fbinary
+          ( ( Mir_op.Fbinary.Add | Mir_op.Fbinary.Div | Mir_op.Fbinary.Mul
+            | Mir_op.Fbinary.Sub ),
+            a,
+            b )
+      | Mir_op.Fcmp ((Mir_op.Fcmp.Eq | Mir_op.Fcmp.Le | Mir_op.Fcmp.Lt), a, b)
+        ->
+          pair a b
+      | Mir_op.Select (m, _, b) ->
+          bar m;
+          bar b
+      | op -> List.iter bar (Mir_op.operands op));
+  List.iter
+    (fun (b : (Mir_op.t, Mir_terminator.t) Mir_block.t) ->
+      List.iter bar (Mir_terminator.operands b.Mir_block.terminator))
+    f.Mir_func.blocks;
+  Hashtbl.filter_map_inplace
+    (fun k x -> if Hashtbl.mem other k then None else Some x)
+    splats;
+  splats
 
 (* Every i64 value's halves, named before any block is selected so a use
    finds them whatever the block order: the low half of an extension is its

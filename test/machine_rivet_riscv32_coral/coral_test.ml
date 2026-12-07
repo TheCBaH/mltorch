@@ -320,7 +320,7 @@ let%expect_test "a forced DMA plan on MPACT" =
     ~oracle:T.Fp32 ~constant:T.positive ~calls:1 "forced DMA"
     (List.assoc "linear 9x32 k64" T.contraction_fixtures);
   [%expect
-    {| forced DMA (1 invocations): invocation 0 (n0): unsupported(guest trap: mcause 7 mepc 0x000006a0 mtval 0x40050008) |}]
+    {| forced DMA (1 invocations): invocation 0 (n0): unsupported(guest trap: mcause 7 mepc 0x0000068c mtval 0x40050008) |}]
 
 (* Recognized contractions on cores with neither engine are expanded to their
    reference loops: recognition on does not make a scalar configuration refuse. *)

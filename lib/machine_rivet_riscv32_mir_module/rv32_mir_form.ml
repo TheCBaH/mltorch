@@ -303,6 +303,8 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
   and d k = name env "def" (nth env "def" defs k) in
   let ru k = A.reg (u k) and rd k = A.reg (d k) in
   let module V = Rv32_vop in
+  (* a binary32 scalar operand of a vector form, every lane's *)
+  let scalar (v : Mir_value.t) = Mir_type.equal v.Mir_value.ty Mir_type.F32 in
   (* [vsetivli] at a narrow element width *)
   let narrow ~vl ~sew ~lmul ?(tail = "ta") () =
     i "vsetivli"
@@ -374,12 +376,21 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
         vsetivli ();
       ]
   | V.Vshift (o, k, _) -> [ i (Rv32_kind.Shift.name o) [ rd 0; ru 0; A.imm k ] ]
-  | V.Vfbin (Rv32_kind.Fop.Sub, _, _) when mutated env Mutation.Commuted_sub ->
-      [ i "vfsub.vv" [ rd 0; ru 1; ru 0 ] ]
-  | V.Vfbin (o, _, _) -> [ i (Rv32_kind.Fop.vname o) [ rd 0; ru 0; ru 1 ] ]
-  | V.Vfcmp (o, _, _) ->
+  | V.Vfbin (Rv32_kind.Fop.Sub, a, b) when mutated env Mutation.Commuted_sub ->
+      if scalar b then [ i "vfrsub.vf" [ rd 0; ru 0; ru 1 ] ]
+      else if scalar a then [ i "vfsub.vf" [ rd 0; ru 1; ru 0 ] ]
+      else [ i "vfsub.vv" [ rd 0; ru 1; ru 0 ] ]
+  | V.Vfbin (o, a, b) ->
+      if scalar b then [ i (Rv32_kind.Fop.vfname o) [ rd 0; ru 0; ru 1 ] ]
+      else if scalar a then
+        [ i (Rv32_kind.Fop.vfname_rev o) [ rd 0; ru 1; ru 0 ] ]
+      else [ i (Rv32_kind.Fop.vname o) [ rd 0; ru 0; ru 1 ] ]
+  | V.Vfcmp (o, a, b) ->
       [
-        i (Rv32_kind.Fcmp.vname o) [ A.reg v0; ru 0; ru 1 ];
+        (if scalar b then i (Rv32_kind.Fcmp.vfname o) [ A.reg v0; ru 0; ru 1 ]
+         else if scalar a then
+           i (Rv32_kind.Fcmp.vfname_rev o) [ A.reg v0; ru 1; ru 0 ]
+         else i (Rv32_kind.Fcmp.vname o) [ A.reg v0; ru 0; ru 1 ]);
         i "vmv.v.i" [ rd 0; A.imm 0 ];
         i "vmerge.vim" [ rd 0; rd 0; A.imm (-1); A.reg v0 ];
       ]
@@ -455,6 +466,11 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
   | V.Vle32 _ -> [ i "vle32.v" [ rd 0; A.mem (u 0) 0 ] ]
   | V.Vlogic (o, _, _) -> [ i (Rv32_kind.Logic.name o) [ rd 0; ru 0; ru 1 ] ]
   | V.Vlse32 _ -> [ i "vlse32.v" [ rd 0; A.mem (u 0) 0; ru 1 ] ]
+  | V.Vmerge (_, a, _) when scalar a ->
+      [
+        i "vmsne.vi" [ A.reg v0; ru 2; A.imm 0 ];
+        i "vfmerge.vfm" [ rd 0; ru 0; ru 1; A.reg v0 ];
+      ]
   | V.Vmerge _ ->
       let o, t =
         if mutated env Mutation.Select_arms then (ru 1, ru 0) else (ru 0, ru 1)

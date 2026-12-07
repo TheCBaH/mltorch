@@ -132,22 +132,22 @@ let%expect_test "the combine's share of a relaxed RMS norm" =
     {|
     rms_1x128_m4 sums: scheduled
     rms_1x128_m4 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1393       1        78        9       585   13.3%
+    mlt_mark_0               kernel                             1393       1        78        9       582   13.4%
     rms_1x128_m8 sums: scheduled
     rms_1x128_m8 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1393       1       144       11       731   19.7%
+    mlt_mark_0               kernel                             1377       1       144       11       635   22.7%
     rms_2x160_m4 sums: scheduled
     rms_2x160_m4 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1517       2       156       18      1399   11.2%
+    mlt_mark_0               kernel                             1517       2       156       18      1387   11.2%
     rms_2x160_m8 sums: scheduled
     rms_2x160_m8 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1517       2       288       22      1687   17.1%
+    mlt_mark_0               kernel                             1517       2       288       22      1456   19.8%
     rms_1x640_m4 sums: scheduled
     rms_1x640_m4 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1790       1        78        9      1996    3.9%
+    mlt_mark_0               kernel                             1790       1        78        9      1993    3.9%
     rms_1x640_m8 sums: scheduled
     rms_1x640_m8 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1806       1       144       11      2729    5.3% |}]
+    mlt_mark_0               kernel                             1806       1       144       11      2265    6.4% |}]
 
 (* The markers are symbols only: with them and without, the same text bytes,
    the same function symbols (value and size) and the same per-function
@@ -212,6 +212,6 @@ let%expect_test "markers change no code" =
     function profile: equal
     markers without: 0, with: 2
     function                  count  cycles  share     d->r
-    _start                     1121    2175  50.6%     5.38
-    kernel                      480    1687  39.2%    40.69
-    mir_entry                    10      21   0.5%     6.20 |}]
+    _start                     1121    2175  53.5%     5.38
+    kernel                      438    1456  35.8%    35.69
+    mir_entry                    10      21   0.5%     7.20 |}]
