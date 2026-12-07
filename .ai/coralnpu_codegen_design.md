@@ -1193,7 +1193,9 @@ to 13,452 cycles over the three shapes (11,901 / 3,098 / 1,517 to 9,599 /
 (`coralview disasm`) went from fifteen group reloads and fifteen stores to the
 input load and the result store. Across the Coral suites 71 cycle figures
 fell, 35 held, and 27 rose by at most 1.1%, each with fewer instructions
-retired.
+retired. Fusing a compare into the one select reading it (the 660 cycles
+recorded above) then took GELU to 12,672 (8,999 / 2,484 / 1,189) and 6,759
+under the approximate activation (4,789 / 1,301 / 669).
 
 Residual add 2x160 at LMUL 4 after the addressing and loop work: 612 cycles
 at the start; carrying pointers in one-loop kernels and folding their start

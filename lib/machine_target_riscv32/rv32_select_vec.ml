@@ -67,6 +67,9 @@ let vector st (i : Mir_op.t Mir_instr.t) =
   let lane_or_scalar v =
     match scalar_splat v with Some x -> u x | None -> u v
   in
+  let fused_compare (v : Mir_value.t) =
+    Hashtbl.find_opt st.fused_compares (key v)
+  in
   (* a fused slice or count lives in no register: its consumer reads it *)
   let lane_type (v : Mir_value.t) =
     match Rv32.shape (ty v) with
@@ -164,6 +167,9 @@ let vector st (i : Mir_op.t Mir_instr.t) =
           def (V.Vmerge (nan, m, ordered st a b))
       | Mir_op.Fbinary.Mul -> def (V.Vfbin (Rv32_kind.Fop.Mul, a, b))
       | Mir_op.Fbinary.Sub -> def (V.Vfbin (Rv32_kind.Fop.Sub, a, b)))
+  | Mir_op.Fcmp _ when Option.is_some (fused_compare (r ())) ->
+      (* made by the select that reads it *)
+      ()
   | Mir_op.Fcmp (c, a, b) -> (
       let a = lane_or_scalar a and b = lane_or_scalar b in
       match c with
@@ -207,6 +213,17 @@ let vector st (i : Mir_op.t Mir_instr.t) =
              u a,
              u b ))
   | Mir_op.Pnot a -> def (V.Vnot (u a))
+  | Mir_op.Select (m, a, b) when Option.is_some (fused_compare m) ->
+      let cmp, x, y = Option.get (fused_compare m) in
+      def
+        (V.Vfcmp_merge
+           {
+             cmp;
+             a = lane_or_scalar x;
+             b = lane_or_scalar y;
+             other = u b;
+             chosen = lane_or_scalar a;
+           })
   | Mir_op.Select (m, a, b) -> def (V.Vmerge (u b, lane_or_scalar a, u m))
   | Mir_op.Vextract (lane, a) ->
       if not (Rv32_vop.is_f32v (ty a)) then refuse st (Refusal.Width (ty a));

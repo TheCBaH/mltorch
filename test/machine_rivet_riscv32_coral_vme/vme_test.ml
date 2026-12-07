@@ -359,9 +359,9 @@ let%expect_test "the per-op composition of Sdpa" =
   [%expect
     {|
     sdpa composition 16x16 d16 (5 invocations): bitwise
-      cycles 60151 = 654 + 534 + 57620 + 725 + 618
+      cycles 59063 = 654 + 534 + 56532 + 725 + 618
     sdpa composition 32x32 d32 (5 invocations): bitwise
-      cycles 239150 = 1823 + 1927 + 229040 + 2693 + 3667 |}]
+      cycles 234798 = 1823 + 1927 + 224688 + 2693 + 3667 |}]
 
 (* The generated binary32 [exp] and softmax at 16x16: see {!Exp_softmax}. *)
 let%expect_test "generated exp and softmax cycles per element" =
@@ -369,17 +369,17 @@ let%expect_test "generated exp and softmax cycles per element" =
   [%expect
     {|
     exp 16x16, planned (1 invocations): bitwise
-      cycles 8629, 33.7 per element
+      cycles 7541, 29.5 per element
     softmax over C 16x16, planned (1 invocations): bitwise
-      cycles 57640, 225.2 per element
+      cycles 56552, 220.9 per element
     softmax over W 16x16, planned (1 invocations): bitwise
-      cycles 57754, 225.6 per element
+      cycles 56666, 221.4 per element
     exp 16x16, forced vector (1 invocations): bitwise
-      cycles 8629, 33.7 per element
+      cycles 7541, 29.5 per element
     softmax over C 16x16, forced vector (1 invocations): bitwise
-      cycles 57640, 225.2 per element
+      cycles 56552, 220.9 per element
     softmax over W 16x16, forced vector (1 invocations): bitwise
-      cycles 57754, 225.6 per element |}]
+      cycles 56666, 221.4 per element |}]
 
 (* A granted [Sdpa] on the VME core: the node is one call of the fused
    function, bitwise against the granted streaming reference, with the cycles

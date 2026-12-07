@@ -219,8 +219,8 @@ let vector_scratch (x : Rv32_vop.t) =
       (if fixup then [ Rv32_reg.vector_scratch ] else []) @ [ bf16_scratch n ]
   | Rv32_vop.Vext { first; _ } when Mir_type.Lane.to_int first <> 0 ->
       [ Rv32_reg.vector_scratch ]
-  | Rv32_vop.Vfcmp _ | Rv32_vop.Vfredosum _ | Rv32_vop.Vinsert _
-  | Rv32_vop.Vmerge _ | Rv32_vop.Vnsrl16_pair _ ->
+  | Rv32_vop.Vfcmp _ | Rv32_vop.Vfcmp_merge _ | Rv32_vop.Vfredosum _
+  | Rv32_vop.Vinsert _ | Rv32_vop.Vmerge _ | Rv32_vop.Vnsrl16_pair _ ->
       [ Rv32_reg.vector_scratch ]
   | Rv32_vop.Vfmv_f_s (k, _) when Mir_type.Lane.to_int k <> 0 ->
       [ Rv32_reg.vector_scratch ]

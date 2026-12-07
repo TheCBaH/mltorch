@@ -175,7 +175,7 @@ let count_of t =
   | Some n -> Mir_type.Lanes.to_int n
   | None -> invalid_arg "Rv32_sem: a form's lane type"
 
-let vexec env (op : Rv32_vop.t) =
+let rec vexec env (op : Rv32_vop.t) =
   let module V = Rv32_vop in
   match op with
   | V.Vadd (a, c) -> [ lanewise2 env (fun x y -> m32 (Int64.add x y)) a c ]
@@ -241,6 +241,18 @@ let vexec env (op : Rv32_vop.t) =
             in
             if holds then ones else 0L)
           a b;
+      ]
+  | V.Vfcmp_merge { cmp; a; b; other; chosen } ->
+      let mask =
+        match vexec env (V.Vfcmp (cmp, a, b)) with
+        | [ Mir_datum.Lanes m ] -> m
+        | _ -> env.E.defect Mir_observation.Defect.Invalid_program
+      in
+      let e, t = lanes_or_scalar env other chosen in
+      [
+        vec
+          (Array.init (Array.length t) (fun k ->
+               if Int64.equal mask.(k) 0L then e.(k) else t.(k)));
       ]
   | V.Vfcvt_f_x a -> [ lanewise env (fun x -> N.s64_to_f32 (s32 x)) a ]
   | V.Vfcvt_x_f a -> [ lanewise env (fun x -> fcvt_w_s (N.f32 x)) a ]

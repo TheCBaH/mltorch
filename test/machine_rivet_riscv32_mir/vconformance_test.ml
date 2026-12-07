@@ -303,8 +303,64 @@ let scalar_forms =
         [ Vr 1; Fr 11; Vr 3 ] [ rd ] vs)
     [ ("apart", Vr 4); ("= else", Vr 1); ("= mask", Vr 3) ]
 
+(* A compare and the select it alone reads, as one sequence: vector against
+   vector or a scalar on either side, choosing a vector or a scalar. The
+   compared pair's lanes come first, then the else lanes and the chosen arm. *)
+let compare_merges =
+  let pairs = List.filteri (fun i _ -> i < 12) float_pairs in
+  let others = List.filteri (fun i _ -> i < 3) float_singles in
+  let scalars = [ 0x3F80_0000L; 0x7FC0_0000L ] in
+  let vv =
+    List.concat_map
+      (fun p -> List.map (fun e -> p @ e @ List.nth float_singles 4) others)
+      pairs
+  and vs_vf =
+    List.concat_map
+      (fun l ->
+        List.concat_map
+          (fun x -> List.map (fun e -> l @ [ x ] @ e @ [ 0x4000_0000L ]) others)
+          C.floats)
+      (List.filteri (fun i _ -> i < 2) float_singles)
+  and sv_vf =
+    List.concat_map
+      (fun l ->
+        List.concat_map
+          (fun x ->
+            List.map (fun e -> (x :: l) @ e @ [ List.hd scalars ]) others)
+          C.floats)
+      (List.filteri (fun i _ -> i < 2) float_singles)
+  in
+  List.concat_map
+    (fun cmp ->
+      [
+        inst
+          (Rv32_kind.Fcmp.vname cmp ^ " + vmerge.vvm")
+          (Vo.Vfcmp_merge
+             { cmp; a = vf 0; b = vf 1; other = vf 2; chosen = vf 3 })
+          [ Vr 1; Vr 2; Vr 3; Vr 5 ] [ Vr 4 ] vv;
+        inst
+          (Rv32_kind.Fcmp.vname cmp ^ " + vmerge.vvm, rd = else")
+          (Vo.Vfcmp_merge
+             { cmp; a = vf 0; b = vf 1; other = vf 2; chosen = vf 3 })
+          [ Vr 1; Vr 2; Vr 3; Vr 5 ] [ Vr 3 ] vv;
+        inst
+          (Rv32_kind.Fcmp.vfname cmp ^ " + vfmerge.vfm")
+          (Vo.Vfcmp_merge
+             { cmp; a = vf 0; b = fv 1; other = vf 2; chosen = fv 3 })
+          [ Vr 1; Fr 11; Vr 3; Fr 12 ]
+          [ Vr 4 ] vs_vf;
+        inst
+          (Rv32_kind.Fcmp.vfname_rev cmp ^ ", scalar first + vfmerge.vfm")
+          (Vo.Vfcmp_merge
+             { cmp; a = fv 0; b = vf 1; other = vf 2; chosen = fv 3 })
+          [ Fr 11; Vr 2; Vr 3; Fr 12 ]
+          [ Vr 4 ] sv_vf;
+      ])
+    Rv32_kind.Fcmp.[ Eq; Le; Lt ]
+
 let instances =
-  fop @ scalar_forms @ lanes_moves @ merges @ accesses @ integer_lanes
+  fop @ scalar_forms @ compare_merges @ lanes_moves @ merges @ accesses
+  @ integer_lanes
 
 (* {1 The model's expectation} *)
 
@@ -576,7 +632,7 @@ let%expect_test "every vector form agrees with its semantics at every VLEN" =
     [ 128; 512; 1024 ];
   [%expect
     {|
-    101 vector form instances, 6549 vectors
+    113 vector form instances, 7629 vectors
     vlen 128: 0 disagree
     vlen 512: 0 disagree
     vlen 1024: 0 disagree |}]
@@ -647,4 +703,4 @@ let%expect_test "vector semantic and mapping mutations are caught" =
     vsext as a zero extension: 6 disagree
     a strided load read contiguously: 3 disagree
     map commuted sub: 3 disagree
-    map select arms: 4 disagree |}]
+    map select arms: 10 disagree |}]

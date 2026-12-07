@@ -42,6 +42,11 @@ type t =
       (** sequence: [vmf<cmp>.vv] into v0, then all ones where it holds. Either
           operand may be a binary32 scalar ([vmf<cmp>.vf], the scalar on the
           left through [vmfgt.vf] and [vmfge.vf]) *)
+  | Vfcmp_merge of { cmp : Fcmp.t; a : v; b : v; other : v; chosen : v }
+      (** sequence: [vmf<cmp>] of [a] and [b] into v0 (either may be a binary32
+          scalar, as for [Vfcmp]), then [vmerge.vvm] of [other] and [chosen]
+          under it ([vfmerge.vfm] when [chosen] is a scalar): a compare read
+          only by one select, the mask never made *)
   | Vfcvt_f_x of v  (** [vfcvt.f.x.v]: int32 lanes to binary32 *)
   | Vfcvt_x_f of v  (** [vfcvt.rtz.x.f.v]: toward zero, saturating *)
   | Vfmacc of v * v * v
@@ -137,6 +142,7 @@ let uses = function
   | Vnot a
   | Vnsrl16 a ->
       [ a ]
+  | Vfcmp_merge { a; b; other; chosen; _ } -> [ a; b; other; chosen ]
   | Vfredosum (a, b)
   | Vinsert (_, a, b)
   | Vlse32 (_, a, b)
@@ -276,6 +282,16 @@ let typing op =
   | Vfcmp (_, a, b) ->
       let* v = vector_and_scalar a b "vector compare operands" in
       Ok [ Mir_type.Mask (Option.get (lanes_of (ty v))) ]
+  | Vfcmp_merge { a; b; other; chosen; _ } ->
+      let* v = vector_and_scalar a b "vector compare operands" in
+      let* () =
+        need
+          ((fv other || is_i32v (ty other))
+          && lanes_of (ty other) = lanes_of (ty v)
+          && (same other chosen || (fv other && is (ty chosen) Mir_type.F32)))
+          "merge operands"
+      in
+      Ok [ ty other ]
   | Vfcvt_f_x a ->
       let* () = need (is_i32v (ty a)) "int32 lanes" in
       Ok [ f32v (Option.get (lanes_of (ty a))) ]
@@ -458,6 +474,8 @@ let pp pv fmt op =
         else Fcmp.vname o
       in
       Fmt.pf fmt "%s.lanes %a" name vs [ a; b ]
+  | Vfcmp_merge { cmp; a; b; other; chosen } ->
+      Fmt.pf fmt "%s.merge %a" (Fcmp.vname cmp) vs [ a; b; other; chosen ]
   | Vfcvt_f_x a -> Fmt.pf fmt "vfcvt.f.x.v %a" pv a
   | Vfcvt_x_f a -> Fmt.pf fmt "vfcvt.rtz.x.f.v %a" pv a
   | Vfmacc (acc, a, b) -> Fmt.pf fmt "vfmacc.vv %a" vs [ acc; a; b ]

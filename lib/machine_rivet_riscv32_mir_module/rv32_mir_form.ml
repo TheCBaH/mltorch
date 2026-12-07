@@ -394,6 +394,21 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
         i "vmv.v.i" [ rd 0; A.imm 0 ];
         i "vmerge.vim" [ rd 0; rd 0; A.imm (-1); A.reg v0 ];
       ]
+  | V.Vfcmp_merge { cmp; a; b; chosen; _ } ->
+      let o, t =
+        if mutated env Mutation.Select_arms && not (scalar chosen) then
+          (ru 3, ru 2)
+        else (ru 2, ru 3)
+      in
+      [
+        (if scalar b then i (Rv32_kind.Fcmp.vfname cmp) [ A.reg v0; ru 0; ru 1 ]
+         else if scalar a then
+           i (Rv32_kind.Fcmp.vfname_rev cmp) [ A.reg v0; ru 1; ru 0 ]
+         else i (Rv32_kind.Fcmp.vname cmp) [ A.reg v0; ru 0; ru 1 ]);
+        i
+          (if scalar chosen then "vfmerge.vfm" else "vmerge.vvm")
+          [ rd 0; o; t; A.reg v0 ];
+      ]
   | V.Vfcvt_f_x _ -> [ i "vfcvt.f.x.v" [ rd 0; ru 0 ] ]
   | V.Vfcvt_x_f _ -> [ i "vfcvt.rtz.x.f.v" [ rd 0; ru 0 ] ]
   | V.Vfmacc _ -> [ i "vfmacc.vv" [ rd 0; ru 1; ru 2 ] ]

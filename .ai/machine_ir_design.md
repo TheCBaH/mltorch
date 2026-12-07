@@ -771,7 +771,12 @@ forms take the scalar itself (`vfadd.vf`, `vfrsub.vf`/`vfrdiv.vf` when it is
 the left operand, `vmflt.vf`, `vmfgt.vf`/`vmfge.vf` reversed, `vfmerge.vfm`),
 so a kernel's constants sit in floating-point registers instead of vector
 groups. Under LMUL 4 only five groups are allocatable, and tanh GELU's
-coefficients held as groups were spilled and reloaded every trip. Other integer
+coefficients held as groups were spilled and reloaded every trip. An ordered
+binary32 compare read only as the mask of one select in its block is made by
+that select (`Rv32_select_st.fused_compares`, `Rv32_vop.Vfcmp_merge`):
+`vmf<cmp>` into v0, then `vmerge.vvm` or `vfmerge.vfm`, where a separate
+compare writes its mask as lanes (`vmv.v.i`, `vmerge.vim`) and the select
+tests them again (`vmsne.vi`). Other integer
 lane arithmetic and a vector through a slice or join are refused. Evidence:
 planned binary32 pointwise, mask and matmul kernels agree selected, allocated
 and realized (`test/machine_riscv32/rv32_vector_test.ml`, which also counts the

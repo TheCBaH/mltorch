@@ -62,6 +62,11 @@ type st = {
           the first lane and the register *)
   shift_counts : (Mir_id.Value.t, int64) Hashtbl.t;
       (** an integer splat read only as a lane shift count: the count *)
+  fused_compares :
+    (Mir_id.Value.t, Rv32_kind.Fcmp.t * Mir_value.t * Mir_value.t) Hashtbl.t;
+      (** an ordered vector compare read only as the mask of one select in its
+          block: its relation and operands, made by the select
+          ({!fused_compares}) *)
   scalar_splats : (Mir_id.Value.t, Mir_value.t) Hashtbl.t;
       (** a binary32 splat read only where a vector form takes a scalar: the
           scalar ({!scalar_splats}) *)
@@ -345,6 +350,51 @@ let scalar_splats (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
     (fun k x -> if Hashtbl.mem other k then None else Some x)
     splats;
   splats
+
+(* The ordered binary32 vector compares read once, as the mask of a select
+   in the same block: the select's sequence compares into v0 itself
+   ([vmflt.vv] then [vmerge.vvm]), so the mask is never made as lanes and
+   tested again. The key is the compare. *)
+let fused_compares (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
+  let uses = Hashtbl.create 256 in
+  let use v =
+    Hashtbl.replace uses (key v)
+      (1 + Option.value ~default:0 (Hashtbl.find_opt uses (key v)))
+  in
+  List.iter
+    (fun (b : (Mir_op.t, Mir_terminator.t) Mir_block.t) ->
+      List.iter
+        (fun (i : Mir_op.t Mir_instr.t) ->
+          List.iter use (Mir_op.operands i.Mir_instr.op))
+        b.Mir_block.body;
+      List.iter use (Mir_terminator.operands b.Mir_block.terminator))
+    f.Mir_func.blocks;
+  let fused = Hashtbl.create 64 in
+  List.iter
+    (fun (b : (Mir_op.t, Mir_terminator.t) Mir_block.t) ->
+      let compares = Hashtbl.create 16 in
+      List.iter
+        (fun (i : Mir_op.t Mir_instr.t) ->
+          match (i.Mir_instr.op, i.Mir_instr.results) with
+          | ( Mir_op.Fcmp (c, a, x),
+              [ ({ Mir_value.ty = Mir_type.Mask _; _ } as r) ] ) -> (
+              match c with
+              | Mir_op.Fcmp.Eq ->
+                  Hashtbl.replace compares (key r) (Rv32_kind.Fcmp.Eq, a, x)
+              | Mir_op.Fcmp.Le ->
+                  Hashtbl.replace compares (key r) (Rv32_kind.Fcmp.Le, a, x)
+              | Mir_op.Fcmp.Lt ->
+                  Hashtbl.replace compares (key r) (Rv32_kind.Fcmp.Lt, a, x)
+              | Mir_op.Fcmp.Unordered -> ())
+          | Mir_op.Select (m, _, _), _
+            when Hashtbl.find_opt uses (key m) = Some 1 -> (
+              match Hashtbl.find_opt compares (key m) with
+              | Some c -> Hashtbl.replace fused (key m) c
+              | None -> ())
+          | _ -> ())
+        b.Mir_block.body)
+    f.Mir_func.blocks;
+  fused
 
 (* Every i64 value's halves, named before any block is selected so a use
    finds them whatever the block order: the low half of an extension is its

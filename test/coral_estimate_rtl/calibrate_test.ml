@@ -333,35 +333,35 @@ let%expect_test "the fit set" =
   [%expect
     {|
     cos 16x16 (1 invocations): bitwise
-      [0] cycles 22693 instret 10422
+      [0] cycles 17829 instret 8118
     cos 16x16, scalar (1 invocations): bitwise
       [0] cycles 72794 instret 40670
     cos 32x32 (1 invocations): bitwise
-      [0] cycles 90565 instret 41574
+      [0] cycles 71109 instret 32358
     cos 32x32, scalar (1 invocations): bitwise
       [0] cycles 290659 instret 162135
     exp 16x16 (1 invocations): bitwise
-      [0] cycles 8629 instret 4726
+      [0] cycles 7541 instret 4150
     exp 16x16, scalar (1 invocations): bitwise
       [0] cycles 40374 instret 26247
     exp 32x32 (1 invocations): bitwise
-      [0] cycles 34309 instret 18790
+      [0] cycles 29957 instret 16486
     exp 32x32, scalar (1 invocations): bitwise
       [0] cycles 160934 instret 104451
     log 16x16 (1 invocations): bitwise
-      [0] cycles 27061 instret 13110
+      [0] cycles 26005 instret 12534
     log 16x16, scalar (1 invocations): bitwise
       [0] cycles 108751 instret 54066
     log 32x32 (1 invocations): bitwise
-      [0] cycles 108037 instret 52326
+      [0] cycles 103813 instret 50022
     log 32x32, scalar (1 invocations): bitwise
       [0] cycles 434482 instret 215722
     sin 16x16 (1 invocations): bitwise
-      [0] cycles 22149 instret 10214
+      [0] cycles 18181 instret 8294
     sin 16x16, scalar (1 invocations): bitwise
       [0] cycles 71689 instret 40299
     sin 32x32 (1 invocations): bitwise
-      [0] cycles 88389 instret 40742
+      [0] cycles 72517 instret 33062
     sin 32x32, scalar (1 invocations): bitwise
       [0] cycles 286229 instret 160653
     sqrt 16x16 (1 invocations): bitwise
@@ -437,13 +437,13 @@ let%expect_test "the fit set" =
     div 32x128, in RAM (1 invocations): bitwise
       [0] cycles 22741 instret 9255 ram 0,1,2
     exp 32x32, in RAM (1 invocations): bitwise
-      [0] cycles 35333 instret 18790 ram 0,1
+      [0] cycles 30981 instret 16486 ram 0,1
     add 16x64, scalar, in RAM (1 invocations): bitwise
       [0] cycles 22802 instret 11562 ram 0,1,2
     softmax over C 16x16 (1 invocations): bitwise
-      [0] cycles 25800 instret 13556
+      [0] cycles 23624 instret 12404
     softmax over C 32x32 (1 invocations): bitwise
-      [0] cycles 101398 instret 52986
+      [0] cycles 92694 instret 48378
     sum over C 16x64 (1 invocations): bitwise
       [0] cycles 1828 instret 1741
     sum over C 32x128 (1 invocations): bitwise
@@ -553,11 +553,11 @@ let%expect_test "the check set" =
   [%expect
     {|
     exp 64x64 (1 invocations): bitwise
-      [0] cycles 141125 instret 75046 ram 1
+      [0] cycles 123717 instret 65830 ram 1
     softmax over C 64x64 (1 invocations): bitwise
-      [0] cycles 402393 instret 209594 ram 1
+      [0] cycles 367577 instret 191162 ram 1
     softmax over W 16x16 (1 invocations): bitwise
-      [0] cycles 57754 instret 34754
+      [0] cycles 56666 instret 34178
     layer norm over C 16x64 (1 invocations): bitwise
       [0] cycles 21159 instret 9074
     rms norm over C 16x64 (1 invocations): bitwise
