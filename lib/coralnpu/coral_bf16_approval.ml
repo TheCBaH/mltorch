@@ -210,7 +210,9 @@ let coral executor configuration_id artifact_sha256 forms =
   }
 
 (* The v0.0.12 aarch64 archive's fast artifacts (the traced builds were not
-   probed) and the devcontainer's qemu. Widening is approved nowhere: every
+   probed) and the devcontainer's qemu. No x86-64 archive is in the table:
+   MPACT's build there returns a negative NaN for an invalid operation, which
+   the canonical contract refuses. Widening is approved nowhere: every
    executor returns the canonical NaN where the expanded decode keeps a NaN's
    payload. MPACT does not declare Zfbfmin, so its scalar forms and [flh] are
    not approved though its rows are bitwise. [test/coralnpu_bf16_numerics]

@@ -70,12 +70,26 @@
    %{targets}
    (run %{exe:bf16_probe.exe} mpact-m3))))
 
+; MPACT computes with the host's floating point: on x86-64 an invalid
+; operation's NaN is negative, so its golden there is the host's.
+
 (rule
  (alias runtest)
  (enabled_if
-  (<> %{env:CORALNPU_DATA=} ""))
+  (and
+   (<> %{env:CORALNPU_DATA=} "")
+   (<> %{architecture} amd64)))
  (action
   (diff golden/mpact-m3.txt mpact-m3.out)))
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (and
+   (<> %{env:CORALNPU_DATA=} "")
+   (= %{architecture} amd64)))
+ (action
+  (diff golden/amd64/mpact-m3.txt mpact-m3.out)))
 
 (rule
  (targets mpact-m4.out)
@@ -87,12 +101,26 @@
    %{targets}
    (run %{exe:bf16_probe.exe} mpact-m4))))
 
+; MPACT computes with the host's floating point: on x86-64 an invalid
+; operation's NaN is negative, so its golden there is the host's.
+
 (rule
  (alias runtest)
  (enabled_if
-  (<> %{env:CORALNPU_DATA=} ""))
+  (and
+   (<> %{env:CORALNPU_DATA=} "")
+   (<> %{architecture} amd64)))
  (action
   (diff golden/mpact-m4.txt mpact-m4.out)))
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (and
+   (<> %{env:CORALNPU_DATA=} "")
+   (= %{architecture} amd64)))
+ (action
+  (diff golden/amd64/mpact-m4.txt mpact-m4.out)))
 
 (rule
  (targets qemu.out)

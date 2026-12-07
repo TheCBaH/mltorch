@@ -2,9 +2,11 @@
    configuration from the archive at CORALNPU_DATA, or [qemu]), its golden on
    standard output. The golden names the configuration (or qemu's [-cpu] and
    version), not the artifact's digest, so one golden serves every host of a
-   configuration; the executor's full identity is checked against the approval
-   table here instead: a row for it must give exactly the approvals this run
-   derives. *)
+   configuration, except where the simulator computes with the host's floating
+   point: MPACT's x86-64 build returns a negative NaN for an invalid operation,
+   so its goldens there are under [golden/amd64]. The executor's full identity
+   is checked against the approval table here instead: a row for it must give
+   exactly the approvals this run derives. *)
 
 module P = Bf16_programs
 module A = Coral_bf16_approval
