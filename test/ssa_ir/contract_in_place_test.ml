@@ -163,7 +163,8 @@ let contracts (p : Ssa_program.t) =
 let case ?(epilogue = true) ?(may_stream_a = false) ?(asked = true) name v =
   let p = Ssa_plan.binary32_scalar (program v) in
   let capability =
-    if asked then Some { Ssa_contract.Capability.epilogue; may_stream_a }
+    if asked then
+      Some { Ssa_contract.Capability.bf16_c = true; epilogue; may_stream_a }
     else None
   in
   let q, found =

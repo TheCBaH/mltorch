@@ -37,7 +37,8 @@ let route =
       in_place =
         Some
           {
-            Ssa_ir.Ssa_contract.Capability.epilogue = true;
+            Ssa_ir.Ssa_contract.Capability.bf16_c = true;
+            epilogue = true;
             may_stream_a = false;
           };
       exec = (fun ~sites:_ g -> Ok (R.generic g));

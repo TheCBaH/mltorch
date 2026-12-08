@@ -69,6 +69,11 @@ let contract st (d : Contraction.t) ~a ~b ~c ~bias =
   | Contraction.Element.Bf16 | Contraction.Element.I8 _ ->
       refuse st
         (`Unsupported_operation "a contraction over other than binary32"));
+  (match d.Contraction.c_format with
+  | Contraction.C_format.Accumulator -> ()
+  | Contraction.C_format.Bf16 ->
+      refuse st
+        (`Unsupported_operation "a contraction storing other than a binary32 C"));
   (match d.Contraction.numerics with
   | Contraction.Numerics.Ordered | Contraction.Numerics.Fused_sequential -> ()
   | Contraction.Numerics.Paired ->

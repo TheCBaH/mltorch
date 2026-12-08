@@ -56,6 +56,9 @@ let function_items ?mutation esc (d : C.t) =
   | C.Epilogue.Identity -> ()
   | C.Epilogue.Bias_col _ | C.Epilogue.Bias_row _ ->
       Err.Escape.throw esc R.Contraction_epilogue);
+  (match d.C.c_format with
+  | C.C_format.Accumulator -> ()
+  | C.C_format.Bf16 as f -> Err.Escape.throw esc (R.Contraction_c_format f));
   (match d.C.format with
   | C.Element.F32 -> ()
   | (C.Element.Bf16 | C.Element.I8 _) as e ->

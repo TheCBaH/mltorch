@@ -396,6 +396,10 @@ let instr cx depth (i : Ssa_instr.t) =
       | Contraction.Element.F32 -> ()
       | Contraction.Element.Bf16 | Contraction.Element.I8 _ ->
           refuse "a contraction over other than binary32");
+      (match d.Contraction.c_format with
+      | Contraction.C_format.Accumulator -> ()
+      | Contraction.C_format.Bf16 ->
+          refuse "a contraction storing other than a binary32 C");
       let step =
         match d.Contraction.numerics with
         | Contraction.Numerics.Ordered ->

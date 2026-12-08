@@ -184,7 +184,8 @@ next lever.
 `lib/contraction` describes a matrix product as data: batch, M, N, K
 (`int64`), each operand's element strides from its first cell (A: batch,
 row, k; B: batch, column, k; C: batch, row, column), the element format
-(binary32 only so far), the seed (`Zero` or the output's own value) and the
+(binary32 only so far), C's element format (the accumulator's, or bfloat16:
+see below), the seed (`Zero` or the output's own value) and the
 numerical requirement: `Ordered` (product and sum each rounded, k ascending)
 or `Fused_sequential` (`fmaf` per step, k ascending). `Contraction.eval` is the
 reference for both; it has no SSA, Rivet or tensor dependency.
@@ -610,6 +611,56 @@ NaN rows; K = 0 seeds; the unboxed-scalar mutation caught, and `flw` in place
 of `flh` fails every product) and
 `test/machine_rivet_riscv32_coral/wmacc_route_test.ml` (the forms and profile
 per configuration and policy, bitwise on MPACT m3 and the RTL).
+
+### A bfloat16 C (2026-12-08)
+
+A descriptor whose `c_format` is `Bf16` (a Linear or bmm whose narrowing
+copy was folded into it) has the RVV function write C's halfwords directly.
+C's strides stay in elements and every byte offset takes `Contraction.c_bytes`
+(two): the rows and columns, the batch advance, the ring's C blocks and
+`Transfer_plan.c_row_bytes`, which the DMA beat checks read. A seed loads at
+EEW 16 into the upper half of its accumulator's group (`vle16.v`, or
+`vlse16.v` at a column stride) and widens into the group (`vzext.vf2`,
+`vsll.vi` by 16), as B's bfloat16 rows do. Before each store, after the
+epilogue, the accumulator narrows by integer operations alone, so any Zve32f
+core runs it and no approval is needed:
+
+1. `vmfne.vv` marks its NaN lanes in v0, at e32 m8;
+2. at e16 m4 (the same VL), `vnsrl.wi` takes the high halves into v4, `vand.vi`
+   keeps their last bits, and `vadd.vx` adds 0x7FFF;
+3. `vwaddu.wv` adds those to the whole words, and `vnsrl.wi` takes the high
+   halves again: round to nearest even;
+4. `vmerge.vxm` puts 0x7FC0 in the NaN lanes;
+5. `vse16.v` (or `vsse16.v`) stores them, and e32 m8 is restored.
+
+B's group (v0-v7) is free once the steps are done, and the constants live in
+t1 and t2, free past the epilogue. The fixup matters only for a NaN the core
+did not compute: arithmetic gives the canonical binary32 NaN, whose rounded
+high half is already 0x7FC0, while an untouched seed's payload NaN may round
+into another value (0x7FFFFFFF would give -0). The matrix engine's functions
+refuse a bfloat16 C (`Kernel_refusal.Bf16_c`), `Select.supports` refuses it
+for Zvt, and `Rv32_mir_coral.route` offers `bf16_c` only on a configuration
+without the matrix engine, as it does the epilogue. On the scalar core the
+expansion writes C, rounded to binary32 and then to bfloat16. A fused
+bfloat16 product has no expansion there, so it is refused as before.
+
+Evidence: `test/machine_rivet_riscv32_mir/bf16_c_test.ml` (qemu, raw
+halfwords with sentinels: both operand formats, both numerics, zero and
+widened seeds, padded rows, columns two apart, batches, a bias by column and
+by row, a one-row pair and paired tiles, `k = 0` with a payload NaN seed, and
+the linear and bmm bundles in place) catches C's rows in four-byte elements,
+the batch advance in four-byte elements, a seed not widened, a truncating
+narrowing and a missing NaN fixup.
+`test/machine_rivet_riscv32_coral/bf16_c_route_test.ml` runs the same bundles
+on the vector, matrix and scalar cores, bitwise, and the scalar core's
+fused-versus-ordered discriminator. Writing C in place rather than through a
+binary32 scratch and a narrowing loop (RTL cycles, the route's capability
+switched off to measure the scratch path): on rvv-core-mini-highmem-axi,
+fused 10,551 -> 8,757 (binary32 linear 9x32 with bias), 11,444 -> 7,618
+(bfloat16 linear 7x29 with bias), 18,634 -> 8,792 (bfloat16 bmm 3x7x29);
+ordered 14,965 -> 13,187, 14,801 -> 10,973, 31,563 -> 21,736. On the scalar
+core, about 1% less (8,680,101 -> 8,633,515 for the ordered bmm). The matrix
+core is unchanged.
 
 ## A whole model on the RTL (stage 7)
 

@@ -102,13 +102,18 @@ let bf16 = function
   | Route.X86_64 _ ->
       Machine_ir.Mir_bf16.Forms.empty
 
-(* The interpreters' helper model adds every epilogue and streams nothing. *)
+(* The interpreters' helper model adds every epilogue, writes a bfloat16 C and
+   streams nothing. *)
 let in_place = function
   | Route.Custom c -> c.Custom.in_place
   | Route.Aarch64 _ | Route.Generic | Route.Riscv32 _ | Route.Riscv32_grouped _
   | Route.X86_64 _ ->
       Some
-        { Ssa_ir.Ssa_contract.Capability.epilogue = true; may_stream_a = false }
+        {
+          Ssa_ir.Ssa_contract.Capability.bf16_c = true;
+          epilogue = true;
+          may_stream_a = false;
+        }
 
 let instantiate program memory ~shared =
   Mir_interp.instantiate ~shared program memory ~bound:(fun _ -> None)

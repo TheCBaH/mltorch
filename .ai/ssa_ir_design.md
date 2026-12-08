@@ -152,8 +152,9 @@ its own name becomes its interface and hides its siblings (the lowering is
   Machine IR route that realizes none of its own. `Ordered` over binary32 or
   bfloat16, and `Fused_sequential` over binary32: the fused form is the same
   loop, fused by the plan's dot contraction (`Fp32_contracted`) when it is
-  lowered, so the caller must run it under that plan. A paired or integer
-  contraction stays. Run after `Ssa_expand_attend`, an f32 attention holds no
+  lowered, so the caller must run it under that plan. A bfloat16 C is stored
+  rounded to binary32, then to bfloat16 (`store_bf16`), its seed read widened.
+  A paired or integer contraction stays. Run after `Ssa_expand_attend`, an f32 attention holds no
   `Contract` and no `Attend`. The helpers both passes share (offsets, counted loops, cell access,
   splicing the built body in place) are `Ssa_expand_util`.
 - **`Ssa_norm`** builds a row normalization's loops from its descriptor
@@ -200,7 +201,12 @@ its own name becomes its interface and hides its siblings (the lowering is
   domain, because an execution that left it failed first) and the claims they
   back: a sum or product stays in the domain, an access stays in its buffer, a
   loop runs a known number of times. `Ssa_effects` summarizes what a statement
-  reads, writes, may fail on and counts, and states which buffers may overlap as
+  reads, writes, may fail on and counts (a `Contract` or `View_call` seeded
+  from C reads C as well as writing it, at every C format; its consumers,
+  `Ssa_opt_block` and `Ssa_opt_rows`, only refuse a loop whose reads it may
+  write, so the read makes them more conservative and reorders nothing; the
+  verifiers' disjointness check uses `Ssa_view_call.reads`, the operands
+  alone), and states which buffers may overlap as
   a policy a caller chooses: `Conservative` (any pair may), or `Distinct_buffers`
   for a caller that has established it (a runner that allocates each buffer).
   No pass picks one.
@@ -801,8 +807,9 @@ The nest's effect becomes the contraction's; a value another loop of the
 nest carries out may not be used after it. Everything else keeps the scratch
 path with a `Scratch` reason in the census: `guarded_store`,
 `retained_access`, `live_result`, `output_format` (a store that is not a
-binary32 cell, a bfloat16 C: no helper writes one, so the kept loops narrow
-the scratch), `output_map`, `epilogue_unsupported` (the
+binary32 cell, or a bfloat16 one where the route's helpers write none,
+`Capability.bf16_c`: the kept loops narrow the scratch), `output_map`,
+`epilogue_unsupported` (the
 route's helpers add no epilogue, or the bias is indexed by neither the
 column nor one row variable), `epilogue_row_streamable` (a bias by row where
 A may be streamed by blocks of rows, which restart the row index), `no_nest`
@@ -811,3 +818,24 @@ policy, because the transfer plan is chosen per helper only after the loops
 are gone. A sentinel-filled C shows a guarded store's untouched cells
 survive; disabling the guard, live-result or column-stride checks was
 observed to go red.
+
+**A bfloat16 C (2026-12-08).** `Contraction.t` carries C's element format,
+`c_format`: `Accumulator` (binary32, or a 32-bit integer over integer
+operands) or `Bf16`, which only `Contraction.rebuild ~c_format` sets, so a
+fresh descriptor is the accumulator's and a derived one keeps its own. Its
+name gains `.cbf16`, and a binary32 C keeps the name it had. `eval` narrows
+each result (after the epilogue) to binary32, then to nearest even on the
+high half, a NaN `0x7FC0`, and reads a seed widened; even an untouched
+seed (`k = 0`) is narrowed, so a NaN seed becomes canonical. Where a route's
+`Capability.bf16_c` holds, `Ssa_contract` takes a `Bf16_round` store to a
+bfloat16 cell as C in place with that format. `Ssa_op.contract_output` is
+C's family, which both verifiers check, and `Ssa_op.contract_c_codec` is the
+decode and encode `Ssa_interp` uses for C in `Contract` and `View_call`.
+Encoding C as binary32 makes the interpreter refuse the cells. The integer
+formats have no bfloat16 C (`Invalid.C_format`). The C, Wasm and JavaScript
+emitters, the AArch64 helper and the matrix engine refuse one, and so does
+`Contraction_tail` for its core (`Core_c_format`).
+`test/ssa_ir/contract_bf16_c_test.ml` covers the raw halfwords through the
+interpreter and the expansion (zero and C seeds, strided C, a tie, a
+binary32-first row and a negative NaN), a view call with per-row C bases, the
+verifiers' format check, and the effects.

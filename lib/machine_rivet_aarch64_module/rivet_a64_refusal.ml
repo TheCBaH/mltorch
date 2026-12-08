@@ -6,6 +6,8 @@ open Machine_ir
 type t =
   | Address_offset of { symbol : string; addend : int64 }
       (** a symbol offset the form cannot carry *)
+  | Contraction_c_format of Contraction.C_format.t
+      (** a contraction storing C in a format this route does not realize *)
   | Contraction_epilogue
       (** a contraction with an epilogue, which this route does not realize *)
   | Contraction_format of Contraction.Element.t
@@ -32,6 +34,9 @@ type t =
 let pp fmt = function
   | Address_offset { symbol; addend } ->
       Fmt.pf fmt "symbol %s+%Ld: an offset no form carries" symbol addend
+  | Contraction_c_format f ->
+      Fmt.pf fmt "no AArch64 contraction storing a %s C"
+        (Contraction.C_format.name f)
   | Contraction_epilogue -> Fmt.string fmt "no AArch64 contraction epilogue"
   | Contraction_format e ->
       Fmt.pf fmt "no AArch64 contraction over %s operands"

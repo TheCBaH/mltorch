@@ -236,8 +236,11 @@ let items esc ?mutation ?plan ~mac (d : C.t) () =
   in
   (* a seeded product starts each row from C's cells, loaded where they are:
      the accumulators of a bfloat16 or an integer product are C's 32-bit
-     words; with C by the DMA the ring's chains carry each block's C in too *)
+     words, or a bfloat16 C's halfwords widened; with C by the DMA the ring's
+     chains carry each block's C in too *)
   let seeded = d.C.seed = C.Seed.Tensor in
+  let bf16_c = d.C.c_format = C.C_format.Bf16 in
+  let c_size = C.c_bytes d in
   (* a bias by row is indexed by the row, which a streamed block restarts *)
   (match (d.C.epilogue, stage.T.a) with
   | C.Epilogue.Bias_row _, T.A.Streamed _ ->
@@ -266,8 +269,8 @@ let items esc ?mutation ?plan ~mac (d : C.t) () =
   and a_k = bytes esc ~size d.C.a.C.Operand.k in
   let b_outer = bytes esc ~size d.C.b.C.Operand.outer
   and b_k = bytes esc ~size d.C.b.C.Operand.k in
-  let c_row = bytes esc d.C.c.C.Output.row
-  and c_col = bytes esc d.C.c.C.Output.col in
+  let c_row = bytes esc ~size:c_size d.C.c.C.Output.row
+  and c_col = bytes esc ~size:c_size d.C.c.C.Output.col in
   let labels = ref 0 in
   let fresh () =
     incr labels;
@@ -354,6 +357,11 @@ let items esc ?mutation ?plan ~mac (d : C.t) () =
     if Option.is_some int8 && not shared then
       Kernel_refusal.refuse esc Int_rows_too_far_apart;
     let xs = List.filteri (fun j _ -> j < nrows) [ "t1"; "t2"; "s4" ] in
+    (* an accumulator's upper half, where a bfloat16 row is staged at EEW 16
+       to be widened into the whole group *)
+    let upper v =
+      List.assoc v [ ("v8", "v12"); ("v16", "v20"); ("v24", "v28") ]
+    in
     let zero =
       if (not seeded) || mutation = Some Mutation.Seed_zeroed then
         List.map (fun v -> i "vmv.v.i" [ r v; A.imm 0 ]) accs
@@ -363,7 +371,15 @@ let items esc ?mutation ?plan ~mac (d : C.t) () =
              (fun j v ->
                add_from "t0" "a6" (c_at j)
                @
-               if c_col = 4 then [ i "vle32.v" [ r v; A.mem "t0" 0 ] ]
+               if bf16_c then
+                 (if c_col = 2 then
+                    [ i "vle16.v" [ r (upper v); A.mem "t0" 0 ] ]
+                  else [ i "vlse16.v" [ r (upper v); A.mem "t0" 0; r "s2" ] ])
+                 @ [
+                     i "vzext.vf2" [ r v; r (upper v) ];
+                     i "vsll.vi" [ r v; r v; A.imm 16 ];
+                   ]
+               else if c_col = 4 then [ i "vle32.v" [ r v; A.mem "t0" 0 ] ]
                else [ i "vlse32.v" [ r v; A.mem "t0" 0; r "s2" ] ])
              accs)
     in
@@ -531,21 +547,47 @@ let items esc ?mutation ?plan ~mac (d : C.t) () =
                    @ [ i "vfadd.vf" [ r v; r v; r "ft0" ] ])
                  accs)
     in
-    let stores =
-      List.concat
-        (List.mapi
-           (fun j v ->
-             add_from "t0" "a6" (c_at j)
-             @
-             if c_col = 4 then [ i "vse32.v" [ r v; A.mem "t0" 0 ] ]
-             else [ i "vsse32.v" [ r v; A.mem "t0" 0; r "s2" ] ])
-           accs)
-    in
     (* Zvfbfwma's steps run at e16 m4, B's element width: the same VL as e32
        m8, whose configuration the zeroing, the epilogue and the stores keep *)
     let vtype sew lmul =
       i "vsetvli"
         [ r "zero"; r "s0"; A.sym sew; A.sym lmul; A.sym "ta"; A.sym "ma" ]
+    in
+    (* A bfloat16 C: each accumulator rounded to nearest even on its high
+       half by integer operations, so any Zve32f core runs it, B's group
+       (v0-v7) free past the steps. Its NaN lanes into v0 at e32 first; then,
+       at e16 m4 (the same VL), its high halves' last bits plus 0x7FFF (t1)
+       added to the whole words, the high halves of those, and t2's 0x7FC0
+       merged into the NaN lanes, so that every NaN is canonical *)
+    let narrow v =
+      [
+        i "vmfne.vv" [ r "v0"; r v; r v ];
+        vtype "e16" "m4";
+        i "vnsrl.wi" [ r "v4"; r v; A.imm 16 ];
+        i "vand.vi" [ r "v4"; r "v4"; A.imm 1 ];
+        i "vadd.vx" [ r "v4"; r "v4"; r "t1" ];
+        i "vwaddu.wv" [ r v; r v; r "v4" ];
+        i "vnsrl.wi" [ r "v4"; r v; A.imm 16 ];
+        i "vmerge.vxm" [ r "v4"; r "v4"; r "t2"; r "v0" ];
+      ]
+    in
+    let stores =
+      (if bf16_c then A.load_imm "t1" 0x7FFF @ A.load_imm "t2" 0x7FC0 else [])
+      @ List.concat
+          (List.mapi
+             (fun j v ->
+               if bf16_c then
+                 narrow v
+                 @ add_from "t0" "a6" (c_at j)
+                 @ (if c_col = 2 then [ i "vse16.v" [ r "v4"; A.mem "t0" 0 ] ]
+                    else [ i "vsse16.v" [ r "v4"; A.mem "t0" 0; r "s2" ] ])
+                 @ [ vtype "e32" "m8" ]
+               else
+                 add_from "t0" "a6" (c_at j)
+                 @
+                 if c_col = 4 then [ i "vse32.v" [ r v; A.mem "t0" 0 ] ]
+                 else [ i "vsse32.v" [ r v; A.mem "t0" 0; r "s2" ] ])
+             accs)
     in
     let steps () =
       if wmacc then [ vtype "e16" "m4" ] @ steps () @ [ vtype "e32" "m8" ]
@@ -895,7 +937,7 @@ let items esc ?mutation ?plan ~mac (d : C.t) () =
     (match streamed with Some (code, _) -> code | None -> tiles ~m)
     @ add_const "a0" (bytes esc ~size d.C.a.C.Operand.batch)
     @ add_const "a1" (bytes esc ~size d.C.b.C.Operand.batch)
-    @ add_const "a2" (bytes esc d.C.c.C.Output.batch)
+    @ add_const "a2" (bytes esc ~size:c_size d.C.c.C.Output.batch)
     @
     match d.C.epilogue with
     | C.Epilogue.Identity -> []

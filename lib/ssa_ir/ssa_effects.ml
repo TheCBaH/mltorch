@@ -46,6 +46,12 @@ let union a b =
     locals = a.locals || b.locals;
   }
 
+(* A contraction seeded from C reads it before writing it. *)
+let seed_read (d : Contraction.t) c =
+  match d.Contraction.seed with
+  | Contraction.Seed.Tensor -> [ c ]
+  | Contraction.Seed.Zero -> []
+
 let of_op (op : Ssa_op.t) =
   let read b ~fails =
     { empty with reads = Ssa_id.Buffer.Set.singleton b; may_fail = fails }
@@ -64,17 +70,22 @@ let of_op (op : Ssa_op.t) =
             ([ q; k; v ] @ Option.fold ~none:[] ~some:(fun m -> [ m ]) mask);
         writes = Ssa_id.Buffer.Set.singleton o;
       }
-  | Ssa_op.Contract { a; b; c; bias; _ } ->
+  | Ssa_op.Contract { desc; a; b; c; bias; _ } ->
       {
         empty with
-        reads = Ssa_id.Buffer.Set.of_list ([ a; b ] @ Option.to_list bias);
+        reads =
+          Ssa_id.Buffer.Set.of_list
+            ([ a; b ] @ Option.to_list bias @ seed_read desc c);
         writes = Ssa_id.Buffer.Set.singleton c;
       }
   | Ssa_op.View_call v ->
+      let c = Ssa_view_call.writes v in
       {
         empty with
-        reads = Ssa_id.Buffer.Set.of_list (Ssa_view_call.reads v);
-        writes = Ssa_id.Buffer.Set.singleton (Ssa_view_call.writes v);
+        reads =
+          Ssa_id.Buffer.Set.of_list
+            (Ssa_view_call.reads v @ seed_read v.Ssa_view_call.desc c);
+        writes = Ssa_id.Buffer.Set.singleton c;
       }
   | Ssa_op.Check_gather _ | Ssa_op.Check_local _ | Ssa_op.Check_scan _
   | Ssa_op.Float_to_i64 _ | Ssa_op.I64_div _ | Ssa_op.Index_add _

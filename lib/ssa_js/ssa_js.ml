@@ -58,6 +58,9 @@ let contract cx (d : Contraction.t) ~a ~b ~c ~bias =
   | Contraction.Element.F32 -> ()
   | Contraction.Element.Bf16 | Contraction.Element.I8 _ ->
       refuse cx Op.Contraction_format);
+  (match d.Contraction.c_format with
+  | Contraction.C_format.Accumulator -> ()
+  | Contraction.C_format.Bf16 -> refuse cx Op.Contraction_c_format);
   (match d.Contraction.numerics with
   | Contraction.Numerics.Ordered | Contraction.Numerics.Fused_sequential -> ()
   | Contraction.Numerics.Paired -> refuse cx Op.Contraction_paired);

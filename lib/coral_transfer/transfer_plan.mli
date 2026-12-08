@@ -70,6 +70,7 @@ val unit_rows : ?out:Out.t -> Contraction.t -> Transfer_units.Rows.t
     bytes are whole beats, and, with C by the DMA, its rows of C too. *)
 
 val c_row_bytes : Contraction.t -> Transfer_units.Bytes.t
+(** One row of C: [n] elements of {!Contraction.c_bytes}. *)
 
 val half_bytes :
   Contraction.t ->

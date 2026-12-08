@@ -51,6 +51,9 @@ let items esc ?mutation (d : C.t) =
   and msettn n = msettn esc n in
   if d.C.epilogue <> C.Epilogue.Identity then
     Kernel_refusal.refuse esc Epilogue_unsupported;
+  (* the engine's accumulators leave as binary32 or 32-bit integers *)
+  if d.C.c_format <> C.C_format.Accumulator then
+    Kernel_refusal.refuse esc Bf16_c;
   (match (d.C.numerics, d.C.format, d.C.seed) with
   | C.Numerics.Fused_sequential, _, _ ->
       Kernel_refusal.refuse esc Fused_requirement

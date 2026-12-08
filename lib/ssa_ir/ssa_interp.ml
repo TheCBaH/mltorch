@@ -566,11 +566,12 @@ let exec_op st (i : Ssa_instr.t) =
                 (F x))
       | Ssa_op.Contract { desc; a; b; c; bias; _ } ->
           (* the reference evaluator over the cells, binary32 as they are or
-             bfloat16 widened; C and the bias are binary32 *)
+             bfloat16 widened; the bias is binary32, C of the descriptor's C
+             format *)
+          let c_decode, c_encode = Ssa_op.contract_c_codec desc in
           let decode id =
-            if
-              Ssa_id.Buffer.equal id c
-              || Option.fold ~none:false ~some:(Ssa_id.Buffer.equal id) bias
+            if Ssa_id.Buffer.equal id c then c_decode
+            else if Option.fold ~none:false ~some:(Ssa_id.Buffer.equal id) bias
             then Ssa_op.Decode.F32_exact
             else
               match desc.Contraction.format with
@@ -591,14 +592,16 @@ let exec_op st (i : Ssa_instr.t) =
           in
           Contraction.eval desc ?bias:(Option.map read bias) ~a:(read a)
             ~b:(read b) ~c:(read c) ~write:(fun off x ->
-              write_cell st c Ssa_op.Encode.F32_exact ~at:(Int64.to_int off)
-                (F x))
+              write_cell st c c_encode ~at:(Int64.to_int off) (F x))
       | Ssa_op.View_call v ->
           (* the same evaluator as [Contract], each operand's cells moved by its
              base: the verifier proved every cell a cell of its buffer *)
           let c = Ssa_view_call.writes v in
+          let c_decode, c_encode =
+            Ssa_op.contract_c_codec v.Ssa_view_call.desc
+          in
           let decode id =
-            if Ssa_id.Buffer.equal id c then Ssa_op.Decode.F32_exact
+            if Ssa_id.Buffer.equal id c then c_decode
             else
               match v.Ssa_view_call.desc.Contraction.format with
               | Contraction.Element.Bf16 -> Ssa_op.Decode.Bf16_to_f32
@@ -616,8 +619,7 @@ let exec_op st (i : Ssa_instr.t) =
                 invalid_arg "Ssa_interp: a contraction operand"
           in
           Ssa_view_call.eval v ~base:(int_of st) ~read ~write:(fun off x ->
-              write_cell st c Ssa_op.Encode.F32_exact ~at:(Int64.to_int off)
-                (F x))
+              write_cell st c c_encode ~at:(Int64.to_int off) (F x))
       | Ssa_op.Const _ | Ssa_op.Convert _ | Ssa_op.Float_binary _
       | Ssa_op.Float_compare _ | Ssa_op.Float_fma _ | Ssa_op.Float_max _
       | Ssa_op.Float_unary _ | Ssa_op.I64_arith _ | Ssa_op.I64_compare _

@@ -1,8 +1,10 @@
 (* The interpreters' model of a contraction helper ({!Mir_contract}): the
    reference evaluator over the cells the three pointer arguments address, A
    and B binary32 or bfloat16 (its bits the high half of a binary32), C
-   binary32, and a fourth, the epilogue's binary32 bias, when it has one. A cell outside its object or never written is a defect of the
-   program, as it would be for the generated code. *)
+   binary32 or, by the descriptor's C format, bfloat16, and a fourth, the
+   epilogue's binary32 bias, when it has one. A cell outside its object or
+   never written is a defect of the program, as it would be for the generated
+   code. *)
 
 open Machine_ir
 
@@ -56,6 +58,7 @@ let model (h : Mir_helper.t) =
                   | Error _ ->
                       invalid_arg "Mir_contract_model: an unreadable element"
                 in
+                let c_bytes = Contraction.c_bytes d in
                 let operand_a, operand_b, read_c, bits_of =
                   match d.Contraction.format with
                   | Contraction.Element.I8 { a = sa; b = sb } ->
@@ -77,7 +80,14 @@ let model (h : Mir_helper.t) =
                           ~bytes:
                             (Contraction.Element.bytes d.Contraction.format)
                       in
-                      (r, r, read ~bytes:4L, Int32.bits_of_float)
+                      (* a bfloat16 result is its binary32's high half:
+                         the evaluator has narrowed it already *)
+                      ( r,
+                        r,
+                        read ~bytes:c_bytes,
+                        fun x ->
+                          Int32.shift_right_logical (Int32.bits_of_float x)
+                            (8 * (4 - Int64.to_int c_bytes)) )
                 in
                 let bias =
                   match rest with
@@ -87,8 +97,8 @@ let model (h : Mir_helper.t) =
                 Contraction.eval ?bias d ~a:(operand_a a) ~b:(operand_b b)
                   ~c:(read_c c) ~write:(fun off x ->
                     match
-                      Mir_memory.store memory (at ~bytes:4L c off) ~bytes:4L
-                        ~align:4L
+                      Mir_memory.store memory (at ~bytes:c_bytes c off)
+                        ~bytes:c_bytes ~align:c_bytes
                         (Int64.logand (Int64.of_int32 (bits_of x)) 0xFFFF_FFFFL)
                     with
                     | Ok () -> ()

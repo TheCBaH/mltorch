@@ -8,7 +8,8 @@
    contracts dots ({!Ssa_numerics.Contraction.Dots}) fusing exactly an ordered
    sum's single-product term in source order from the seed. A paired or integer
    contraction stays a [Contract]. The arithmetic is binary64 until
-   {!Ssa_precision.to_f32}. *)
+   {!Ssa_precision.to_f32}. A bfloat16 C is stored rounded to binary32, then
+   to bfloat16, and its seed read widened. *)
 
 module B = Ssa_builder
 open Ssa_expand_util
@@ -84,7 +85,11 @@ let expansion ?views ?bias (d : Contraction.t) ~a ~b ~c ~buffers =
                   let seed =
                     match d.Contraction.seed with
                     | Contraction.Seed.Zero -> B.f64 bld 0.
-                    | Contraction.Seed.Tensor -> load bld c cell
+                    | Contraction.Seed.Tensor -> (
+                        match d.Contraction.c_format with
+                        | Contraction.C_format.Accumulator -> load bld c cell
+                        | Contraction.C_format.Bf16 ->
+                            load ~decode:Ssa_op.Decode.Bf16_to_f64 bld c cell)
                   in
                   let sum =
                     B.ordered_sum bld ~lo:(B.index bld 0L)
@@ -124,7 +129,9 @@ let expansion ?views ?bias (d : Contraction.t) ~a ~b ~c ~buffers =
                     | Contraction.Epilogue.Bias_col e -> biased e j
                     | Contraction.Epilogue.Bias_row e -> biased e i
                   in
-                  store bld c cell result))))
+                  match d.Contraction.c_format with
+                  | Contraction.C_format.Accumulator -> store bld c cell result
+                  | Contraction.C_format.Bf16 -> store_bf16 bld c cell result))))
 
 let program (p : Ssa_program.t) =
   let rule t (s : Ssa_region.t Ssa_stmt.t) =
