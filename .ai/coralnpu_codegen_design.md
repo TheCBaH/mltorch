@@ -844,6 +844,13 @@ read in place rather than staging; the SoC suite's 9x32 k64 and 7x29 k63
 had measured staging 0.91x and 0.92x as fast as reading in place, and now
 take the in-place plan.
 
+Since a contraction writes C in place (no copy nest after the helper), the
+same rates are 31.5% off at worst on the grid, every chosen plan unchanged.
+A refit to that grid reaches 16.7% but misses the measured best on four
+shapes, by up to 3.8%, and swings the same weakly separated rates back (a
+group's instructions to zero, C's beat to 2.9), so the rates stay: the
+chooser is what the model is for.
+
 The evidence stage 5.4 asks for is the DMA suite's committed rates
 reproduced through the generated path, and it is a kernel-to-kernel
 comparison: `kernel_test.ml` (beside the subsystem suite) calls the

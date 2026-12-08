@@ -43,7 +43,11 @@ module Rates = struct
      v0.0.12 reads a strided B in place from SRAM about three times faster
      than v0.0.10 (b_element_sram 7.8 to 1.0): against the v0.0.10 rates the
      grid was 427% off at worst. Refitting that rate alone leaves 14.9% and
-     five shapes off their best by up to 1.2%. *)
+     five shapes off their best by up to 1.2%.
+
+     With C written in place the grid is 31.5% off at worst under these
+     rates, every choice unchanged; a refit to it reaches 16.7% but misses
+     four shapes' best by up to 3.8%, so these stay. *)
   let fitted =
     {
       vector_fused = 0.517;
