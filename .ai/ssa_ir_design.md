@@ -290,9 +290,10 @@ its own name becomes its interface and hides its siblings (the lowering is
   vectorizer already refuses a loop carried through memory, so the check
   never fires on its output; a directly built vector recurrence shows it does
   (without it the answer is wrong). Register-bounded: only a body of exact
-  binary32 accesses and cheap lanewise arithmetic, at most four vectors a copy
-  (splats excluded), unrolls; a binary16 decode unrolled spilled past an RV32
-  frame's code model.
+  binary32 or bfloat16 accesses (a widening is a shift, a narrowing one
+  rounding sequence or one native form) and cheap lanewise arithmetic, at most
+  four vectors a copy (splats excluded), unrolls; a binary16 decode unrolled
+  spilled past an RV32 frame's code model.
 - **Independent-output blocking** (`Ssa_opt_block`, in the pipeline after hoist
   and before share). A loop with constant trips whose iterations are separate
   outputs around one ordered sum becomes full groups of G outputs (one reduction

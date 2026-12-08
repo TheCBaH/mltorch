@@ -543,6 +543,17 @@ invocations. The change is all in the narrowing kernel, which drops from about
 402 to 324. The single-register runs are unchanged to the cycle, since
 legalization expands exactly the sequence the lowering would have emitted.
 
+With the narrowing copy folded into the add, the bfloat16 residual add is one
+kernel. Its windows, traced on the RTL core under the approved native forms
+(the traced build has the fast build's approvals), were 739 / 294 / 146
+cycles (2x160 / 1x67 / 1x33): a trip was the serial chain of two `vle16.v`,
+the widening `vzext.vf2` and `vsll.vi` each, `vfadd.vv`,
+`vfncvtbf16.f.f.w` and `vse16.v`. The widening stays integer: no executor
+is approved for `vfwcvtbf16`, and it would cost no less. Admitting bfloat16
+accesses to the unroll's light bodies interleaves two trips: 599 / 266 / 132,
+997 summed, every bitwise run and every other Coral figure unchanged or
+lower.
+
 Evidence: `bf16_admission_test.ml` covers each configuration's offered forms,
 an unqualified binary's empty set and refusal, and a native narrowing through
 the standard image path under the derived profile on adversarial inputs,

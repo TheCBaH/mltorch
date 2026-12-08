@@ -359,9 +359,9 @@ let%expect_test "the per-op composition of Sdpa" =
   [%expect
     {|
     sdpa composition 16x16 d16 (5 invocations): bitwise
-      cycles 59063 = 654 + 534 + 56532 + 725 + 618
+      cycles 59055 = 654 + 534 + 56532 + 717 + 618
     sdpa composition 32x32 d32 (5 invocations): bitwise
-      cycles 234798 = 1823 + 1927 + 224688 + 2693 + 3667 |}]
+      cycles 234766 = 1823 + 1927 + 224688 + 2661 + 3667 |}]
 
 (* The generated binary32 [exp] and softmax at 16x16: see {!Exp_softmax}. *)
 let%expect_test "generated exp and softmax cycles per element" =
