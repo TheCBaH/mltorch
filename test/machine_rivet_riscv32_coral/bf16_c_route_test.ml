@@ -237,4 +237,5 @@ let%expect_test "a vectorized plan on the scalar core is refused" =
   (match C.finalize (config "core-mini-axi") p with
   | Ok _ -> Fmt.pr "finalized@."
   | Error e -> Fmt.pr "refused: %s@." e);
-  [%expect {| refused: configuration core-mini-axi has no vector or matrix unit: a contraction expands only from a plan without vectors |}]
+  [%expect
+    {| refused: configuration core-mini-axi has no vector or matrix unit: a contraction expands only from a plan without vectors |}]
