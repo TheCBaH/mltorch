@@ -58,6 +58,50 @@ let%expect_test "approved forms per executor, and admission" =
     unqualified, narrow_v: configuration rvv-core-mini-highmem-axi: bf16 form not approved: narrow_v
     unqualified, widen_v: configuration rvv-core-mini-highmem-axi: bf16 form not approved: widen_v |}]
 
+(* A traced run is the traced build's own binary, approved by its own row: a
+   traced binary the table does not know gets nothing, though the fast build
+   of the same configuration is approved. *)
+let%expect_test "a traced run is approved by the traced build's row" =
+  let traced name =
+    Err.or_raise ~pp_error:Coral_profile.pp_error
+      (C.executor
+         {
+           (config name) with
+           C.Config.flags = [ "--cycles=500000000"; "--trace_file=t.fst" ];
+         })
+  in
+  List.iter
+    (fun name ->
+      let fast = profile name and t = traced name in
+      let unknown =
+        { t with Coral_profile.artifact_sha256 = String.make 64 '0' }
+      in
+      Fmt.pr "%s: traced build %s, same configuration %b@." name
+        (if
+           String.equal t.Coral_profile.artifact_sha256
+             fast.Coral_profile.artifact_sha256
+         then "the fast one"
+         else "its own")
+        (String.equal t.Coral_profile.configuration_id
+           fast.Coral_profile.configuration_id);
+      List.iter
+        (fun (label, p) ->
+          Fmt.pr "  %s: %a; narrow_v: %s@." label F.Forms.pp
+            (C.approved_forms p)
+            (admission p [ F.Form.Narrow_v ]))
+        [ ("fast", fast); ("traced", t); ("unknown traced", unknown) ])
+    [ "rvv-core-mini-highmem-axi"; "vme-core-mini-axi" ];
+  [%expect
+    {|
+    rvv-core-mini-highmem-axi: traced build its own, same configuration true
+      fast: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]; narrow_v: admitted
+      traced: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]; narrow_v: admitted
+      unknown traced: []; narrow_v: configuration rvv-core-mini-highmem-axi: bf16 form not approved: narrow_v
+    vme-core-mini-axi: traced build its own, same configuration true
+      fast: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]; narrow_v: admitted
+      traced: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]; narrow_v: admitted
+      unknown traced: []; narrow_v: configuration vme-core-mini-axi: bf16 form not approved: narrow_v |}]
+
 (* The forms each kernel's code uses on the route and the profile they derive,
    then the run: the standard image path, bitwise. *)
 let%expect_test "a native narrowing through the standard image path" =
