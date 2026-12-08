@@ -10,19 +10,28 @@
    written. The removed load's place on the effect chain is closed up, and the
    number of primitive loads falls, which is not a change of logical work. *)
 
+let address op =
+  String.concat ","
+    (List.map
+       (fun (v : Ssa_value.t) -> string_of_int (v.Ssa_value.id :> int))
+       (Ssa_op.operands op))
+
+(* A vector load repeats another with the same lanes and steps: every lane
+   reads the same cell, and the verifier proved each in bounds. *)
 let key (op : Ssa_op.t) =
   match op with
   | Ssa_op.Load { buffer; decode; _ }
   | Ssa_op.Load_in_bounds { buffer; decode; _ } ->
+      Some (buffer, Fmt.str "%s %s" (Ssa_op.Decode.name decode) (address op))
+  | Ssa_op.Vec_load { buffer; decode; steps; lanes; _ } ->
       Some
         ( buffer,
-          Fmt.str "%s %s"
+          Fmt.str "%s x%d [%s] %s"
             (Ssa_op.Decode.name decode)
+            (Ssa_type.Lanes.to_int lanes)
             (String.concat ","
-               (List.map
-                  (fun (v : Ssa_value.t) ->
-                    string_of_int (v.Ssa_value.id :> int))
-                  (Ssa_op.operands op))) )
+               (List.map Int64.to_string (Expr.Coord.to_list steps)))
+            (address op) )
   | _ -> None
 
 let pass ~alias (p : Ssa_program.t) =

@@ -117,7 +117,7 @@ let%expect_test "1x1 convolutions on the matrix engine" =
     conv1x1 7x7 c32 to 48, loops (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, vector unit (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, matrix engine (1 invocations): bitwise
-      cycles 449730 / 53465 / 23540; 0.335 / 2.815 / 6.395 ops/cycle |}]
+      cycles 444051 / 53465 / 23540; 0.339 / 2.815 / 6.395 ops/cycle |}]
 
 (* bfloat16 products on the same core: the selection sends them to the
    vector unit (the engine's build multiplies no bfloat16), against the
@@ -170,10 +170,10 @@ let%expect_test "bfloat16 products on the vector unit" =
       cycles 271795 -> 8356 (32.53x)
     linear bf16 9x32 k64, ordered, loops (1 invocations): bitwise
     linear bf16 9x32 k64, ordered, vector unit (1 invocations): bitwise
-      cycles 208867 -> 15424 (13.54x)
+      cycles 128991 -> 15424 (8.36x)
     linear bf16 9x32 k64, contracted, loops (1 invocations): bitwise
     linear bf16 9x32 k64, contracted, vector unit (1 invocations): bitwise
-      cycles 202199 -> 9246 (21.87x) |}]
+      cycles 118657 -> 9246 (12.83x) |}]
 
 (* Prepacked weights on the vector unit (the contracted policy, so the RVV
    function): B's rows contiguous instead of strided, against the unpacked
@@ -507,6 +507,6 @@ let%expect_test "generated norm cycles per element" =
   [%expect
     {|
     layer norm over C 16x64 (1 invocations): bitwise
-      cycles 21159, 20.7 per element
+      cycles 20647, 20.2 per element
     rms norm over C 16x64 (1 invocations): bitwise
-      cycles 11993, 11.7 per element |}]
+      cycles 11353, 11.1 per element |}]

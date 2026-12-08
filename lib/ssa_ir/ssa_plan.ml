@@ -208,7 +208,31 @@ let simd_fp32 ~alias ~numerics ~target (p : Ssa_program.t) =
           Ssa_vector_sum.program ~target:f32_target q
         else (q, [])
       in
-      if count_vector_loops vectorized > 0 || scheduled sums then
+      (* a sum still sequential (too short to reassociate, or a policy that
+         does not) in chunks where the target reduces in order: the same
+         additions as the sequential fold. A backend that fuses a sum's
+         products under a contracting policy (C on a target with a fused
+         operation) now fuses only the tail's, which the policy permits too. *)
+      let q, strict = Ssa_vector_sum.ordered_program ~target:f32_target q in
+      let sums =
+        List.map
+          (fun (d : Ssa_vector_sum.Decision.t) ->
+            match d.Ssa_vector_sum.Decision.outcome with
+            | Ssa_vector_sum.Decision.Scheduled _ -> d
+            | Ssa_vector_sum.Decision.Kept_sequential _ -> (
+                match
+                  List.find_opt
+                    (fun (o : Ssa_vector_sum.Decision.t) ->
+                      Ssa_id.Region.equal o.Ssa_vector_sum.Decision.loop
+                        d.Ssa_vector_sum.Decision.loop)
+                    strict
+                with
+                | Some o when scheduled [ o ] -> o
+                | Some _ | None -> d))
+          sums
+      in
+      if count_vector_loops vectorized > 0 || scheduled sums || scheduled strict
+      then
         let q =
           fst
             (Ssa_opt_unroll.pass ~unroll:f32_target.Ssa_target.unroll ~alias q)

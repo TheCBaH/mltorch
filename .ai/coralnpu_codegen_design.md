@@ -1274,6 +1274,21 @@ short to schedule and runs as a scalar loop, twice the strict policy's ordered
 vector reduction, and the rest is the normalizing pass and the scalar
 `fsqrt`/`fdiv` per row.
 
+Two changes outside the RMS kernel took its kernel windows to 1,271 / 483 /
+341 (2,095, 1.41x Coral's): a sum the relaxed schedule leaves sequential runs
+as the strict policy's ordered chunks (1x33 697 -> 347), and a repeated vector
+load is shared, so `x * x` loads once and the four accumulators fit the five
+free groups without a spill (2x160 1,387 -> 1,271). The remaining gap to
+Coral's `RmsNormF` is what its numerics permit and ours do not: one
+accumulator per 32 lanes at LMUL 8 with `vfmacc.vv` (fused, half our
+instructions an element), one `vfredusum.vs` whose order the hardware picks,
+a `vfmadd.vv` in the normalizing pass (its formula is Gemma's `x * r * (1 +
+w)`, not ours), and strip-mined tails where ours are scalar loops. Its sum
+also depends on VLEN. What is left of ours that the numerics do not fix is
+the three accumulator moves a trip at 2x160 (65 cycles: the allocator steers
+a result into an operand's register only for a tied operand, and
+`vfadd.vv` ties none) and the scalar tails.
+
 The bfloat16 fixtures run under register groups too. Sixteen bfloat16 lanes
 are 32 bytes, half a group, which `Mir_vsplit` refused; a narrow integer
 vector smaller than the register unit now stays one fractional slice when

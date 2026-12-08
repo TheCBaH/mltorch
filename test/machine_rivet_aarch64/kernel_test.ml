@@ -394,8 +394,8 @@ let%expect_test "vector kernels: the forms they use, and GNU's reading of them"
     ~bind:(bind_data ~shape (vdata 37));
   [%expect
     {|
-    230 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 2916 bytes, 5 symbols)
-    230 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 2916 bytes, 5 symbols)
+    222 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 2868 bytes, 5 symbols)
+    222 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 2868 bytes, 5 symbols)
     28 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 548 bytes, 4 symbols) |}]
 
 let%expect_test "contracted vector kernels, natively and with the ABI probe" =
@@ -439,9 +439,9 @@ let%expect_test "fmla on the CPU" =
     [ 16; 37 ];
   [%expect
     {|
-    w=16: 52 vector instructions, 4 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 468 bytes, 4 symbols)
+    w=16: 28 vector instructions, 4 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 340 bytes, 4 symbols)
     w=16: ok [native: agree]
-    w=37: 52 vector instructions, 4 fmla, 1 fmadd, 0 ld1r; agree (2 segments, 676 bytes, 4 symbols)
+    w=37: 28 vector instructions, 4 fmla, 1 fmadd, 0 ld1r; agree (2 segments, 548 bytes, 4 symbols)
     w=37: ok [native: agree] |}]
 
 (* Strided lane expansion: the input read transposed, so a vector of outputs
