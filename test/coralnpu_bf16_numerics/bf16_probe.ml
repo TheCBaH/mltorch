@@ -20,10 +20,13 @@ let rv32_profile = K.rv32_profile
 let qemu_cpu =
   Option.get (Machine_rivet_riscv32.Rv32_profile.qemu_cpu rv32_profile)
 
-let deadline =
+(* Wall-clock seconds one program may take. A traced build runs each of the
+   exhaustive sweeps several times slower, and on a CI runner beside the other
+   probes one passed ten minutes, so it gets half an hour. *)
+let deadline ~traced =
   match Sys.getenv_opt "CORALNPU_RUN_DEADLINE" with
   | Some s -> float_of_string s
-  | None -> 600.
+  | None -> if traced then 1800. else 600.
 
 let ( let* ) = Result.bind
 
@@ -39,7 +42,7 @@ let out_slot (p : P.t) = Core.Table_slot.of_int (List.length p.inputs)
 
 (* {1 Coral} *)
 
-let coral_run dir profile (p : P.t) =
+let coral_run ~traced dir profile (p : P.t) =
   let size n = Coral_transfer.Transfer_units.Bytes.of_int n in
   let slots =
     List.map (fun s -> K.slot L.Placement.In (size (String.length s))) p.inputs
@@ -58,7 +61,7 @@ let coral_run dir profile (p : P.t) =
     Result.map_error
       (Fmt.str "%a" Coral_run.Run_error.pp)
       (Err.payload
-         (Coral_run.run ~deadline ~label:("bf16 " ^ p.name)
+         (Coral_run.run ~deadline:(deadline ~traced) ~label:("bf16 " ^ p.name)
             ~expect_cycles:(Int64.mul 400L per)
             ~expect_instructions:(Int64.mul 40L per) ~dir image ~bound:(bound p)))
   in
@@ -202,7 +205,7 @@ let () =
           report
             ~identity:(A.Identity.of_profile profile)
             ~declared:(bf16_extensions profile.Coral_profile.extensions)
-            ~run:(coral_run dir profile))
+            ~run:(coral_run ~traced dir profile))
   | _ ->
       Fmt.epr "usage: bf16_probe.exe (CONFIGURATION [traced] | qemu)@.";
       exit 2
