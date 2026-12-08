@@ -64,21 +64,22 @@ let%expect_test "bfloat16 products on the vector, matrix and scalar cores" =
         (fun (label, numerics, oracle) ->
           List.iter
             (fun (name, g) ->
-              let cycles = ref 0L and seen = ref [] in
+              let runs = Queue.create () and seen = Queue.create () in
               T.check
                 ~route:
                   (C.route
                      ~on_run:(fun (o : C.Run.t) ->
-                       cycles := Int64.add !cycles o.C.Run.mcycle)
+                       Queue.push o.C.Run.mcycle runs)
                      (config configuration))
-                ~on_program:(fun _ p _ -> seen := census p :: !seen)
+                ~on_program:(fun _ p _ -> Queue.push (census p) seen)
                 ~pipeline:(pipeline configuration numerics)
                 ~oracle ~contractions:true ~same:T.same_portable
                 ~input:in_format ~constant ~calls:1
                 (Fmt.str "%s, %s, %s" configuration label name)
                 g;
-              Fmt.pr "  %s@." (String.concat "; " (List.rev !seen));
-              Cycle_report.pr "  cycles %Ld@." !cycles)
+              Fmt.pr "  %s@."
+                (String.concat "; " (List.of_seq (Queue.to_seq seen)));
+              Cycle_report.pr "  cycles %Ld@." (Queue.fold Int64.add 0L runs))
             Machine_model_test.Contraction_bf16_out_test.fixtures)
         [
           ("contracted", Ssa_ir.Ssa_numerics.Fp32_contracted, T.Fp32_contracted);
