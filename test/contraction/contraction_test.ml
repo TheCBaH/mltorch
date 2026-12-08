@@ -540,7 +540,8 @@ let%expect_test "a bfloat16 C" =
     (C.Select.supports
        { C.Select.Capabilities.matrix = true; vector = true }
        t C.Select.Engine.Rvv);
-  [%expect {|
+  [%expect
+    {|
     contract.f32.b1.m2.n2.k3.a6_3_1.b0_1_2.c4_2_1.zero.ordered.cbf16 mlt_contract_38582fc46794fc9d round trip true, 2 bytes
       transposed: contract f32 batch=1 m=2 n=2 k=3 a=(0,1,2) b=(6,3,1) c=(4,1,2) c_format=bf16 seed=zero ordered
     contract.f32.b1.m2.n2.k3.a6_3_1.b0_1_2.c4_2_1.zero.ordered.erow0_1.cbf16 mlt_contract_28705abaf9bb3123 round trip true, 2 bytes
@@ -572,7 +573,8 @@ let%expect_test "a bfloat16 C" =
   (* k = 0: the seed itself, narrowed *)
   narrow ~k:0L ~seed:C.Seed.Tensor [||]
     [| Int32.float_of_bits 0x7FFF_FFFFl; 1. +. p2 (-9) +. p2 (-20) |];
-  [%expect {|
+  [%expect
+    {|
     3f800000 3f820000
     3f800000 33000000
     7fc00000 7fc00000
