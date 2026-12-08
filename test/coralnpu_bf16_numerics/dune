@@ -18,8 +18,7 @@
   f32_math
   fmt
   machine_rivet_riscv32
-  pt2_sha256
-  unix)
+  machine_rivet_riscv32_mir)
  (enabled_if
   (<> %{env:CORALNPU_DATA=} "")))
 

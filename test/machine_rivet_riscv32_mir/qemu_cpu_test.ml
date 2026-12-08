@@ -22,7 +22,7 @@ let%expect_test "the qemu route runs on the executor's -cpu" =
       Fmt.pr "%s, %s: %s@." fname name (N.census ~bf16 ~registers ~target g);
       T.check
         ~route:
-          (R.route ~bf16 ~cpu ~registers
+          (R.route ~approvals:(R.Approvals.Synthetic bf16) ~cpu ~registers
              ~on_run:(fun o -> Queue.add o.H.cpu runs)
              ())
         ~pipeline:(N.planned target) ~oracle:T.Fp32 ~constant:T.positive

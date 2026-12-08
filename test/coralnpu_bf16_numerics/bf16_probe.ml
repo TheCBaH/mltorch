@@ -13,6 +13,8 @@ module A = Coral_bf16_approval
 module K = Coralnpu_kernels.Peak_kernels
 module L = Coral_layout
 module H = Machine_rivet_riscv32.Rv32_harness
+module R = Machine_rivet_riscv32_mir.Rv32_mir_route
+module X = Machine_rivet_riscv32.Rv32_process.Executable
 module U = Core.Storage_units
 
 let rv32_profile = K.rv32_profile
@@ -69,44 +71,11 @@ let coral_run ~traced dir profile (p : P.t) =
 
 (* {1 qemu} *)
 
-let sha256_file path =
-  In_channel.with_open_bin path (fun ic ->
-      let h = Pt2_sha256.create () in
-      let buf = Bytes.create 65536 in
-      let rec go () =
-        match In_channel.input ic buf 0 (Bytes.length buf) with
-        | 0 -> Pt2_sha256.Digest.to_hex (Pt2_sha256.finish h)
-        | n ->
-            Pt2_sha256.add_string h ~len:n (Bytes.unsafe_to_string buf);
-            go ()
-      in
-      go ())
+(* [qemu-riscv32] as the qemu route resolves it: the first on PATH, by its
+   real path, at the profile's [-cpu]; every run launches that path. *)
+let qemu_executor () = R.Executor.resolve ~cpu:qemu_cpu ()
 
-(* [qemu-riscv32] as [Rv32_process] runs it: the first on PATH. *)
-let qemu_identity () =
-  let path =
-    List.find_map
-      (fun d ->
-        let p = Filename.concat d Machine_rivet_riscv32.Rv32_process.qemu in
-        if Sys.file_exists p && not (Sys.is_directory p) then Some p else None)
-      (String.split_on_char ':'
-         (Option.value (Sys.getenv_opt "PATH") ~default:""))
-  in
-  match path with
-  | None -> Error "qemu-riscv32 is not on PATH"
-  | Some path ->
-      let ic = Unix.open_process_args_in path [| path; "--version" |] in
-      let version = Option.value (In_channel.input_line ic) ~default:"" in
-      ignore (Unix.close_process_in ic);
-      Ok
-        (A.Identity.Qemu
-           {
-             executable_sha256 = sha256_file (Unix.realpath path);
-             version;
-             cpu = qemu_cpu;
-           })
-
-let qemu_run (p : P.t) =
+let qemu_run (executor : R.Executor.t) (p : P.t) =
   let size n = Result.get_ok (Err.payload (U.Byte_size.of_int64 n)) in
   let align = Result.get_ok (Err.payload (U.Byte_alignment.of_int64 64L)) in
   let slot placement n = { H.size = size (Int64.of_int n); align; placement } in
@@ -118,7 +87,10 @@ let qemu_run (p : P.t) =
   let* prepared =
     H.prepare ~profile:rv32_profile ~entry:K.entry ~kernel:[ m ] slots
   in
-  let* o = H.run ~timeout:600 ~cpu:qemu_cpu prepared ~bound:(bound p) in
+  let* o =
+    H.run ~timeout:600 ~executable:executor.R.Executor.qemu.X.path ~cpu:qemu_cpu
+      prepared ~bound:(bound p)
+  in
   Ok (List.assoc (out_slot p) o.H.outputs)
 
 (* {1 The golden} *)
@@ -178,19 +150,21 @@ let report ~identity ~declared ~run =
 let () =
   match Sys.argv with
   | [| _; "qemu" |] -> (
-      match qemu_identity () with
+      match qemu_executor () with
       | Error e ->
           Fmt.epr "bf16_probe: %s@." e;
           exit 1
-      | Ok identity ->
-          Fmt.pr "executor qemu@.";
-          (match identity with
-          | A.Identity.Qemu { version; cpu; _ } ->
-              Fmt.pr "version %s@.cpu %s@." version cpu
-          | A.Identity.Coral _ -> ());
-          report ~identity
-            ~declared:(bf16_extensions (A.declared_by_cpu qemu_cpu))
-            ~run:qemu_run)
+      | Ok executor -> (
+          match R.Executor.identity executor with
+          | None ->
+              Fmt.epr "bf16_probe: qemu was given no -cpu@.";
+              exit 1
+          | Some identity ->
+              Fmt.pr "executor qemu@.version %s@.cpu %s@."
+                executor.R.Executor.qemu.X.version qemu_cpu;
+              report ~identity
+                ~declared:(bf16_extensions (A.declared_by_cpu qemu_cpu))
+                ~run:(qemu_run executor)))
   | [| _; name |] | [| _; name; "traced" |] -> (
       let traced = Array.length Sys.argv = 3 in
       let dir = Sys.getenv "CORALNPU_DATA" in

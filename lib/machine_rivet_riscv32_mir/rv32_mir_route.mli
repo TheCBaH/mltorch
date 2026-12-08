@@ -62,6 +62,52 @@ val bf16_forms :
 (** The bfloat16 forms the artifact's selected code uses: what legalization
     left, which admission checks against an executor's approvals. *)
 
+val approved_forms :
+  Coral_bf16_approval.Identity.t -> Machine_ir.Mir_bf16.Forms.t
+(** The forms {!Coral_bf16_approval} approves for an identity, in Machine IR's
+    vocabulary: none for a binary the table does not know, whatever extensions
+    it declares. *)
+
+(** The qemu a route runs on, resolved once when the route is built. The offered
+    forms and admission both read it, so they cannot disagree, and every run
+    launches its resolved path, so the binary that runs is the one hashed. *)
+module Executor : sig
+  type t = {
+    qemu : Machine_rivet_riscv32.Rv32_process.Executable.t;
+        (** the resolved [qemu-riscv32]: real path, SHA-256, [--version] line *)
+    cpu : string option;
+        (** the exact [-cpu] every run passes; [None] for the encoder profile's
+        *)
+  }
+
+  val resolve : ?cpu:string -> unit -> (t, string) result
+
+  val identity : t -> Coral_bf16_approval.Identity.t option
+  (** The approval table's key: the executable's digest and version and the
+      [-cpu]. None without a [-cpu], since the launch would then take the
+      profile's, which the forms chosen decide. *)
+
+  val approved : t -> Machine_ir.Mir_bf16.Forms.t
+  (** {!approved_forms} of the {!identity}; none without one. *)
+end
+
+(** Where a route's bfloat16 forms come from. *)
+module Approvals : sig
+  (* @alphabetical *)
+  type t =
+    | Executor
+        (** the executor's rows in the approval table (the default): forms the
+            probe found bitwise on this binary at this [-cpu] *)
+    | Synthetic of Machine_ir.Mir_bf16.Forms.t
+        (** a set given in place of any row, offered and admitted as if
+            approved: an override for tests of forms no row approves (VLEN 1024,
+            widening), not evidence *)
+
+  val forms : t -> (Executor.t, string) result -> Machine_ir.Mir_bf16.Forms.t
+  (** The set: the executor's approvals ({!Executor.approved}; none when it did
+      not resolve), or the synthetic one. *)
+end
+
 val profile : ('a, 'b) Art.t -> Profile.t
 (** The encoder profile the artifact's selected forms need: the BF16 vector one
     when a form is a native bfloat16 conversion (its features name [Zvfbfmin]),
@@ -154,6 +200,10 @@ val prepare :
   ?bf16:Machine_ir.Mir_bf16.Forms.t ->
   published ->
   (H.prepared, string) result
+(** The process image of a published artifact and its helpers. [bf16] (default
+    none) is the forms approved for the executor it runs on: a form the
+    artifact's code ({!bf16_forms}) or a helper's uses outside it refuses the
+    image ("bf16 form not approved: narrow_v"). *)
 
 val regions_program :
   ('a, 'b) Machine_ir.Mir_phys.Program.t -> ('c, 'd) Machine_ir.Mir_program.t
@@ -166,7 +216,7 @@ val region_bytes :
   (Machine_interp.Mir_memory.Key.t * string, string) result
 
 val run_once :
-  ?cpu:string ->
+  executor:Executor.t ->
   ?on_run:(H.outcome -> unit) ->
   H.prepared ->
   published:published ->
@@ -181,7 +231,7 @@ val exec_of :
   ?scan_mutation:Machine_alloc.Mir_scan.Mutation.t ->
   ?bf16:Machine_ir.Mir_bf16.Forms.t ->
   ?registers:Registers.t ->
-  ?cpu:string ->
+  executor:(Executor.t, string) result ->
   ?on_run:(H.outcome -> unit) ->
   allocation:Allocation.t ->
   sites:Machine_ir.Mir_failure.Site_entry.t array ->
@@ -193,13 +243,17 @@ val route :
   ?kernel_mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
   ?select_mutation:Machine_target_riscv32.Rv32_select.Mutation.t ->
   ?scan_mutation:Machine_alloc.Mir_scan.Mutation.t ->
-  ?bf16:Machine_ir.Mir_bf16.Forms.t ->
+  ?approvals:Approvals.t ->
   ?registers:Registers.t ->
   ?cpu:string ->
   ?on_run:(H.outcome -> unit) ->
   ?allocation:Allocation.t ->
   unit ->
   Route.Route.t
-(** [cpu] is the executor's [-cpu], which every run passes to qemu as given: the
-    encoder profile ({!profile}) never picks it. [on_run] sees each run's
-    outcome, which records the [-cpu] the process ran on. *)
+(** The executor is resolved once, here ({!Executor.resolve}): [cpu] is its
+    [-cpu], which every run passes to qemu as given (the encoder profile,
+    {!profile}, never picks it), and every run launches its resolved path.
+    [approvals] (default [Executor]) is where the offered forms come from: the
+    lowering and selection are offered them and {!prepare} admits against them.
+    [on_run] sees each run's outcome, which records the executable and the
+    [-cpu] the process ran on. *)

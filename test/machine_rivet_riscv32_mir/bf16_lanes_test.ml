@@ -79,7 +79,7 @@ let published ~bf16 ~registers ~target n =
     Result.map_error
       (fun _ -> "refused")
       (M.prepare
-         ~route:(R.route ~bf16 ~registers ())
+         ~route:(R.route ~approvals:(R.Approvals.Synthetic bf16) ~registers ())
          ~pipeline:(planned target)
          (T.bundle (graph n ())))
   in

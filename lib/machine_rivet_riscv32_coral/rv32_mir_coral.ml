@@ -141,30 +141,10 @@ let executor (c : Config.t) =
     ~traced:(List.exists (String.starts_with ~prefix:"--trace") c.Config.flags)
     ~dir:c.Config.dir c.Config.configuration
 
-(* An approved form in Machine IR's vocabulary. *)
-let mir_form : Coral_bf16_approval.Form.t -> Machine_ir.Mir_bf16.Form.t =
-  function
-  | Coral_bf16_approval.Form.Flh -> Machine_ir.Mir_bf16.Form.Flh
-  | Coral_bf16_approval.Form.Narrow_v -> Machine_ir.Mir_bf16.Form.Narrow_v
-  | Coral_bf16_approval.Form.Narrow_v_nan_fixup ->
-      Machine_ir.Mir_bf16.Form.Narrow_v_nan_fixup
-  | Coral_bf16_approval.Form.Scalar_narrow ->
-      Machine_ir.Mir_bf16.Form.Scalar_narrow
-  | Coral_bf16_approval.Form.Scalar_widen ->
-      Machine_ir.Mir_bf16.Form.Scalar_widen
-  | Coral_bf16_approval.Form.Widen_v -> Machine_ir.Mir_bf16.Form.Widen_v
-  | Coral_bf16_approval.Form.Wmacc_vf -> Machine_ir.Mir_bf16.Form.Wmacc_vf
-  | Coral_bf16_approval.Form.Wmacc_vv -> Machine_ir.Mir_bf16.Form.Wmacc_vv
-
 (* The forms the executor is approved for: none for a binary the table does
    not know, whatever extensions its manifest lists. *)
 let approved_forms profile =
-  Machine_ir.Mir_bf16.Forms.of_list
-    (List.map
-       (fun (a : Coral_bf16_approval.Approval.t) ->
-         mir_form a.Coral_bf16_approval.Approval.form)
-       (Coral_bf16_approval.approvals
-          (Coral_bf16_approval.Identity.of_profile profile)))
+  Q.approved_forms (Coral_bf16_approval.Identity.of_profile profile)
 
 (* Every bfloat16 form the artifact's code uses must be approved for the
    executor: checked against its approvals, never its extensions. *)

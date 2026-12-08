@@ -24,7 +24,8 @@ let qemu ?mutation ?kernel_mutation ?cpu (case : Src.Case.t) =
     Machine_interp.Mir_interp.instantiate (R.regions_program phys) memory
       ~bound:case.Src.Case.bound
   in
-  let* status = R.run_once ?cpu prepared ~published memory binding in
+  let* executor = R.Executor.resolve ?cpu () in
+  let* status = R.run_once ~executor prepared ~published memory binding in
   Ok
     (Src.selected_observation
        ~layout:case.Src.Case.lowered.Machine_lower.Mir_lower.layout ~sites:[||]

@@ -9,6 +9,7 @@
  (libraries
   band_chains
   band_driver
+  coralnpu
   coralnpu_kernels
   fmt
   loop_ir

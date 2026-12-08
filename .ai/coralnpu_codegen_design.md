@@ -525,6 +525,30 @@ extensions. A form missing there refuses the image ("bf16 form not approved:
 narrow_v"). An artifact built for one binary is therefore refused on another
 with the same configuration name and extensions but another artifact digest.
 
+The qemu route has an executor of the same kind (`Rv32_mir_route.Executor`),
+resolved once when the route is built: the first `qemu-riscv32` on PATH by its
+real path, that file's SHA-256 and `--version` line
+(`Rv32_process.Executable`, which the probe uses too), and the exact `-cpu`.
+That is the table's `Qemu` key; without a `-cpu` there is no identity, since
+the launch would then take the profile's, which the chosen forms decide. The
+route offers the identity's approvals by default (`Approvals.Executor`),
+`prepare` admits the artifact's and the helpers' forms against them, and every
+run launches the resolved path, which the harness's outcome records beside the
+`-cpu`. Only the table's `-cpu` (the BF16 vector profile's, VLEN 128) has rows,
+so suites that pass `rvv_ta_all_1s`, VLEN 1024 or no `-cpu` are offered nothing,
+as before. Tests of forms no row approves (VLEN 1024, widening) pass
+`Approvals.Synthetic forms`, an override that names itself as one. The digest
+is kept per file (real path, device, inode, size, modification time): hashing
+qemu costs a noticeable fraction of a second, and suites build hundreds of
+routes. Evidence: `qemu_approval_test.ml`. The devcontainer's qemu at the
+table's `-cpu` gets its row's forms and runs a native narrowing bitwise,
+launching the hashed path; the same version and `-cpu` with another digest,
+the same binary at VLEN 1024, and no `-cpu` get none, and an artifact with
+`narrow_v` is refused on the first two. Approving by version and `-cpu` alone
+admits the other digest; ignoring the `-cpu` offers Zvfbfwma forms to suites
+whose `-cpu` lacks the extension, which then trap; launching by name records
+`qemu-riscv32` instead of the hashed path.
+
 The encoder profile is derived from the same forms: the Zvfbfwma profile only
 when a selected form needs Zvfbfmin. An approved form at a shape no native
 form takes (a single register's lanes, a tail) stays expanded, records
