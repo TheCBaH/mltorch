@@ -35,9 +35,9 @@
     elements. Its seed loads at EEW 16 into the upper half of the accumulator's
     group and widens into it ([vzext.vf2], [vsll.vi] by 16). Before each store,
     after the epilogue, the accumulator narrows by integer operations: its NaN
-    lanes marked in v0, the high halves rounded to nearest even
-    ([vnsrl.wi], [vand.vi], [vadd.vx] 0x7FFF, [vwaddu.wv], [vnsrl.wi] into v4),
-    0x7FC0 merged into the NaN lanes, then stored with [vse16.v] or [vsse16.v].
+    lanes marked in v0, the high halves rounded to nearest even ([vnsrl.wi],
+    [vand.vi], [vadd.vx] 0x7FFF, [vwaddu.wv], [vnsrl.wi] into v4), 0x7FC0 merged
+    into the NaN lanes, then stored with [vse16.v] or [vsse16.v].
 
     With [plan] (default both in place; for the subsystem, operands in SRAM, a
     plan checked for the same descriptor) the function first copies the copied
