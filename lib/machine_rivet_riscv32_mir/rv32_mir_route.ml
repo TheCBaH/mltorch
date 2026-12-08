@@ -363,8 +363,10 @@ let region_bytes memory binding (region : Mir_id.Region.t)
               | None -> '\000') )
 
 (* One run of a prepared image over a context's memory: its bound regions
-   in, the process, its bound regions and record out. *)
-let run_once ?cpu (prepared : H.prepared) ~published memory binding =
+   in, the process, its bound regions and record out. [on_run] sees the
+   process's outcome, which names the [-cpu] it ran on. *)
+let run_once ?cpu ?(on_run = fun _ -> ()) (prepared : H.prepared) ~published
+    memory binding =
   let slots = Rv32_mir_module.slots published.artifact in
   let* bound =
     List.fold_left
@@ -382,6 +384,7 @@ let run_once ?cpu (prepared : H.prepared) ~published memory binding =
   in
   let bound = Array.of_list (List.rev bound) in
   let* outcome = H.run ?cpu prepared ~bound:(fun k -> bound.((k :> int))) in
+  on_run outcome;
   let* () =
     List.fold_left
       (fun acc (k, bytes) ->
@@ -400,7 +403,7 @@ let run_once ?cpu (prepared : H.prepared) ~published memory binding =
   Ok outcome.H.status
 
 let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?bf16
-    ?registers ?cpu ~allocation ~sites (g : Mir_verify.Generic.t) =
+    ?registers ?cpu ?on_run ~allocation ~sites (g : Mir_verify.Generic.t) =
   let* published =
     publish ?select_mutation ?scan_mutation ?bf16 ?registers ~allocation ~sites
       g
@@ -408,7 +411,7 @@ let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?bf16
   let* prepared = prepare ?mutation ?kernel_mutation ?bf16 published in
   let phys = Art.program published.artifact in
   let run ?fuel:_ memory binding ~invocation:_ =
-    match run_once ?cpu prepared ~published memory binding with
+    match run_once ?cpu ?on_run prepared ~published memory binding with
     | Error e -> Mir_observation.Status.Unsupported e
     | Ok status ->
         Mir_record.of_outcome memory binding ~sites ~record:published.record
@@ -430,7 +433,7 @@ let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?bf16
     }
 
 let route ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
-    ?(bf16 = Mir_bf16.Forms.empty) ?registers ?cpu
+    ?(bf16 = Mir_bf16.Forms.empty) ?registers ?cpu ?on_run
     ?(allocation = Allocation.Scanned) () =
   Route.Route.Custom
     {
@@ -455,5 +458,5 @@ let route ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
       exec =
         (fun ~sites g ->
           exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
-            ~bf16 ?registers ?cpu ~allocation ~sites g);
+            ~bf16 ?registers ?cpu ?on_run ~allocation ~sites g);
     }

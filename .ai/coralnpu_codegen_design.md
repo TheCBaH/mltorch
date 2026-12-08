@@ -528,7 +528,12 @@ with the same configuration name and extensions but another artifact digest.
 The encoder profile is derived from the same forms: the Zvfbfwma profile only
 when a selected form needs Zvfbfmin. An approved form at a shape no native
 form takes (a single register's lanes, a tail) stays expanded, records
-nothing, and leaves the profile alone. Widening is approved nowhere, so loads
+nothing, and leaves the profile alone. The profile is for encoding only: the
+qemu route launches on the executor's exact `-cpu` as given, never the
+profile's (`Rv32_profile.qemu_cpu`, VLEN 128), and the harness records the
+`-cpu` each process ran on (`qemu_cpu_test.ml`: at VLEN 1024, with and
+without a native form; deriving it from the profile turns both into VLEN 128).
+Widening is approved nowhere, so loads
 stay expanded; the RVV and VME RTL and MPACT m3/m4 approve `narrow_v`.
 Approvals name a binary, so each host's archive needs its own rows: the RTL
 cores and qemu give the same probe golden on aarch64 and x86-64 and have rows

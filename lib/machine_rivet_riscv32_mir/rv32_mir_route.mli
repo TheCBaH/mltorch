@@ -167,6 +167,7 @@ val region_bytes :
 
 val run_once :
   ?cpu:string ->
+  ?on_run:(H.outcome -> unit) ->
   H.prepared ->
   published:published ->
   Machine_interp.Mir_memory.t ->
@@ -181,6 +182,7 @@ val exec_of :
   ?bf16:Machine_ir.Mir_bf16.Forms.t ->
   ?registers:Registers.t ->
   ?cpu:string ->
+  ?on_run:(H.outcome -> unit) ->
   allocation:Allocation.t ->
   sites:Machine_ir.Mir_failure.Site_entry.t array ->
   Machine_ir.Mir_verify.Generic.t ->
@@ -194,6 +196,10 @@ val route :
   ?bf16:Machine_ir.Mir_bf16.Forms.t ->
   ?registers:Registers.t ->
   ?cpu:string ->
+  ?on_run:(H.outcome -> unit) ->
   ?allocation:Allocation.t ->
   unit ->
   Route.Route.t
+(** [cpu] is the executor's [-cpu], which every run passes to qemu as given: the
+    encoder profile ({!profile}) never picks it. [on_run] sees each run's
+    outcome, which records the [-cpu] the process ran on. *)
