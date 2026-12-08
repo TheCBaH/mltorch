@@ -414,6 +414,15 @@ the reference meaning differs, in the suite. On the fixtures' inputs (-12 to 12)
 tanh GELU times a second input (|up| <= 12) moves by at most 2.29e-5 from the
 binary32 reference activation.
 
+No model this repo has data for exercises the policy: every GELU in the
+released transformers cohort and the timm models is the exact (erf) form, and
+the only tanh GELUs in the producer's graphs are SmolVLM's vision tower, whose
+reference artifacts are not released and whose tiny ones keep their weights
+out of the checkout. Under the policy those models lower to the same Loop
+programs as under the reference (`test/machine_model/approx_test.ml`), so a
+per-model acceptance run would measure nothing; it waits for a released
+artifact with a tanh GELU.
+
 On the Coral RTL core (Zve32f, LMUL 4, `rtl_test.ml`) tanh GELU's kernel goes
 from 11,901 / 3,098 / 1,517 cycles (2x160 / 1x67 / 1x33) to 7,366 / 1,870 /
 992: 16,516 to 10,228 summed, 1.6x. Profiled by instruction (`coralview
