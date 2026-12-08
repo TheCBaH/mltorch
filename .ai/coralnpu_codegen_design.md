@@ -642,7 +642,10 @@ refuse a bfloat16 C (`Kernel_refusal.Bf16_c`), `Select.supports` refuses it
 for Zvt, and `Rv32_mir_coral.route` offers `bf16_c` only on a configuration
 without the matrix engine, as it does the epilogue. On the scalar core the
 expansion writes C, rounded to binary32 and then to bfloat16. A fused
-bfloat16 product has no expansion there, so it is refused as before.
+bfloat16 product has no expansion there, so it is refused as before. The
+expansion is narrowed to binary32 again afterwards, which a plan holding
+vectors cannot be (precision is chosen before vectorizing), so such a plan on
+the scalar core is refused (`Ssa_precision.vectorized`), not raised.
 
 Evidence: `test/machine_rivet_riscv32_mir/bf16_c_test.ml` (qemu, raw
 halfwords with sentinels: both operand formats, both numerics, zero and

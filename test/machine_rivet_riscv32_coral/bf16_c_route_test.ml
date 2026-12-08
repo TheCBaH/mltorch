@@ -186,3 +186,55 @@ let%expect_test "the scalar core runs the descriptor's numerics" =
     contracted against the ordered oracle (1 invocations): DIFFERS
     ordered against the ordered oracle (1 invocations): bitwise
     ordered against the fused oracle (1 invocations): DIFFERS |}]
+
+(* The scalar core expands each contraction and narrows the program again,
+   which a plan with vectors cannot be: such a plan is refused, not raised. A
+   one-output product and a vector copy beside it. *)
+let%expect_test "a vectorized plan on the scalar core is refused" =
+  let module S = Ssa_ir in
+  let buffer id w role =
+    {
+      S.Ssa_buffer.id = S.Ssa_id.Buffer.of_int id;
+      extents = Expr.Coord.make ~n:1L ~t:1L ~d:1L ~h:1L ~w ~c:1L;
+      format = S.Ssa_format.F32;
+      role;
+    }
+  in
+  let d =
+    Result.get_ok
+      (Err.payload
+         (Contraction.make ~batch:1L ~m:1L ~n:1L ~k:4L
+            ~a:{ Contraction.Operand.batch = 0L; outer = 4L; k = 1L }
+            ~b:{ Contraction.Operand.batch = 0L; outer = 1L; k = 1L }
+            ~c:{ Contraction.Output.batch = 0L; row = 1L; col = 1L }
+            ~format:Contraction.Element.F32 ~seed:Contraction.Seed.Zero
+            ~numerics:Contraction.Numerics.Ordered
+            ~epilogue:Contraction.Epilogue.Identity))
+  in
+  let p =
+    Result.get_ok
+      (Err.payload
+         (S.Ssa_builder.program
+            ~buffers:
+              [
+                buffer 0 16L S.Ssa_buffer.Input;
+                buffer 1 4L S.Ssa_buffer.Input;
+                buffer 2 1L S.Ssa_buffer.Output;
+                buffer 3 16L S.Ssa_buffer.Output;
+              ]
+            (fun bld ->
+              let buf = S.Ssa_id.Buffer.of_int in
+              S.Ssa_builder.contract bld d ~a:(buf 0) ~b:(buf 1) ~c:(buf 2);
+              let z = (S.Ssa_builder.index bld 0L :> S.Ssa_value.t) in
+              let at = Expr.Coord.make ~n:z ~t:z ~d:z ~h:z ~w:z ~c:z in
+              let steps = Expr.Coord.make ~n:0L ~t:0L ~d:0L ~h:0L ~w:1L ~c:0L in
+              let lanes = S.Ssa_type.Lanes.of_int 16 in
+              S.Ssa_builder.vec_store bld (buf 3)
+                ~encode:S.Ssa_op.Encode.F32_exact ~lanes ~steps at
+                (S.Ssa_builder.vec_load bld (buf 0)
+                   ~decode:S.Ssa_op.Decode.F32_exact ~lanes ~steps at))))
+  in
+  (match C.finalize (config "core-mini-axi") p with
+  | Ok _ -> Fmt.pr "finalized@."
+  | Error e -> Fmt.pr "refused: %s@." e);
+  [%expect {| refused: configuration core-mini-axi has no vector or matrix unit: a contraction expands only from a plan without vectors |}]

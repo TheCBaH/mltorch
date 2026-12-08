@@ -253,6 +253,25 @@ and instr_ t (i : Ssa_instr.t) =
     | Ssa_op.Pred_not _ | Ssa_op.Pred_or _ | Ssa_op.Select _ ) as op ->
       keep op (results ())
 
+let vector_op = function
+  | Ssa_op.Lanewise _ | Ssa_op.Mark_lanes _ | Ssa_op.Vec_extract _
+  | Ssa_op.Vec_insert _ | Ssa_op.Vec_iota _ | Ssa_op.Vec_load _
+  | Ssa_op.Vec_splat _ | Ssa_op.Vec_store _ ->
+      true
+  | _ -> false
+
+let vectorized (p : Ssa_program.t) =
+  let rec region (r : Ssa_region.t) =
+    List.exists
+      (function
+        | Ssa_stmt.Instr i -> vector_op i.Ssa_instr.op
+        | Ssa_stmt.For { body; _ } | Ssa_stmt.Ordered_sum { body; _ } ->
+            region body
+        | Ssa_stmt.If { then_; else_; _ } -> region then_ || region else_)
+      r.Ssa_region.body
+  in
+  region p.Ssa_program.entry
+
 let to_f32 ?(exact = false) (p : Ssa_program.t) =
   (match Err.payload (Ssa_verify.check p) with
   | Ok () -> ()

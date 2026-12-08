@@ -190,16 +190,25 @@ let finalize ?(engine = true) ?(prove = false) ?(stage = false) c p =
       (* a core with neither engine has no helper to call: each contraction
          the expansion can realize becomes the loops of its reference, so
          recognition does not make a scalar configuration refuse *)
-      let p =
+      let* p =
         if
           capabilities.Contraction.Select.Capabilities.matrix
           || capabilities.Contraction.Select.Capabilities.vector
           || not (Ssa_ir.Ssa_contract_plan.has_contract p)
-        then p
+        then Ok p
+        else if Ssa_ir.Ssa_precision.vectorized p then
+          (* the expansion is narrowed again, which a plan with vectors
+             cannot be: precision is chosen before vectorizing *)
+          Error
+            (Fmt.str
+               "configuration %s has no vector or matrix unit: a contraction \
+                expands only from a plan without vectors"
+               profile.Coral_profile.name)
         else
           (* the expansion is binary64 arithmetic until narrowed again *)
-          Ssa_ir.Ssa_precision.to_f32 ~exact:true
-            (Ssa_ir.Ssa_expand_contract.program p)
+          Ok
+            (Ssa_ir.Ssa_precision.to_f32 ~exact:true
+               (Ssa_ir.Ssa_expand_contract.program p))
       in
       let* p =
         Result.map_error
