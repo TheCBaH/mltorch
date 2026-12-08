@@ -589,9 +589,11 @@ The choice is made where the helpers are generated
 in the descriptor: helpers are regenerated for each image, so a product
 replayed on an unapproved executor gets the widened function rather than a
 refusal. The forms a helper uses are returned beside the modules
-(`Helpers.bf16`), admitted against the approvals with the artifact's own
-(`admit_bf16`), and select the encoder profile (`image_profile`: the
-Zvfbfwma one when any is used). The figures below were taken before the
+(`Helpers.bf16`), once the function's text is checked to hold exactly the
+forms its variant predicts (`emitted_bf16`, read from the mnemonics). They
+are admitted against the approvals with the artifact's own (`admit_bf16`)
+and select the encoder profile (`image_profile`: the Zvfbfwma one when any
+is used). The figures below were taken before the
 traced builds had rows, so they are `mcycle` across the call.
 
 Measured on the RVV RTL core (bmm, `Fp32_contracted`, `mcycle` across the

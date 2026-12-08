@@ -112,7 +112,14 @@ val helpers :
     The RVV function takes Zvfbfwma's multiply-add where [bf16] (default none:
     the executor's approved forms) has [Wmacc_vf] and the product takes it
     ({!Coralnpu_kernels.Rvv_contraction.mac}); [bf16] in the result names it,
-    for admission. *)
+    for admission. An RVV function whose text ({!emitted_bf16}) holds other
+    forms than its variant predicts is an [Error]. *)
+
+val emitted_bf16 :
+  Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_ ->
+  Machine_ir.Mir_bf16.Forms.t
+(** The bfloat16 forms a generated function's text uses, by mnemonic; a vector
+    narrowing reads as [Narrow_v]. *)
 
 val helper_modules :
   ?kernel_mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->

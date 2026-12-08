@@ -194,6 +194,33 @@ let bf16_forms artifact =
            f.Mir_phys.Func.blocks)
        phys.Mir_phys.Program.funcs)
 
+(* The bfloat16 forms a generated function's text uses, read from its
+   mnemonics: what the helper emitted, checked against what its variant
+   predicted. A narrowing is [Narrow_v] (a helper has no NaN fixup). *)
+let emitted_bf16
+    (m :
+      Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_)
+    =
+  Mir_bf16.Forms.of_list
+    (List.filter_map
+       (function
+         | Rivet_asm_core.Normalized_ast.Instruction { insn; _ } -> (
+             let text = Fmt.str "%a" Rivet_riscv32_encode.Instruction.pp insn in
+             match String.index_opt text ' ' with
+             | Some n -> (
+                 match String.sub text 0 n with
+                 | "fcvt.bf16.s" -> Some Mir_bf16.Form.Scalar_narrow
+                 | "fcvt.s.bf16" -> Some Mir_bf16.Form.Scalar_widen
+                 | "flh" -> Some Mir_bf16.Form.Flh
+                 | "vfncvtbf16.f.f.w" -> Some Mir_bf16.Form.Narrow_v
+                 | "vfwcvtbf16.f.f.v" -> Some Mir_bf16.Form.Widen_v
+                 | "vfwmaccbf16.vf" -> Some Mir_bf16.Form.Wmacc_vf
+                 | "vfwmaccbf16.vv" -> Some Mir_bf16.Form.Wmacc_vv
+                 | _ -> None)
+             | None -> None)
+         | _ -> None)
+       m.Rivet_asm_core.Normalized_ast.items)
+
 (* The RVV function, its refusal rendered for this route's text errors. *)
 let rvv_module ?mutation ?plan ?mac d =
   Result.map_error Coralnpu_kernels.Kernel_refusal.to_string
@@ -234,14 +261,24 @@ let helpers ?kernel_mutation ?(bf16 = Mir_bf16.Forms.empty)
         ?plan d
     in
     let* m = rvv_module ?mutation:kernel_mutation ?plan ~mac d in
-    Ok
-      ( m,
-        match mac with
+    let predicted =
+      Mir_bf16.Forms.of_list
+        (match mac with
         | Coralnpu_kernels.Rvv_contraction.Mac.Widened -> []
         | Coralnpu_kernels.Rvv_contraction.Mac.Wmacc_vf ->
             [ Mir_bf16.Form.Wmacc_vf ]
         | Coralnpu_kernels.Rvv_contraction.Mac.Wmacc_vf_flh ->
-            [ Mir_bf16.Form.Flh; Mir_bf16.Form.Wmacc_vf ] )
+            [ Mir_bf16.Form.Flh; Mir_bf16.Form.Wmacc_vf ])
+    in
+    (* the forms admission and the encoder profile are chosen from must be
+       the ones the text holds *)
+    let emitted = emitted_bf16 m in
+    if emitted = predicted then Ok (m, predicted)
+    else
+      Error
+        (Fmt.str
+           "the function emits bfloat16 forms %a, its variant predicted %a"
+           Mir_bf16.Forms.pp emitted Mir_bf16.Forms.pp predicted)
   in
   let without m = Result.map (fun m -> (m, [])) m in
   let* contracted =
