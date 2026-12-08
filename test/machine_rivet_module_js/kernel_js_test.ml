@@ -138,7 +138,8 @@ let%expect_test "Rvv_contraction epilogue registers" =
         C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 2L } );
       ("by row", C.Epilogue.Bias_row { C.Bias.batch = 0L; stride = 1L });
     ];
-  [%expect {|
+  [%expect
+    {|
     by column:
       lw x6, 4(x2)
       vle32.v v0, 0(x6)
