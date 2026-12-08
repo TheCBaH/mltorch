@@ -65,7 +65,9 @@ let%expect_test "a bfloat16 body unrolls, a binary16 one does not" =
             let cells = Array.init 40 (fun i -> 0x3F00 + (i * 16)) in
             let out = Ssa_memory.zeroed (List.nth p.Ssa_program.buffers 1) in
             let memory = memory [ (0, Ssa_memory.Ints cells); (1, out) ] in
-            Err.payload (Ssa_interp.run p ~memory)
+            (* the interpreter writes into the output cells *)
+            Ssa_ir_test.Ssa_fixtures.run p ~memory;
+            out
           in
           Fmt.pr "%s: loop steps [%s]; same result: %b@." name
             (String.concat "; "
