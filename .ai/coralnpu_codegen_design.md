@@ -559,7 +559,11 @@ Evidence: `bf16_admission_test.ml` covers each configuration's offered forms,
 an unqualified binary's empty set and refusal, and a native narrowing through
 the standard image path under the derived profile on adversarial inputs,
 bitwise. The mutation that admits by extensions instead of approvals lets the
-unqualified binary through.
+unqualified binary through. Under qemu, `bf16_lanes_test.ml` stores every lane
+of the m8 (32) and m4 (16) narrowing, and a 33-element output (a group and an
+expanded tail), through the route's emission into a buffer flanked by sentinel
+halfwords; the `Bf16_short_vl` mutation (the m8 store at VL 31) leaves lane
+31's sentinel.
 
 ### Zvfbfwma's multiply-add, by approval (2026-12-06)
 
