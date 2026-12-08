@@ -27,7 +27,8 @@ let%expect_test "a helper's emitted bfloat16 forms" =
       ("wmacc_vf_flh", d, K.Mac.Wmacc_vf_flh);
       ("bf16 C, wmacc_vf", bf16_c, K.Mac.Wmacc_vf);
     ];
-  [%expect {|
+  [%expect
+    {|
     widened: []
     wmacc_vf: [wmacc_vf]
     wmacc_vf_flh: [flh, wmacc_vf]
