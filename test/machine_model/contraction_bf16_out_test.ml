@@ -184,3 +184,38 @@ let%expect_test "a bfloat16 product is bitwise on every pipeline and route" =
     bmm bf16 3x7x29 k63 ->bf16, fp32 neon128, generic (1 invocations): bitwise, bitwise
     bmm bf16 3x7x29 k63 ->bf16, fp32 neon128, aarch64 (1 invocations): bitwise, bitwise
     bmm bf16 3x7x29 k63 ->bf16, fp32 neon128, riscv32 (1 invocations): bitwise, bitwise |}]
+
+(* Prepacked weights under a bfloat16 C: packing rebuilds the descriptor with
+   B's strides only, so C keeps its format and the bias its epilogue. Bitwise
+   call after call. *)
+let%expect_test "a prepacked bfloat16 product keeps its C" =
+  List.iter
+    (fun (name, g) ->
+      List.iter
+        (fun (rname, route) ->
+          check ?route ~contractions:true ~prepack:true
+            ~pipeline:
+              (Ssa_backends.Pipeline.Planned
+                 {
+                   numerics = Ssa_ir.Ssa_numerics.Fp32_contracted;
+                   target = Ssa_ir.Ssa_target.zve32f128;
+                 })
+            ~oracle:Fp32_contracted ~same:same_portable ~input:adversarial_input
+            ~constant:(fun sg -> adversarial ~salt:3 sg)
+            ~calls:2
+            (Fmt.str "%s, %s" name rname)
+            g)
+        [
+          ("generic", None);
+          ( "riscv32 scanned",
+            Some
+              (Machine_model.Mir_model.Route.Riscv32
+                 Machine_model.Mir_model.Stage.Scanned) );
+        ])
+    (List.filter (fun (n, _) -> String.starts_with ~prefix:"linear" n) fixtures);
+  [%expect
+    {|
+    linear 9x32 k64 bias ->bf16, generic (1 invocations, 1 packed): bitwise, bitwise
+    linear 9x32 k64 bias ->bf16, riscv32 scanned (1 invocations, 1 packed): bitwise, bitwise
+    linear bf16 7x29 k63 bias ->bf16, generic (1 invocations, 1 packed): bitwise, bitwise
+    linear bf16 7x29 k63 bias ->bf16, riscv32 scanned (1 invocations, 1 packed): bitwise, bitwise |}]
