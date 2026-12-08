@@ -49,7 +49,7 @@ let%expect_test "Zve32f bundles on the subsystem and standalone" =
     {|
     relu then add over C=32, subsystem (2 invocations): bitwise
     relu then add over C=32, standalone (2 invocations): bitwise
-      cycles 1599 on the subsystem, 1599 standalone (+0)
+      cycles 1603 on the subsystem, 1603 standalone (+0)
     softmax over H, W=32, subsystem (1 invocations): bitwise
     softmax over H, W=32, standalone (1 invocations): bitwise
       cycles 179137 on the subsystem, 179137 standalone (+0)
@@ -58,7 +58,7 @@ let%expect_test "Zve32f bundles on the subsystem and standalone" =
       cycles 42118 on the subsystem, 42118 standalone (+0)
     conv, batch norm, relu to C=32, subsystem (3 invocations): bitwise
     conv, batch norm, relu to C=32, standalone (3 invocations): bitwise
-      cycles 23633 on the subsystem, 23699 standalone (-66) |}]
+      cycles 23444 on the subsystem, 23534 standalone (-90) |}]
 
 (* Outputs stored under the wrong slot are caught by the oracle; a read-back
    larger than the budget is refused before any byte crosses the bridge. *)
@@ -91,10 +91,10 @@ let%expect_test "tensors in SRAM" =
     {|
     relu then add over C=32, DTCM (2 invocations): bitwise
     relu then add over C=32, SRAM (2 invocations): bitwise
-      cycles 1599 in DTCM, 2269 in SRAM
+      cycles 1603 in DTCM, 2273 in SRAM
     conv, batch norm, relu to C=32, DTCM (3 invocations): bitwise
     conv, batch norm, relu to C=32, SRAM (3 invocations): bitwise
-      cycles 23633 in DTCM, 29641 in SRAM |}]
+      cycles 23444 in DTCM, 29071 in SRAM |}]
 
 (* Matrix products as generated functions with their tensors in SRAM: read
    in place, or with the operands the staging rule picks copied into the
@@ -149,7 +149,7 @@ let%expect_test "contractions over SRAM, staged by DMA" =
     {|
     linear 9x32 k64, in SRAM (1 invocations): bitwise
     linear 9x32 k64, staged (1 invocations): bitwise
-      cycles 11805 -> 11805 (1.00x)
+      cycles 11814 -> 11814 (1.00x)
     linear 7x29 k63 bias, in SRAM (1 invocations): bitwise
     linear 7x29 k63 bias, staged (1 invocations): bitwise
       cycles 9389 -> 9389 (1.00x)
@@ -196,7 +196,7 @@ let%expect_test "prepacked weights over SRAM" =
     {|
     linear 9x32 k64, staged (1 invocations): bitwise
     linear 9x32 k64, packed (1 invocations, 1 packed): bitwise
-      cycles 11805 -> 7203 (1.64x)
+      cycles 11814 -> 7212 (1.64x)
     linear 7x29 k63 bias, staged (1 invocations): bitwise
     linear 7x29 k63 bias, packed (1 invocations, 1 packed): bitwise
       cycles 9389 -> 5561 (1.69x) |}]
