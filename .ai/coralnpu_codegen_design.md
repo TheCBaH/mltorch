@@ -579,7 +579,10 @@ The three store the same bytes: a bfloat16 product is exact in binary32 and
 each is added to the accumulator with one rounding, so the fused widened step
 and the Zvfbfwma one are the same operation; every NaN they produce is the
 canonical 0x7FC00000, and a product of no k steps moves C's words bit for bit
-(a payload NaN, a signaling NaN, -0).
+(a payload NaN, a signaling NaN, -0). So does the interpreters' model of a
+helper (`Mir_contract_model`) for a binary32 C seeded by itself with no
+epilogue: it copies the words rather than reading them through a host float,
+which quiets a signaling NaN (`test/machine_view_call/contract_model_k0_test.ml`).
 
 The choice is made where the helpers are generated
 (`Rv32_mir_route.helpers`), from the executor's approved forms, not recorded

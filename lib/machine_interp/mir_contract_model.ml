@@ -94,16 +94,59 @@ let model (h : Mir_helper.t) =
                   | [ Mir_datum.Ptr p ] -> Some (read ~bytes:4L p)
                   | _ -> None
                 in
-                Contraction.eval ?bias d ~a:(operand_a a) ~b:(operand_b b)
-                  ~c:(read_c c) ~write:(fun off x ->
-                    match
-                      Mir_memory.store memory (at ~bytes:c_bytes c off)
-                        ~bytes:c_bytes ~align:c_bytes
-                        (Int64.logand (Int64.of_int32 (bits_of x)) 0xFFFF_FFFFL)
-                    with
-                    | Ok () -> ()
-                    | Error _ ->
-                        invalid_arg "Mir_contract_model: an unwritable element");
+                let store off bits =
+                  match
+                    Mir_memory.store memory (at ~bytes:c_bytes c off)
+                      ~bytes:c_bytes ~align:c_bytes bits
+                  with
+                  | Ok () -> ()
+                  | Error _ ->
+                      invalid_arg "Mir_contract_model: an unwritable element"
+                in
+                if
+                  Int64.equal d.Contraction.k 0L
+                  && d.Contraction.seed = Contraction.Seed.Tensor
+                  && d.Contraction.epilogue = Contraction.Epilogue.Identity
+                  && d.Contraction.c_format = Contraction.C_format.Accumulator
+                then
+                  (* no arithmetic touches C, so its bits move as they are,
+                      a signaling NaN's included, which a host float would
+                      quiet *)
+                  let rec each n f i =
+                    if Int64.compare i n < 0 then (
+                      f i;
+                      each n f (Int64.succ i))
+                  in
+                  let o = d.Contraction.c in
+                  each d.Contraction.batch
+                    (fun bb ->
+                      each d.Contraction.m
+                        (fun i ->
+                          each d.Contraction.n
+                            (fun j ->
+                              let off =
+                                Int64.add
+                                  (Int64.mul bb o.Contraction.Output.batch)
+                                  (Int64.add
+                                     (Int64.mul i o.Contraction.Output.row)
+                                     (Int64.mul j o.Contraction.Output.col))
+                              in
+                              match
+                                Mir_memory.load memory (at ~bytes:4L c off)
+                                  ~bytes:4L ~align:4L
+                              with
+                              | Ok bits -> store off bits
+                              | Error _ ->
+                                  invalid_arg
+                                    "Mir_contract_model: an unreadable element")
+                            0L)
+                        0L)
+                    0L
+                else
+                  Contraction.eval ?bias d ~a:(operand_a a) ~b:(operand_b b)
+                    ~c:(read_c c) ~write:(fun off x ->
+                      store off
+                        (Int64.logand (Int64.of_int32 (bits_of x)) 0xFFFF_FFFFL));
                 Mir_helper_model.Returns []
             | _ ->
                 invalid_arg
