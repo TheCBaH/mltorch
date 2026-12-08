@@ -23,7 +23,9 @@
      operand is copied into the result's register first. Condition values
      live only in the condition register and are never allocated.
    - Decisions. The register free longest wins, preferring the value's
-     previous register; with none free, the occupant whose next use is
+     previous register, or the register of the operand it replaces: a tied
+     operand read last, or the block parameter it is passed to on an edge
+     and the instruction reads last (a loop's accumulator); with none free, the occupant whose next use is
      farthest, weighted by loop depth (a use ten times deeper in loops counts
      as ten times nearer), is evicted to its slot — or the current piece is
      spilled when its own next use is farther still. An evicted occupant is
@@ -350,6 +352,46 @@ module Make (T : Mir_sel.TARGET) (R : POOL) = struct
                         v)
                 | _ -> ())
               (T.constraints op))
+      at;
+    (* a result passed along an edge to a block parameter that this
+       instruction reads for the last time prefers that parameter's register:
+       a loop's accumulator, [acc' = acc + x] carried back as [acc], then
+       needs no move on the back edge. Untied, the result still opens after
+       the read. *)
+    let passed = Hashtbl.create 16 in
+    List.iter
+      (fun bid ->
+        List.iter
+          (fun (e : Mir_edge.t) ->
+            List.iter2
+              (fun (pv : Mir_value.t) (a : Mir_value.t) ->
+                Hashtbl.add passed (Mir_id.Value.to_int a.Mir_value.id) pv)
+              (block e.Mir_edge.target).Mir_block.params e.Mir_edge.args)
+          (Mir_sel.Terminator.edges (block bid).Mir_block.terminator))
+      order;
+    Hashtbl.iter
+      (fun p (i : S.Stage.op Mir_instr.t) ->
+        match i.Mir_instr.op with
+        | Mir_sel.Op.Event _ | Mir_sel.Op.Undef _ -> ()
+        | Mir_sel.Op.Machine op ->
+            let operands = T.uses op in
+            List.iter
+              (fun (r : Mir_value.t) ->
+                let key = Mir_id.Value.to_int r.Mir_value.id in
+                if not (Hashtbl.mem prefer key) then
+                  match
+                    List.find_opt
+                      (fun (pv : Mir_value.t) ->
+                        (not (is_flags pv))
+                        && List.exists (Mir_value.equal pv) operands
+                        && Hashtbl.find_opt ends
+                             (Mir_id.Value.to_int pv.Mir_value.id)
+                           = Some (Mir_point.succ p))
+                      (Hashtbl.find_all passed key)
+                  with
+                  | Some pv -> Hashtbl.replace prefer key pv
+                  | None -> ())
+              i.Mir_instr.results)
       at;
     let pieces =
       List.filter_map

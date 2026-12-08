@@ -498,7 +498,7 @@ let%expect_test "relaxed sums, register groups" =
   [%expect
     {|
     rms norm 2x160, m4 (1 invocations): bitwise
-      cycles 1324
+      cycles 1292
     rms norm 1x67, m4 (1 invocations): bitwise
       cycles 537
     rms norm 1x33, m4 (1 invocations): bitwise

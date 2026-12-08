@@ -117,7 +117,7 @@ let%expect_test "1x1 convolutions on the matrix engine" =
     conv1x1 7x7 c32 to 48, loops (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, vector unit (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, matrix engine (1 invocations): bitwise
-      cycles 444051 / 53465 / 23540; 0.339 / 2.815 / 6.395 ops/cycle |}]
+      cycles 442091 / 53465 / 23540; 0.340 / 2.815 / 6.395 ops/cycle |}]
 
 (* bfloat16 products on the same core: the selection sends them to the
    vector unit (the engine's build multiplies no bfloat16), against the
@@ -164,13 +164,13 @@ let%expect_test "bfloat16 products on the vector unit" =
     {|
     bmm bf16 3x7x29 k63, ordered, loops (1 invocations): bitwise
     bmm bf16 3x7x29 k63, ordered, vector unit (1 invocations): bitwise
-      cycles 404302 -> 21284 (19.00x)
+      cycles 396448 -> 21284 (18.63x)
     bmm bf16 3x7x29 k63, contracted, loops (1 invocations): bitwise
     bmm bf16 3x7x29 k63, contracted, vector unit (1 invocations): bitwise
       cycles 271795 -> 8356 (32.53x)
     linear bf16 9x32 k64, ordered, loops (1 invocations): bitwise
     linear bf16 9x32 k64, ordered, vector unit (1 invocations): bitwise
-      cycles 128991 -> 15424 (8.36x)
+      cycles 124777 -> 15424 (8.09x)
     linear bf16 9x32 k64, contracted, loops (1 invocations): bitwise
     linear bf16 9x32 k64, contracted, vector unit (1 invocations): bitwise
       cycles 118657 -> 9246 (12.83x) |}]
