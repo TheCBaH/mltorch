@@ -34,9 +34,19 @@ type t =
           ([vslidedown.vi] at their width into v0 when [first] is not 0), sign-
           or zero-extended to four int32 lanes ([vsext.vf4] ... [vzext.vf2]);
           the result shares no register with the source *)
-  | Vfbin of Fop.t * v * v  (** [vfadd.vv] ... [vfmax.vv] (maximumNumber) *)
+  | Vfbin of Fop.t * v * v
+      (** [vfadd.vv] ... [vfmax.vv] (maximumNumber). Either operand may be a
+          binary32 scalar instead, every lane's (not both): [vfadd.vf] ..., the
+          scalar on the left through [vfrsub.vf] and [vfrdiv.vf] *)
   | Vfcmp of Fcmp.t * v * v
-      (** sequence: [vmf<cmp>.vv] into v0, then all ones where it holds *)
+      (** sequence: [vmf<cmp>.vv] into v0, then all ones where it holds. Either
+          operand may be a binary32 scalar ([vmf<cmp>.vf], the scalar on the
+          left through [vmfgt.vf] and [vmfge.vf]) *)
+  | Vfcmp_merge of { cmp : Fcmp.t; a : v; b : v; other : v; chosen : v }
+      (** sequence: [vmf<cmp>] of [a] and [b] into v0 (either may be a binary32
+          scalar, as for [Vfcmp]), then [vmerge.vvm] of [other] and [chosen]
+          under it ([vfmerge.vfm] when [chosen] is a scalar): a compare read
+          only by one select, the mask never made *)
   | Vfcvt_f_x of v  (** [vfcvt.f.x.v]: int32 lanes to binary32 *)
   | Vfcvt_x_f of v  (** [vfcvt.rtz.x.f.v]: toward zero, saturating *)
   | Vfmacc of v * v * v
@@ -75,7 +85,8 @@ type t =
       (** [vlse32.v]: lane [k] at the address plus [k] times the stride *)
   | Vmerge of v * v * v
       (** sequence: [vmsne.vi] of the mask into v0, then [vmerge.vvm]: else,
-          then, mask *)
+          then, mask. [then] may be a binary32 scalar over binary32 lanes:
+          [vfmerge.vfm] *)
   | Vmv of v  (** [vmv.v.v]: a whole vector or mask *)
   | Vmv_v_x of Mir_type.t * v
       (** [vmv.v.x]: a word to every lane, as int32 lanes or a mask *)
@@ -131,6 +142,7 @@ let uses = function
   | Vnot a
   | Vnsrl16 a ->
       [ a ]
+  | Vfcmp_merge { a; b; other; chosen; _ } -> [ a; b; other; chosen ]
   | Vfredosum (a, b)
   | Vinsert (_, a, b)
   | Vlse32 (_, a, b)
@@ -225,6 +237,14 @@ let lane_ok k =
 let typing op =
   let fv a = is_f32v (ty a) in
   let same a b = is (ty a) (ty b) in
+  (* two binary32 vectors of one type, or one and a binary32 scalar: the
+     vector *)
+  let vector_and_scalar a b why =
+    if fv a && same a b then Ok a
+    else if fv a && is (ty b) Mir_type.F32 then Ok a
+    else if is (ty a) Mir_type.F32 && fv b then Ok b
+    else Error why
+  in
   match op with
   | Vadd (a, b) ->
       let* () = need (is_i32v (ty a) && same a b) "int32 lane operands" in
@@ -253,12 +273,25 @@ let typing op =
         [
           (if is (ty src) i16x16 then i32v (Mir_type.Lanes.of_int 16) else i32x4);
         ]
-  | Vfbin (_, a, b) | Vsgnj (_, a, b) ->
+  | Vfbin (_, a, b) ->
+      let* v = vector_and_scalar a b "vector operands" in
+      Ok [ ty v ]
+  | Vsgnj (_, a, b) ->
       let* () = need (fv a && same a b) "vector operands" in
       Ok [ ty a ]
   | Vfcmp (_, a, b) ->
-      let* () = need (fv a && same a b) "vector compare operands" in
-      Ok [ Mir_type.Mask (Option.get (lanes_of (ty a))) ]
+      let* v = vector_and_scalar a b "vector compare operands" in
+      Ok [ Mir_type.Mask (Option.get (lanes_of (ty v))) ]
+  | Vfcmp_merge { a; b; other; chosen; _ } ->
+      let* v = vector_and_scalar a b "vector compare operands" in
+      let* () =
+        need
+          ((fv other || is_i32v (ty other))
+          && lanes_of (ty other) = lanes_of (ty v)
+          && (same other chosen || (fv other && is (ty chosen) Mir_type.F32)))
+          "merge operands"
+      in
+      Ok [ ty other ]
   | Vfcvt_f_x a ->
       let* () = need (is_i32v (ty a)) "int32 lanes" in
       Ok [ f32v (Option.get (lanes_of (ty a))) ]
@@ -337,6 +370,13 @@ let typing op =
       let* () = need (is (ty stride) Mir_type.i32) "vlse32 stride" in
       let* () = need (is_f32v t || is_i32v t) "vlse32 lanes" in
       Ok [ t ]
+  | Vmerge (other, a, m) when is (ty a) Mir_type.F32 ->
+      let* () =
+        need
+          (fv other && is_mask (ty m) && lanes_of (ty m) = lanes_of (ty other))
+          "merge of a scalar"
+      in
+      Ok [ ty other ]
   | Vmerge (other, a, m) ->
       let* () =
         need (is_mask (ty m) && lanes_of (ty m) = lanes_of (ty a)) "merge mask"
@@ -419,9 +459,23 @@ let pp pv fmt op =
         (Mir_width.name from)
         (Mir_type.Lane.to_int first)
         pv src
-  | Vfbin (o, a, b) -> Fmt.pf fmt "%s %a" (Fop.vname o) vs [ a; b ]
+  | Vfbin (o, a, b) ->
+      let name =
+        if is (ty b) Mir_type.F32 then Fop.vfname o
+        else if is (ty a) Mir_type.F32 then Fop.vfname_rev o
+        else Fop.vname o
+      in
+      Fmt.pf fmt "%s %a" name vs [ a; b ]
   | Vfredosum (s, a) -> Fmt.pf fmt "vfredosum.vs %a" vs [ s; a ]
-  | Vfcmp (o, a, b) -> Fmt.pf fmt "%s.lanes %a" (Fcmp.vname o) vs [ a; b ]
+  | Vfcmp (o, a, b) ->
+      let name =
+        if is (ty b) Mir_type.F32 then Fcmp.vfname o
+        else if is (ty a) Mir_type.F32 then Fcmp.vfname_rev o
+        else Fcmp.vname o
+      in
+      Fmt.pf fmt "%s.lanes %a" name vs [ a; b ]
+  | Vfcmp_merge { cmp; a; b; other; chosen } ->
+      Fmt.pf fmt "%s.merge %a" (Fcmp.vname cmp) vs [ a; b; other; chosen ]
   | Vfcvt_f_x a -> Fmt.pf fmt "vfcvt.f.x.v %a" pv a
   | Vfcvt_x_f a -> Fmt.pf fmt "vfcvt.rtz.x.f.v %a" pv a
   | Vfmacc (acc, a, b) -> Fmt.pf fmt "vfmacc.vv %a" vs [ acc; a; b ]
@@ -442,7 +496,10 @@ let pp pv fmt op =
   | Vlogic (o, a, b) -> Fmt.pf fmt "%s %a" (Logic.name o) vs [ a; b ]
   | Vlse32 (t, base, s) ->
       Fmt.pf fmt "vlse32.v.%a (%a), %a" Mir_type.pp t pv base pv s
-  | Vmerge (other, a, m) -> Fmt.pf fmt "vmerge %a" vs [ other; a; m ]
+  | Vmerge (other, a, m) ->
+      Fmt.pf fmt "%s %a"
+        (if is (ty a) Mir_type.F32 then "vfmerge" else "vmerge")
+        vs [ other; a; m ]
   | Vmv a -> Fmt.pf fmt "vmv.v.v %a" pv a
   | Vmv_v_x (t, a) -> Fmt.pf fmt "vmv.v.x.%a %a" Mir_type.pp t pv a
   | Vnot a -> Fmt.pf fmt "vnot.v %a" pv a

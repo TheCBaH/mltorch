@@ -543,6 +543,17 @@ invocations. The change is all in the narrowing kernel, which drops from about
 402 to 324. The single-register runs are unchanged to the cycle, since
 legalization expands exactly the sequence the lowering would have emitted.
 
+With the narrowing copy folded into the add, the bfloat16 residual add is one
+kernel. Its windows, traced on the RTL core under the approved native forms
+(the traced build has the fast build's approvals), were 739 / 294 / 146
+cycles (2x160 / 1x67 / 1x33): a trip was the serial chain of two `vle16.v`,
+the widening `vzext.vf2` and `vsll.vi` each, `vfadd.vv`,
+`vfncvtbf16.f.f.w` and `vse16.v`. The widening stays integer: no executor
+is approved for `vfwcvtbf16`, and it would cost no less. Admitting bfloat16
+accesses to the unroll's light bodies interleaves two trips: 599 / 266 / 132,
+997 summed, every bitwise run and every other Coral figure unchanged or
+lower.
+
 Evidence: `bf16_admission_test.ml` covers each configuration's offered forms,
 an unqualified binary's empty set and refusal, and a native narrowing through
 the standard image path under the derived profile on adversarial inputs,
@@ -1192,6 +1203,18 @@ the rest is recorded rather than done: a guard-free `trunc_small` form (about
 and fusing a comparison into its one select (660 cycles, 5.6%) is selection
 work for every exact sequence, not a trim of this one.
 
+Selecting the `.vf` forms for splatted binary32 constants (see the Machine IR
+design record) removed the group spills: tanh GELU's kernel went from 16,516
+to 13,452 cycles over the three shapes (11,901 / 3,098 / 1,517 to 9,599 /
+2,604 / 1,249), and under the approximate activation from 10,228 to 7,253
+(7,366 / 1,870 / 992 to 5,169 / 1,377 / 707), all bitwise. Its 2x160 trip
+(`coralview disasm`) went from fifteen group reloads and fifteen stores to the
+input load and the result store. Across the Coral suites 71 cycle figures
+fell, 35 held, and 27 rose by at most 1.1%, each with fewer instructions
+retired. Fusing a compare into the one select reading it (the 660 cycles
+recorded above) then took GELU to 12,672 (8,999 / 2,484 / 1,189) and 6,759
+under the approximate activation (4,789 / 1,301 / 669).
+
 Residual add 2x160 at LMUL 4 after the addressing and loop work: 612 cycles
 at the start; carrying pointers in one-loop kernels and folding their start
 (`Mir_offsets`), 593; one 320-element loop (`Ssa_opt_collapse`), 568;
@@ -1257,6 +1280,21 @@ shapes: the kernel windows are 1,399 / 510 / 700 (m4), where 1x33's sum is too
 short to schedule and runs as a scalar loop, twice the strict policy's ordered
 vector reduction, and the rest is the normalizing pass and the scalar
 `fsqrt`/`fdiv` per row.
+
+Two changes outside the RMS kernel took its kernel windows to 1,271 / 483 /
+341 (2,095, 1.41x Coral's): a sum the relaxed schedule leaves sequential runs
+as the strict policy's ordered chunks (1x33 697 -> 347), and a repeated vector
+load is shared, so `x * x` loads once and the four accumulators fit the five
+free groups without a spill (2x160 1,387 -> 1,271). The remaining gap to
+Coral's `RmsNormF` is what its numerics permit and ours do not: one
+accumulator per 32 lanes at LMUL 8 with `vfmacc.vv` (fused, half our
+instructions an element), one `vfredusum.vs` whose order the hardware picks,
+a `vfmadd.vv` in the normalizing pass (its formula is Gemma's `x * r * (1 +
+w)`, not ours), and strip-mined tails where ours are scalar loops. Its sum
+also depends on VLEN. What is left of ours that the numerics do not fix is
+the three accumulator moves a trip at 2x160 (65 cycles: the allocator steers
+a result into an operand's register only for a tied operand, and
+`vfadd.vv` ties none) and the scalar tails.
 
 The bfloat16 fixtures run under register groups too. Sixteen bfloat16 lanes
 are 32 bytes, half a group, which `Mir_vsplit` refused; a narrow integer

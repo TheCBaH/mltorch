@@ -112,7 +112,7 @@ bias as its epilogue; the Zvt kernel refuses one (tabs shown as ~).
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral | tail -3
   contract contract.f32.b1.m3136.n16.k48.a0_48_1.b0_48_1.c50176_16_1.zero.ordered.ecol0_1 (dtcm dtcm dtcm) x1
-  estimated cycles: 373448
+  estimated cycles: 374075
   note: every buffer assumed in dtcm
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:transfer_plan
@@ -157,7 +157,7 @@ emit; the others are refused with a typed reason, never shown unchecked.
   js         emits 26 lines
   loop       emits 20 lines
   machine_ir refused: family machine_ir is not offered for the native4d dialect
-  ssa        emits 88 lines
+  ssa        emits 87 lines
   wat        emits 897 lines
   $ ../bin/native_graph.exe lower --model model.json --dialect native4d --node n415 --artifact loop | head -4
   native4d/n415/loop

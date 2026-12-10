@@ -119,7 +119,7 @@ let%expect_test "bitwise on MPACT, and the RTL core's cycles" =
       cycles 8356
     mpact-m3, linear bf16 9x32 k64 (1 invocations): bitwise
     rtl, linear bf16 9x32 k64 (1 invocations): bitwise
-      cycles 9238
+      cycles 9246
     mpact-m3, linear bf16 7x29 k63 bias (1 invocations): bitwise
     rtl, linear bf16 7x29 k63 bias (1 invocations): bitwise
       cycles 7470 |}]

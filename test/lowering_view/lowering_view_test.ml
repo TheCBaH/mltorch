@@ -169,7 +169,7 @@ let%expect_test "a pointwise node: WebAssembly and the SSA program" =
     note: vector target: wasm128
     note: working precision: f64
     == ssa
-    [ssa, 34 lines]
+    [ssa, 33 lines]
     buffer b0 in f32 [1, 1, 1, 2, 1, 6]
     buffer b1 out f32 [1, 1, 1, 2, 1, 6]
     entry(%0:effect) {
@@ -183,23 +183,22 @@ let%expect_test "a pointwise node: WebAssembly and the SSA program" =
         (%10:effect) = for %1 to %5 step 4 iter(%11:index, %12:effect := %9) {
           (%13:vec<x4,f64>, %14:effect) = vec.load.f32_to_f64 b0[%1, %1, %1, %8, %1, %11] step [0, 0, 0, 0, 0, 1] x4 effect %12
           (%15:mask<x4>) = lanes float.compare.lt %13, %6
-          (%16:vec<x4,f64>, %17:effect) = vec.load.f32_to_f64 b0[%1, %1, %1, %8, %1, %11] step [0, 0, 0, 0, 0, 1] x4 effect %14
-          (%18:vec<x4,f64>) = lanes select %15, %6, %16
-          (%19:vec<x4,f32>) = lanes convert.f64_to_f32 %18
-          (%20:vec<x4,f64>) = lanes convert.f32_to_f64 %19
-          (%21:effect) = vec.store.f32_round b1[%1, %1, %1, %8, %1, %11] step [0, 0, 0, 0, 0, 1] x4, %20 effect %17
-          yield %21
+          (%16:vec<x4,f64>) = lanes select %15, %6, %13
+          (%17:vec<x4,f32>) = lanes convert.f64_to_f32 %16
+          (%18:vec<x4,f64>) = lanes convert.f32_to_f64 %17
+          (%19:effect) = vec.store.f32_round b1[%1, %1, %1, %8, %1, %11] step [0, 0, 0, 0, 0, 1] x4, %18 effect %14
+          yield %19
         }
-        (%22:effect) = for %5 to %4 step 1 iter(%23:index, %24:effect := %10) {
-          (%25:f64, %26:effect) = load.in_bounds.f32_to_f64 b0[%1, %1, %1, %8, %1, %23] effect %24
-          (%27:pred) = float.compare.lt %25, %3
-          (%28:f64) = select %27, %3, %25
-          (%29:f32) = convert.f64_to_f32 %28
-          (%30:f64) = convert.f32_to_f64 %29
-          (%31:effect) = store.f32_round b1[%1, %1, %1, %8, %1, %23], %30 effect %26
-          yield %31
+        (%20:effect) = for %5 to %4 step 1 iter(%21:index, %22:effect := %10) {
+          (%23:f64, %24:effect) = load.in_bounds.f32_to_f64 b0[%1, %1, %1, %8, %1, %21] effect %22
+          (%25:pred) = float.compare.lt %23, %3
+          (%26:f64) = select %25, %3, %23
+          (%27:f32) = convert.f64_to_f32 %26
+          (%28:f64) = convert.f32_to_f64 %27
+          (%29:effect) = store.f32_round b1[%1, %1, %1, %8, %1, %21], %28 effect %24
+          yield %29
         }
-        yield %22
+        yield %20
       }
       yield %7
     }
@@ -927,7 +926,7 @@ let%expect_test "Coral: a contraction has a plan and two kernels" =
     load_dtcm 200
     store_dtcm 200
     contract contract.f32.b1.m5.n40.k7.a0_7_1.b0_7_1.c200_40_1.zero.ordered (dtcm dtcm dtcm) x1
-    estimated cycles: 3416
+    estimated cycles: 3425
     note: every buffer assumed in dtcm
     == coral:transfer_plan
     [coral_plan, 2 lines]

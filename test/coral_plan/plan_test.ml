@@ -143,14 +143,12 @@ let%expect_test "plans" =
       (%4:effect) = for %1 to %2 step 32 iter(%5:index, %6:effect := %0) {
         (%7:index) = index.add_in_domain %5, %3
         (%8:vec<x16,f32>, %9:effect) = vec.load.f32_exact b0[%1, %1, %1, %1, %1, %5] step [0, 0, 0, 0, 0, 1] x16 effect %6
-        (%10:vec<x16,f32>, %11:effect) = vec.load.f32_exact b0[%1, %1, %1, %1, %1, %5] step [0, 0, 0, 0, 0, 1] x16 effect %9
-        (%12:vec<x16,f32>, %13:effect) = vec.load.f32_exact b0[%1, %1, %1, %1, %1, %7] step [0, 0, 0, 0, 0, 1] x16 effect %11
-        (%14:vec<x16,f32>) = lanes float.mul %8, %10
-        (%15:vec<x16,f32>, %16:effect) = vec.load.f32_exact b0[%1, %1, %1, %1, %1, %7] step [0, 0, 0, 0, 0, 1] x16 effect %13
-        (%17:effect) = vec.store.f32_exact b1[%1, %1, %1, %1, %1, %5] step [0, 0, 0, 0, 0, 1] x16, %14 effect %16
-        (%18:vec<x16,f32>) = lanes float.mul %12, %15
-        (%19:effect) = vec.store.f32_exact b1[%1, %1, %1, %1, %1, %7] step [0, 0, 0, 0, 0, 1] x16, %18 effect %17
-        yield %19
+        (%10:vec<x16,f32>, %11:effect) = vec.load.f32_exact b0[%1, %1, %1, %1, %1, %7] step [0, 0, 0, 0, 0, 1] x16 effect %9
+        (%12:vec<x16,f32>) = lanes float.mul %8, %8
+        (%13:effect) = vec.store.f32_exact b1[%1, %1, %1, %1, %1, %5] step [0, 0, 0, 0, 0, 1] x16, %12 effect %11
+        (%14:vec<x16,f32>) = lanes float.mul %10, %10
+        (%15:effect) = vec.store.f32_exact b1[%1, %1, %1, %1, %1, %7] step [0, 0, 0, 0, 0, 1] x16, %14 effect %13
+        yield %15
       }
       yield %4
     }

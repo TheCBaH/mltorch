@@ -192,18 +192,18 @@ let%expect_test "vector kernels through linear scan" =
   X64_small.all ();
   [%expect
     {|
-    aarch64 x * x + x, w=37: ok; 49 instructions; 3 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 111 instructions, 3 register moves, 0 stores, 0 reloads, 0 rematerialized
-    aarch64 matmul 2x3x16: ok; 65 instructions; 22 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 136 instructions, 22 register moves, 0 stores, 0 reloads, 0 rematerialized
-    aarch64 matmul 5x7x33: ok; 154 instructions; 66 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 1693 instructions, 143 register moves, 0 stores, 0 reloads, 0 rematerialized
-    x86_64 x * x + x, w=37: ok; 47 instructions; 4 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 117 instructions, 8 register moves, 0 stores, 0 reloads, 0 rematerialized
-    x86_64 matmul 2x3x16: ok; 70 instructions; 30 register moves, 11 stores, 11 loads, 0 slot moves, 1 rematerialized; 11 slots (168 bytes); executed 157 instructions, 42 register moves, 23 stores, 23 reloads, 1 rematerialized
-    x86_64 matmul 5x7x33: ok; 169 instructions; 81 register moves, 27 stores, 27 loads, 0 slot moves, 10 rematerialized; 13 slots (176 bytes); executed 2042 instructions, 313 register moves, 222 stores, 222 reloads, 22 rematerialized
-    aarch64, 3 registers x * x + x, w=37: ok; 49 instructions; 8 register moves, 13 stores, 13 loads, 0 slot moves, 1 rematerialized; 5 slots (80 bytes); executed 111 instructions, 9 register moves, 26 stores, 26 reloads, 1 rematerialized
-    aarch64, 3 registers matmul 2x3x16: ok; 65 instructions; 17 register moves, 57 stores, 53 loads, 0 slot moves, 3 rematerialized; 25 slots (336 bytes); executed 136 instructions, 27 register moves, 111 stores, 108 reloads, 3 rematerialized
-    aarch64, 3 registers matmul 5x7x33: ok; 154 instructions; 52 register moves, 120 stores, 110 loads, 0 slot moves, 12 rematerialized; 28 slots (352 bytes); executed 1693 instructions, 332 register moves, 1114 stores, 1111 reloads, 21 rematerialized
-    x86_64, 3 registers x * x + x, w=37: ok; 47 instructions; 9 register moves, 14 stores, 14 loads, 0 slot moves, 1 rematerialized; 6 slots (84 bytes); executed 117 instructions, 14 register moves, 31 stores, 31 reloads, 1 rematerialized
-    x86_64, 3 registers matmul 2x3x16: ok; 70 instructions; 18 register moves, 62 stores, 61 loads, 0 slot moves, 4 rematerialized; 28 slots (380 bytes); executed 157 instructions, 34 register moves, 132 stores, 132 reloads, 4 rematerialized
-    x86_64, 3 registers matmul 5x7x33: ok; 169 instructions; 51 register moves, 130 stores, 128 loads, 0 slot moves, 17 rematerialized; 29 slots (384 bytes); executed 2042 instructions, 374 register moves, 1436 stores, 1448 reloads, 29 rematerialized |}]
+    aarch64 x * x + x, w=37: ok; 41 instructions; 3 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 95 instructions, 3 register moves, 0 stores, 0 reloads, 0 rematerialized
+    aarch64 matmul 2x3x16: ok; 61 instructions; 25 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 124 instructions, 25 register moves, 0 stores, 0 reloads, 0 rematerialized
+    aarch64 matmul 5x7x33: ok; 150 instructions; 69 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 1581 instructions, 147 register moves, 0 stores, 0 reloads, 0 rematerialized
+    x86_64 x * x + x, w=37: ok; 39 instructions; 8 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 101 instructions, 16 register moves, 0 stores, 0 reloads, 0 rematerialized
+    x86_64 matmul 2x3x16: ok; 66 instructions; 33 register moves, 11 stores, 11 loads, 0 slot moves, 1 rematerialized; 11 slots (168 bytes); executed 145 instructions, 45 register moves, 23 stores, 23 reloads, 1 rematerialized
+    x86_64 matmul 5x7x33: ok; 165 instructions; 84 register moves, 27 stores, 27 loads, 0 slot moves, 10 rematerialized; 13 slots (176 bytes); executed 1930 instructions, 317 register moves, 222 stores, 222 reloads, 22 rematerialized
+    aarch64, 3 registers x * x + x, w=37: ok; 41 instructions; 7 register moves, 10 stores, 10 loads, 0 slot moves, 1 rematerialized; 6 slots (96 bytes); executed 95 instructions, 7 register moves, 20 stores, 20 reloads, 1 rematerialized
+    aarch64, 3 registers matmul 2x3x16: ok; 61 instructions; 9 register moves, 58 stores, 54 loads, 0 slot moves, 3 rematerialized; 27 slots (356 bytes); executed 124 instructions, 13 register moves, 116 stores, 113 reloads, 3 rematerialized
+    aarch64, 3 registers matmul 5x7x33: ok; 150 instructions; 54 register moves, 121 stores, 111 loads, 0 slot moves, 12 rematerialized; 29 slots (368 bytes); executed 1581 instructions, 252 register moves, 1168 stores, 1165 reloads, 21 rematerialized
+    x86_64, 3 registers x * x + x, w=37: ok; 39 instructions; 13 register moves, 11 stores, 13 loads, 0 slot moves, 1 rematerialized; 7 slots (100 bytes); executed 101 instructions, 22 register moves, 25 stores, 29 reloads, 1 rematerialized
+    x86_64, 3 registers matmul 2x3x16: ok; 66 instructions; 15 register moves, 61 stores, 60 loads, 0 slot moves, 4 rematerialized; 28 slots (380 bytes); executed 145 instructions, 29 register moves, 131 stores, 131 reloads, 4 rematerialized
+    x86_64, 3 registers matmul 5x7x33: ok; 165 instructions; 41 register moves, 129 stores, 127 loads, 0 slot moves, 17 rematerialized; 29 slots (384 bytes); executed 1930 instructions, 319 register moves, 1434 stores, 1446 reloads, 29 rematerialized |}]
 
 (* What a run executed, by origin role and mnemonic: every executed
    instruction once. *)
@@ -234,7 +234,7 @@ let%expect_test "executed instructions by role and operation" =
       Tr.Ops.iter (fun k n -> Fmt.pr "  %s: %Ld@." k n) t.Tr.ops;
       [%expect
         {|
-        2042 instructions, 2042 profiled
+        1930 instructions, 1930 profiled
           address leaq: 204
           compute addl: 91
           compute addps: 280
@@ -248,7 +248,7 @@ let%expect_test "executed instructions by role and operation" =
           compute pshufd.splatps: 284
           decode load.l: 140
           decode movd.from_gpr: 140
-          decode movups: 280
+          decode movups: 168
           encode movd.to_gpr: 5
           encode movups: 40
           encode store.l: 5 |}]
@@ -298,7 +298,7 @@ let%expect_test "row blocking under production allocation" =
     {|
     rows 1: aarch64 peak fpr 13, gpr 11; hot stores none, loads none; 0 helper calls; frame unrealized; hot spills none; ok; 45 instructions; 18 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 1323 instructions, 106 register moves, 0 stores, 0 reloads, 0 rematerialized
       x86_64 peak fpr 16, gpr 12; hot stores fpr 2, gpr 1, loads fpr 2, gpr 1; 0 helper calls; frame unrealized; hot spills depth 2: 6; innermost 0; ok; 46 instructions; 21 register moves, 3 stores, 3 loads, 0 slot moves, 1 rematerialized; 3 slots (40 bytes); executed 1576 instructions, 182 register moves, 24 stores, 24 reloads, 8 rematerialized
-    rows 2: aarch64 peak fpr 21, gpr 11; hot stores none, loads none; 0 helper calls; frame unrealized; hot spills none; ok; 65 instructions; 22 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 1169 instructions, 70 register moves, 0 stores, 0 reloads, 0 rematerialized
-      x86_64 peak fpr 24, gpr 12; hot stores fpr 10, gpr 1, loads fpr 10, gpr 1; 0 helper calls; frame unrealized; hot spills depth 2: 10, depth 3: 12; innermost 12; ok; 70 instructions; 30 register moves, 11 stores, 11 loads, 0 slot moves, 1 rematerialized; 11 slots (168 bytes); executed 1422 instructions, 268 register moves, 212 stores, 212 reloads, 4 rematerialized
-    rows 4: aarch64 peak fpr 37, gpr 11; hot stores fpr 7, loads fpr 7; 0 helper calls; frame unrealized; hot spills depth 2: 8, depth 3: 6; innermost 6; ok; 105 instructions; 40 register moves, 7 stores, 7 loads, 0 slot moves, 0 rematerialized; 7 slots (112 bytes); executed 1092 instructions, 167 register moves, 56 stores, 56 reloads, 0 rematerialized
-      x86_64 peak fpr 40, gpr 12; hot stores fpr 35, gpr 1, loads fpr 34, gpr 1; 0 helper calls; frame unrealized; hot spills depth 2: 19, depth 3: 52; innermost 52; ok; 118 instructions; 56 register moves, 36 stores, 35 loads, 0 slot moves, 1 rematerialized; 27 slots (424 bytes); executed 1345 instructions, 257 register moves, 436 stores, 436 reloads, 2 rematerialized |}]
+    rows 2: aarch64 peak fpr 21, gpr 11; hot stores none, loads none; 0 helper calls; frame unrealized; hot spills none; ok; 61 instructions; 25 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes); executed 1041 instructions, 73 register moves, 0 stores, 0 reloads, 0 rematerialized
+      x86_64 peak fpr 24, gpr 12; hot stores fpr 10, gpr 1, loads fpr 10, gpr 1; 0 helper calls; frame unrealized; hot spills depth 2: 10, depth 3: 12; innermost 12; ok; 66 instructions; 33 register moves, 11 stores, 11 loads, 0 slot moves, 1 rematerialized; 11 slots (168 bytes); executed 1294 instructions, 271 register moves, 212 stores, 212 reloads, 4 rematerialized
+    rows 4: aarch64 peak fpr 37, gpr 11; hot stores fpr 7, loads fpr 7; 0 helper calls; frame unrealized; hot spills depth 2: 8, depth 3: 6; innermost 6; ok; 93 instructions; 42 register moves, 7 stores, 7 loads, 0 slot moves, 0 rematerialized; 7 slots (112 bytes); executed 900 instructions, 229 register moves, 56 stores, 56 reloads, 0 rematerialized
+      x86_64 peak fpr 40, gpr 12; hot stores fpr 36, gpr 1, loads fpr 35, gpr 1; 0 helper calls; frame unrealized; hot spills depth 2: 19, depth 3: 54; innermost 54; ok; 106 instructions; 55 register moves, 37 stores, 36 loads, 0 slot moves, 1 rematerialized; 27 slots (424 bytes); executed 1153 instructions, 226 register moves, 452 stores, 452 reloads, 2 rematerialized |}]

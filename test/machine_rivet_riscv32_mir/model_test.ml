@@ -273,7 +273,7 @@ let%expect_test "register groups under qemu" =
     vlen 1024, bmm 3x7x29 k63 (1 invocations): bitwise
     vlen 1024, bmm 3x7x29 k63, contracted (1 invocations): bitwise
     group copy first (3 invocations): DIFFERS
-    half spill: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb18: target constraint: a location that does not fit its value |}]
+    half spill: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb32: target constraint: a location that does not fit its value |}]
 
 (* Contractions as generated RVV functions linked beside each module, under
    qemu at VLEN 128 and 1024, ordered and fused; then two kernel defects the

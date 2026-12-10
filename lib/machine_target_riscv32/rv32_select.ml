@@ -533,6 +533,8 @@ let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ?(register_bytes = 16L)
             float_loads = float_loads f;
             int_slices = Mir_vsplit.widening_slices f;
             shift_counts = Mir_vsplit.shift_counts f;
+            fused_compares = fused_compares f;
+            scalar_splats = scalar_splats f;
             narrowing_halves = Mir_vsplit.narrowing_halves f;
             reductions = fst chains;
             reduced = snd chains;

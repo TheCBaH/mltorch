@@ -152,6 +152,21 @@ let lanes env v =
 let vec l = Mir_datum.Lanes l
 let lanewise env f a = vec (Array.map f (lanes env a))
 let lanewise2 env f a b = vec (Array.map2 f (lanes env a) (lanes env b))
+
+(* Two operands' lanes where one may be a binary32 scalar, every lane's. *)
+let lanes_or_scalar env a b =
+  match (env.E.get a, env.E.get b) with
+  | Mir_datum.Lanes x, Mir_datum.Lanes y -> (x, y)
+  | Mir_datum.Lanes x, Mir_datum.Bits f ->
+      (x, Array.make (Array.length x) (m32 f))
+  | Mir_datum.Bits f, Mir_datum.Lanes y ->
+      (Array.make (Array.length y) (m32 f), y)
+  | _ -> env.E.defect Mir_observation.Defect.Invalid_program
+
+let lanewise2_scalar env f a b =
+  let x, y = lanes_or_scalar env a b in
+  vec (Array.map2 f x y)
+
 let ones = 0xFFFF_FFFFL
 
 (* The lane count of a vector type a form names. *)
@@ -160,7 +175,7 @@ let count_of t =
   | Some n -> Mir_type.Lanes.to_int n
   | None -> invalid_arg "Rv32_sem: a form's lane type"
 
-let vexec env (op : Rv32_vop.t) =
+let rec vexec env (op : Rv32_vop.t) =
   let module V = Rv32_vop in
   match op with
   | V.Vadd (a, c) -> [ lanewise2 env (fun x y -> m32 (Int64.add x y)) a c ]
@@ -212,10 +227,10 @@ let vexec env (op : Rv32_vop.t) =
              (bits env seed) (lanes env a));
       ]
   | V.Vfbin (o, a, b) ->
-      [ lanewise2 env (fun x y -> fop o (N.f32 x) (N.f32 y)) a b ]
+      [ lanewise2_scalar env (fun x y -> fop o (N.f32 x) (N.f32 y)) a b ]
   | V.Vfcmp (o, a, b) ->
       [
-        lanewise2 env
+        lanewise2_scalar env
           (fun x y ->
             let x = N.f32 x and y = N.f32 y in
             let holds =
@@ -226,6 +241,18 @@ let vexec env (op : Rv32_vop.t) =
             in
             if holds then ones else 0L)
           a b;
+      ]
+  | V.Vfcmp_merge { cmp; a; b; other; chosen } ->
+      let mask =
+        match vexec env (V.Vfcmp (cmp, a, b)) with
+        | [ Mir_datum.Lanes m ] -> m
+        | _ -> env.E.defect Mir_observation.Defect.Invalid_program
+      in
+      let e, t = lanes_or_scalar env other chosen in
+      [
+        vec
+          (Array.init (Array.length t) (fun k ->
+               if Int64.equal mask.(k) 0L then e.(k) else t.(k)));
       ]
   | V.Vfcvt_f_x a -> [ lanewise env (fun x -> N.s64_to_f32 (s32 x)) a ]
   | V.Vfcvt_x_f a -> [ lanewise env (fun x -> fcvt_w_s (N.f32 x)) a ]
@@ -279,7 +306,7 @@ let vexec env (op : Rv32_vop.t) =
                load env base (Int64.mul (Int64.of_int k) s) Msz.W));
       ]
   | V.Vmerge (other, a, m) ->
-      let e = lanes env other and t = lanes env a and mk = lanes env m in
+      let e, t = lanes_or_scalar env other a and mk = lanes env m in
       [
         vec
           (Array.init (Array.length t) (fun k ->

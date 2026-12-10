@@ -415,11 +415,16 @@ binary32 reference activation.
 
 On the Coral RTL core (Zve32f, LMUL 4, `rtl_test.ml`) tanh GELU's kernel goes
 from 11,901 / 3,098 / 1,517 cycles (2x160 / 1x67 / 1x33) to 7,366 / 1,870 /
-992: 16,516 to 10,228 summed, 1.6x. The 7,000 the approximation was meant to
-reach is not met. The approximate kernel has not been profiled by
-instruction; the reference kernel's profile (see the Coral codegen record:
-the division, group spills, selects as five instructions) names the
-overheads it still shares.
+992: 16,516 to 10,228 summed, 1.6x. Profiled by instruction (`coralview
+disasm` and the commits' charged cycles), the 2x160 kernel spent 36% of its
+7,314 cycles reloading and storing back the coefficients' splats, held as
+vector groups, and 8% on its two clamp selects at five instructions each.
+Two RV32 selection rules, general to every kernel (see the Machine IR design
+record), removed both: a splatted constant is the scalar operand of the `.vf`
+forms, and a compare read only by one select compares straight into v0. With
+them the kernel is 13,452 under the reference activation and 6,759 under the
+approximate one (4,789 / 1,301 / 669), within the 7,000 it was meant to
+reach; the 2x160 trip is its arithmetic, one load and one store.
 
 ## Limits
 

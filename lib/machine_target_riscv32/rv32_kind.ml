@@ -7,6 +7,15 @@ module Fcmp = struct
 
   let name = function Eq -> "feq.s" | Le -> "fle.s" | Lt -> "flt.s"
   let vname = function Eq -> "vmfeq.vv" | Le -> "vmfle.vv" | Lt -> "vmflt.vv"
+
+  (* the vector against a binary32 scalar, and the scalar against the vector
+     (the vector on the other side of the relation) *)
+  let vfname = function Eq -> "vmfeq.vf" | Le -> "vmfle.vf" | Lt -> "vmflt.vf"
+
+  let vfname_rev = function
+    | Eq -> "vmfeq.vf"
+    | Le -> "vmfge.vf"
+    | Lt -> "vmfgt.vf"
 end
 
 (* binary32 arithmetic. [Max] and [Min] are IEEE 754-2019 maximumNumber and
@@ -29,6 +38,22 @@ module Fop = struct
     | Min -> "vfmin.vv"
     | Mul -> "vfmul.vv"
     | Sub -> "vfsub.vv"
+
+  (* the vector against a binary32 scalar *)
+  let vfname = function
+    | Add -> "vfadd.vf"
+    | Div -> "vfdiv.vf"
+    | Max -> "vfmax.vf"
+    | Min -> "vfmin.vf"
+    | Mul -> "vfmul.vf"
+    | Sub -> "vfsub.vf"
+
+  (* the scalar against the vector: the reversed forms where the operation does
+     not commute *)
+  let vfname_rev = function
+    | Div -> "vfrdiv.vf"
+    | Sub -> "vfrsub.vf"
+    | (Add | Max | Min | Mul) as o -> vfname o
 end
 
 (* Sign injection: the first operand's magnitude with the second's sign, its

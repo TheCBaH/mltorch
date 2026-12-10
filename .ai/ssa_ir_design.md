@@ -242,7 +242,10 @@ its own name becomes its interface and hides its siblings (the lowering is
   vectorize its pointwise loop, which reads the reduction's one-cell result on
   every trip and `Ssa_vector_body` has no vector form for; **share**
   replaces a repeated load by the earlier one until something may write its
-  buffer, and discards what a loop body may overwrite on entering it;
+  buffer, and discards what a loop body may overwrite on entering it; a
+  vector load repeats another only at the same lanes and steps (the plans run
+  it after vectorizing, so the two loads of `x * x` become one and its four
+  relaxed accumulators no longer spill on Coral);
   **convert_ifs** (`Ssa_opt_if`, planner pipelines only, after guards) turns a
   branch whose arms hold only pure instructions and loads proved in bounds into a
   select over the arms' values: both arms run, which cannot fail or count, the
@@ -290,9 +293,10 @@ its own name becomes its interface and hides its siblings (the lowering is
   vectorizer already refuses a loop carried through memory, so the check
   never fires on its output; a directly built vector recurrence shows it does
   (without it the answer is wrong). Register-bounded: only a body of exact
-  binary32 accesses and cheap lanewise arithmetic, at most four vectors a copy
-  (splats excluded), unrolls; a binary16 decode unrolled spilled past an RV32
-  frame's code model.
+  binary32 or bfloat16 accesses (a widening is a shift, a narrowing one
+  rounding sequence or one native form) and cheap lanewise arithmetic, at most
+  four vectors a copy (splats excluded), unrolls; a binary16 decode unrolled
+  spilled past an RV32 frame's code model.
 - **Independent-output blocking** (`Ssa_opt_block`, in the pipeline after hoist
   and before share). A loop with constant trips whose iterations are separate
   outputs around one ordered sum becomes full groups of G outputs (one reduction
@@ -406,7 +410,13 @@ its own name becomes its interface and hides its siblings (the lowering is
   reduction (RV32 selection: a chain over every lane of one register or
   group, each step read only by the next, is `vfredosum.vs`). On targets
   without it the chain would cost more than the scalar fold, hence the gate.
-  The plan's dedicated `Vec_sum_ordered` operation was not needed. Adding the
+  The `Simd_fp32_*` plans apply it to every sum still sequential after the
+  relaxed schedule (too short to reassociate, or a policy that does not), for
+  the same reason: the Machine IR lowering adds a sum's products unfused under
+  either policy, so the bits are the scalar binary32 plan's (a C kernel that
+  fuses a sum's products under contraction now fuses only the tail's, which
+  the policy permits as well). The plan's dedicated `Vec_sum_ordered` operation
+  was not needed. Adding the
   lanes in reverse order fails the matmul and RMS suites; the unordered
   `vfredusum.vs` gives the same bits on qemu and Coral's RVV core, so no
   executor distinguishes it and the ordered instruction is used by contract.

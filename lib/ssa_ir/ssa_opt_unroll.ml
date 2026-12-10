@@ -62,14 +62,17 @@ let has_vector instrs =
    an RV32 frame past its code model. *)
 let max_vectors = 4
 
-(* A body whose operations stay what they are through Machine IR lowering:
-   binary32 loads and stores with no decode or encode work, and the cheap
-   lanewise arithmetic. A decode (binary16, bfloat16, a dequantization) or a
+(* A body whose operations stay short through Machine IR lowering: binary32
+   loads and stores with no decode or encode work, bfloat16 ones (a widening
+   is a shift, a narrowing one rounding sequence or one native form), and the
+   cheap lanewise arithmetic. Another decode (binary16, a dequantization) or a
    transcendental expands into a long sequence whose copies would not fit. *)
 let light (i : Ssa_instr.t) =
   match i.Ssa_instr.op with
-  | Ssa_op.Vec_load { decode = Ssa_op.Decode.F32_exact; _ }
-  | Ssa_op.Vec_store { encode = Ssa_op.Encode.F32_exact; _ } ->
+  | Ssa_op.Vec_load
+      { decode = Ssa_op.Decode.F32_exact | Ssa_op.Decode.Bf16_to_f32; _ }
+  | Ssa_op.Vec_store
+      { encode = Ssa_op.Encode.F32_exact | Ssa_op.Encode.Bf16_round; _ } ->
       true
   | Ssa_op.Vec_load _ | Ssa_op.Vec_store _ -> false
   | Ssa_op.Lanewise
