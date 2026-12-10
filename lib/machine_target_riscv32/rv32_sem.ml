@@ -239,6 +239,18 @@ let vexec env (op : Rv32_vop.t) =
   | V.Vfmv_f_s (k, a) -> [ b (lanes env a).(Mir_type.Lane.to_int k) ]
   | V.Vfmv_v_f (t, a) -> [ vec (Array.make (count_of t) (m32 (bits env a))) ]
   | V.Vfsqrt a -> [ lanewise env (fun x -> fres (Float.sqrt (N.f32 x))) a ]
+  | V.Vfsum_pairs a ->
+      (* neighbours first, then their sums pairwise *)
+      let rec tree = function
+        | [ x ] -> x
+        | xs ->
+            let rec pairs = function
+              | x :: y :: rest -> fop Fop.Add (N.f32 x) (N.f32 y) :: pairs rest
+              | rest -> rest
+            in
+            tree (pairs xs)
+      in
+      [ b (tree (Array.to_list (lanes env a))) ]
   | V.Vinsert (k, a, x) ->
       let l = Array.copy (lanes env a) in
       l.(Mir_type.Lane.to_int k) <- m32 (bits env x);

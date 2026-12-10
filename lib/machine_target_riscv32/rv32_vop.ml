@@ -51,6 +51,12 @@ type t =
   | Vfmv_v_f of Mir_type.t * v
       (** [vfmv.v.f]: a binary32 to every lane of a vector of that type *)
   | Vfsqrt of v
+  | Vfsum_pairs of v
+      (** sequence: the sum of the lanes of an f32 vector of [n] lanes, [n] a
+          power of two, neighbours first (lanes 2i and 2i + 1, then those sums
+          pairwise, ...), each addition rounded: log2 n rounds of
+          [vslidedown.vi] by 1, 2, 4, ... into a scratch group and [vfadd.vv]
+          into another, so lane 0 holds the tree, then [vfmv.f.s] *)
   | Vinsert of Mir_type.Lane.t * v * v
       (** sequence: the vector with one lane replaced by the binary32, through
           [vfmv.s.f] into v0 and a tail-undisturbed [vslideup.vi] *)
@@ -118,6 +124,7 @@ let uses = function
   | Vfmv_f_s (_, a)
   | Vfmv_v_f (_, a)
   | Vfsqrt a
+  | Vfsum_pairs a
   | Vle32 (_, a)
   | Vmv a
   | Vmv_v_x (_, a)
@@ -281,6 +288,14 @@ let typing op =
   | Vfmv_v_f (t, a) ->
       let* () = need (is (ty a) Mir_type.F32 && is_f32v t) "splat source" in
       Ok [ t ]
+  | Vfsum_pairs a ->
+      let n =
+        Option.fold ~none:0 ~some:Mir_type.Lanes.to_int (lanes_of (ty a))
+      in
+      let* () =
+        need (is_f32v (ty a) && n >= 2 && n land (n - 1) = 0) "lane pair sum"
+      in
+      Ok [ Mir_type.F32 ]
   | Vfsqrt a ->
       let* () = need (fv a) "vector operand" in
       Ok [ ty a ]
@@ -414,6 +429,7 @@ let pp pv fmt op =
       Fmt.pf fmt "vfmv.f.s %a[%d]" pv a (Mir_type.Lane.to_int k)
   | Vfmv_v_f (t, a) -> Fmt.pf fmt "vfmv.v.f.%a %a" Mir_type.pp t pv a
   | Vfsqrt a -> Fmt.pf fmt "vfsqrt.v %a" pv a
+  | Vfsum_pairs a -> Fmt.pf fmt "vfsum.pairs %a" pv a
   | Vinsert (k, a, x) ->
       Fmt.pf fmt "vinsert %a[%d], %a" pv a (Mir_type.Lane.to_int k) pv x
   | Vle32 (t, base) -> Fmt.pf fmt "vle32.v.%a (%a)" Mir_type.pp t pv base

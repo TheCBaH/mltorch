@@ -76,6 +76,51 @@ let%expect_test "relaxed sums under grouped registers" =
     vlen 1024, rms norm 1x67 (1 invocations): bitwise, bitwise
     vlen 1024, rms norm 1x33 (1 invocations): bitwise, bitwise |}]
 
+(* The relaxed combine as one vector form ([Vfsum_pairs]: slides by 1, 2, 4,
+   ... and lanewise adds) on sums whose adjacent-pair tree is bit-sensitive
+   ({!Machine_model_test.Lane_sum_fixtures}: the pattern at every lane offset,
+   a tail of one to three cells), sixteen lanes in a group of four and
+   thirty-two in a group of eight, at VLEN 128 and 1024, bitwise against the
+   policy's own schedule on the generic route. A tree that pairs halves first
+   differs at most offsets. *)
+let%expect_test "relaxed lane trees under qemu" =
+  List.iter
+    (fun vlen ->
+      List.iter
+        (fun (name, lanes, g, input) ->
+          let registers, target =
+            if lanes = 32 then
+              (R.Registers.Grouped8, Ssa_ir.Ssa_target.zve32f128_x32)
+            else (R.Registers.Grouped, Ssa_ir.Ssa_target.zve32f128)
+          in
+          let pipeline =
+            Ssa_backends.Pipeline.Planned
+              { numerics = Ssa_ir.Ssa_numerics.Simd_fp32_relaxed; target }
+          in
+          T.check
+            ~route:(R.route ~cpu:(cpu vlen) ~registers ())
+            ~pipeline
+            ~oracle:(Machine_model_test.Plan_oracle.make ~pipeline)
+            ~input ~calls:(lanes - 3)
+            (Fmt.str "vlen %d, %s" vlen name)
+            g)
+        Machine_model_test.Lane_sum_fixtures.cases)
+    [ 128; 1024 ];
+  [%expect
+    {|
+    vlen 128, lane sum 64+1 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 128, lane sum 64+2 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 128, lane sum 64+3 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 128, lane sum 128+1 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 128, lane sum 128+2 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 128, lane sum 128+3 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 1024, lane sum 64+1 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 1024, lane sum 64+2 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 1024, lane sum 64+3 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 1024, lane sum 128+1 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 1024, lane sum 128+2 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise
+    vlen 1024, lane sum 128+3 (1 invocations): bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise, bitwise |}]
+
 (* The bfloat16 fixtures under register groups at VLEN 128 and 1024: sixteen
    16-bit lanes are half a group, loaded at LMUL 2 and widened at once into a
    whole one, bitwise against the binary32 oracle. *)

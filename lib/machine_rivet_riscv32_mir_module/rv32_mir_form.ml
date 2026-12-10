@@ -23,6 +23,9 @@ module Mutation = struct
     | Commuted_sub  (** a binary32 subtraction's operands swapped *)
     | Group_copy_first
         (** a register group's copy moving its first register alone *)
+    | Halves_first
+        (** a lane pair sum's slides by half the lanes, then a quarter, ...:
+            lanes [i] and [i + n/2] first, another tree *)
     | Shifted_slot  (** a region's base read from the next slot of the table *)
     | Select_arms  (** a select's two arms exchanged *)
     | Stale_vtype
@@ -244,6 +247,18 @@ let group_scratch =
      ~bits:(Mir_target.Bits.of_int 512))
     .Mir_target.View.name
 
+(* the grouped choice's group cycle scratch (v28-v31) *)
+let group_cycle_scratch =
+  (Machine_target_riscv32.Rv32_regs.Grouped.cycle_scratch Mir_target.Bank.Vector
+     ~bits:(Mir_target.Bits.of_int 512))
+    .Mir_target.View.name
+
+(* a single register's copy scratch (v5), which no choice allocates *)
+let single_copy_scratch =
+  (Machine_target_riscv32.Rv32_regs.copy_scratch Mir_target.Bank.Vector
+     ~bits:(Mir_target.Bits.of_int 128))
+    .Mir_target.View.name
+
 let vmove rd s =
   if String.equal rd s then [] else [ i "vmv.v.v" [ A.reg rd; A.reg s ] ]
 
@@ -397,6 +412,35 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
       ]
   | V.Vfmv_v_f _ -> [ i "vfmv.v.f" [ rd 0; ru 0 ] ]
   | V.Vfsqrt _ -> [ i "vfsqrt.v" [ rd 0; ru 0 ] ]
+  | V.Vfsum_pairs a ->
+      let n =
+        Option.fold ~none:0 ~some:Mir_type.Lanes.to_int
+          (Rv32_vop.lanes_of a.Mir_value.ty)
+      in
+      (* two scratch vectors of the operand's width that nothing is
+         allocated to: a register's v0 and its copy scratch, a group of
+         four's copy and cycle scratch (v24, v28), a group of eight's copy
+         and cycle scratch (v24, v0) *)
+      let slid, sum =
+        if n >= 32 then (group_scratch, v0)
+        else if n >= 16 then (group_scratch, group_cycle_scratch)
+        else (v0, single_copy_scratch)
+      in
+      let rec offsets k = if k >= n then [] else k :: offsets (2 * k) in
+      let offsets =
+        if mutated env Mutation.Halves_first then List.rev (offsets 1)
+        else offsets 1
+      in
+      List.concat
+        (List.mapi
+           (fun r k ->
+             let src = if r = 0 then u 0 else sum in
+             [
+               i "vslidedown.vi" [ A.reg slid; A.reg src; A.imm k ];
+               i "vfadd.vv" [ A.reg sum; A.reg src; A.reg slid ];
+             ])
+           offsets)
+      @ [ i "vfmv.f.s" [ rd 0; A.reg sum ] ]
   | V.Vinsert (k, _, _) ->
       let k = Mir_type.Lane.to_int k in
       (* the scalar to v0's first lane, then slid up to lane [k] with only

@@ -277,6 +277,18 @@ plan. On `rvv-core-mini-highmem-axi`, v0.0.12, DTCM, no transfer plan
 The runtime's own calls in `_start` never return by `ret`; they show as open
 rows, which a `REGEX` leaves out.
 
+A sequence inside a function has no call boundary, so `--pc-range NAME` times
+the code between two zero-size symbols, `NAME_begin` and `NAME_end`. A
+dynamic window enters the range from outside it and starts at the previous
+retirement's cycle, as a call does; it ends at the last retirement inside
+before the next one outside. The windows are listed, then summed per call of
+the function holding the range, against that call's inclusive cycles (the
+share). The fixture's kernel enters one range twice in one call. The Machine
+IR emitter adds such a pair around the sequences selection marks (the Coral
+route's `~markers`); the ELF writer emits every `mlt_mark_` symbol of the
+image as a local, zero-size, untyped symbol, outside the exports, so no
+function's inferred size changes.
+
 ## CompCert loader (`lib/loop_c_embed_compcert_coral`)
 
 `Compcert_coral_loader.Make` is a `Loop_c_embed` LOADER for one archive
