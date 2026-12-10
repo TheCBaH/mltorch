@@ -209,10 +209,11 @@ let coral executor configuration_id artifact_sha256 forms =
     approvals = passed forms;
   }
 
-(* The v0.0.12 archives' fast artifacts and the devcontainer's qemu, on both
-   hosts, and the aarch64 RTL cores' traced builds, whose rows are the fast
-   builds' bit for bit, so a traced run measures the code a fast one runs. The RTL cores and qemu give the
-   same golden on aarch64 and x86-64, so each has a row per host's binary.
+(* The v0.0.12 archives' fast artifacts, the RTL cores' traced builds and the
+   devcontainer's qemu, on both hosts. A traced build's golden is the fast
+   build's bit for bit, so a traced run measures the code a fast one runs. The
+   RTL cores and qemu give the same golden on aarch64 and x86-64, so each has a
+   row per host's binary.
    MPACT computes with the host's floating point: its x86-64 build returns a
    negative NaN for an invalid operation, which the canonical contract refuses,
    so only its aarch64 builds are here. Widening is approved nowhere: every
@@ -240,6 +241,10 @@ let table : Row.t list =
       "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
       "8c352aa7243b5a3817c8e6f131ec34bd11d4cc0f3ed045149b95b090fd75c251"
       [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+    coral "rvv-core-mini-highmem-axi-traced"
+      "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
+      "b763a32b1f8d9079b59495941d0e522e5418250f4f2869947f49178eaefb9f29"
+      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
     coral "vme-core-mini-axi" "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
       "569df19a14c525ae15735db56ed4ec9bc98069d99e32a2fb906092194372ad7a"
       [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
@@ -249,6 +254,10 @@ let table : Row.t list =
     coral "vme-core-mini-axi-traced"
       "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
       "6b01bbd83c02b3c9c2e850d4ad28be2e69f1ee75939c7f8e50f9970d6fdba7a9"
+      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+    coral "vme-core-mini-axi-traced"
+      "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
+      "51b1838a213636f8cbcde983d589bdcf72dcf3ea1e377e0abf1b493fcfd2747b"
       [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
     {
       Row.executor = "qemu";

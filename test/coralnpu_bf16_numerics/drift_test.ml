@@ -145,8 +145,10 @@ let%expect_test "every table row is its golden's approvals" =
     rvv-core-mini-highmem-axi: identity named by its golden, approvals agree
     rvv-core-mini-highmem-axi: identity named by its golden, approvals agree
     rvv-core-mini-highmem-axi-traced: identity named by its golden, approvals agree
+    rvv-core-mini-highmem-axi-traced: identity named by its golden, approvals agree
     vme-core-mini-axi: identity named by its golden, approvals agree
     vme-core-mini-axi: identity named by its golden, approvals agree
+    vme-core-mini-axi-traced: identity named by its golden, approvals agree
     vme-core-mini-axi-traced: identity named by its golden, approvals agree
     qemu: identity named by its golden, approvals agree
     qemu: identity named by its golden, approvals agree |}]
