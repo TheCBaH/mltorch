@@ -18,7 +18,9 @@
 
    argv: <model.pt2> --dir=<extracted emulators archive>
    --configuration=<name> [--contractions] [--prepack] [--stage] [--lowered]
-   [--deadline=SECONDS]   (per invocation, default 3600) *)
+   [--deadline=SECONDS]   (per invocation, default 3600)
+   [--activation=approx|reference]   (tanh GELU's inner tanh, default
+   reference; the binary32 policy admits both) *)
 
 open Loop_ir
 module M = Machine_model.Mir_model
@@ -49,6 +51,20 @@ let () =
   and prepack = ref false
   and deadline = ref 3600.
   and lowered_graph = ref false in
+  let activation =
+    List.fold_left
+      (fun acc a ->
+        match String.split_on_char '=' a with
+        | [ "--activation"; n ] -> (
+            match Activation_policy.of_name n with
+            | Some v -> v
+            | None ->
+                Printf.eprintf "coral model: unknown --activation=%S\n" n;
+                exit 2)
+        | _ -> acc)
+      Activation_policy.Reference
+      (List.tl (Array.to_list Sys.argv))
+  in
   let args =
     List.filter
       (fun a ->
@@ -69,6 +85,7 @@ let () =
             prepack := true;
             false
         | [ "--stage" ] -> false
+        | [ "--activation"; _ ] -> false
         | [ "--lowered" ] ->
             lowered_graph := true;
             false
@@ -113,7 +130,7 @@ let () =
                   t.constants
                   (Constant_store.materialized store) )
         in
-        let* b = Loop_bundle.build graph |> Err.map_error lift in
+        let* b = Loop_bundle.build ~activation graph |> Err.map_error lift in
         Err.return (b, constants, graph)
       in
       match Err.payload result with
@@ -168,8 +185,10 @@ let () =
                 refusals;
               exit 1
           | Ok m -> (
-              Fmt.pr "%s on %s: %d invocations compiled (%.1f s)@."
+              Fmt.pr
+                "%s on %s (activation %s): %d invocations compiled (%.1f s)@."
                 (Filename.basename path) configuration
+                (Activation_policy.name activation)
                 (List.length b.Loop_bundle.invocations)
                 (Unix.gettimeofday () -. t0);
               let inputs =
@@ -228,5 +247,5 @@ let () =
       prerr_endline
         "usage: machine_rivet_coral_model <model.pt2> --dir=DIR \
          --configuration=NAME [--contractions] [--prepack] [--lowered]\n\
-        \         [--deadline=SECONDS]";
+        \         [--deadline=SECONDS] [--activation=approx|reference]";
       exit 2

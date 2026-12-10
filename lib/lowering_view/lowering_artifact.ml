@@ -31,6 +31,10 @@ end
 
 module Refusal = struct
   type t =
+    | Activation_mismatch of {
+        key : Loop_ir.Loop_numerics.Activation.t;
+        bundle : Loop_ir.Loop_numerics.Activation.t;
+      }
     | Asm_aarch64 of Machine_rivet_aarch64_module.Rivet_a64_refusal.t
     | Asm_riscv32 of Machine_rivet_riscv32_mir_module.Rv32_mir_form.Refusal.t
     | Asm_x86_64 of Machine_rivet_x86_64_module.Rivet_x64_refusal.t
@@ -46,6 +50,10 @@ module Refusal = struct
     | Ssa_backends of string
     | Ssa_lowering of Ssa_backends.Refusal.t
     | Unknown_node of Node_id.t
+    | Unsupported_activation of {
+        policy : Loop_ir.Loop_numerics.t;
+        activation : Loop_ir.Loop_numerics.Activation.t;
+      }
     | Unsupported_dialect of {
         dialect : Lowering_key.Dialect.t;
         family : Lowering_key.family;
@@ -57,6 +65,11 @@ module Refusal = struct
       }
 
   let pp ppf = function
+    | Activation_mismatch { key; bundle } ->
+        Fmt.pf ppf
+          "the key names the %s activation, the bundle was built under %s"
+          (Loop_ir.Loop_numerics.Activation.name key)
+          (Loop_ir.Loop_numerics.Activation.name bundle)
     | Asm_aarch64 r -> Machine_rivet_aarch64_module.Rivet_a64_refusal.pp ppf r
     | Asm_riscv32 r ->
         Machine_rivet_riscv32_mir_module.Rv32_mir_form.Refusal.pp ppf r
@@ -79,6 +92,9 @@ module Refusal = struct
     | Ssa_lowering r -> Ssa_backends.Refusal.pp ppf r
     | Unknown_node n ->
         Fmt.pf ppf "the bundle has no invocation for %a" Node_id.pp n
+    | Unsupported_activation { policy; activation } ->
+        Loop_ir.Loop_numerics.pp_activation_refused ppf
+          (`Unsupported_activation (policy, activation))
     | Unsupported_dialect { dialect; family } ->
         Fmt.pf ppf "family %s is not offered for the %s dialect"
           (Lowering_key.family_name family)

@@ -28,6 +28,12 @@ end
 module Refusal : sig
   (* @alphabetical *)
   type t =
+    | Activation_mismatch of {
+        key : Loop_ir.Loop_numerics.Activation.t;
+        bundle : Loop_ir.Loop_numerics.Activation.t;
+      }
+        (** the key names an activation the bundle was not built under: its
+            programs hold the other tanh *)
     | Asm_aarch64 of Machine_rivet_aarch64_module.Rivet_a64_refusal.t
         (** the AArch64 artifact has no Rivet module *)
     | Asm_riscv32 of Machine_rivet_riscv32_mir_module.Rv32_mir_form.Refusal.t
@@ -61,6 +67,10 @@ module Refusal : sig
         (** the placed kernel has no SSA program: the converter or the lowering
             refused *)
     | Unknown_node of Node_id.t  (** the bundle has no invocation for it *)
+    | Unsupported_activation of {
+        policy : Loop_ir.Loop_numerics.t;
+        activation : Loop_ir.Loop_numerics.Activation.t;
+      }  (** the family's policy does not admit the key's activation *)
     | Unsupported_dialect of {
         dialect : Lowering_key.Dialect.t;
         family : Lowering_key.family;

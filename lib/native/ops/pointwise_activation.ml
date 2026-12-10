@@ -392,9 +392,43 @@ module Gelu = struct
        the naive (exp(2y)-1)/(exp(2y)+1) overflows to inf/inf = nan for large
        positive [y] (observed: x=10000 in the activation fixture), where the
        1/(1+exp(-2y)) form only ever divides a finite numerator by a sum that
-       saturates to 0 or +inf, never producing an indeterminate ratio. *)
-    let pixel (approximate : approximate) x
-        (out : Semantics.position S.index Vec6.t) =
+       saturates to 0 or +inf, never producing an indeterminate ratio.
+
+       Under [Activation_policy.Approximate] the inner tanh is
+       [F32_math]'s [tanh_approx] in the same operations instead: a different
+       function, for a policy that computes every kernel in binary32. Only
+       this tanh changes; standalone [Tanh] has its own formula. *)
+    module Ops = struct
+      type t = S.t
+
+      let const = S.const
+      let add = S.add
+      let sub = S.sub
+      let mul = S.mul
+      let div = S.div
+      let select_lt a b c d = S.select (S.lt a b) c d
+      let select_eq a b c d = S.select (S.eq a b) c d
+
+      (* a symbolic value is rebuilt at each use: no reduction is inside *)
+      let share x = x
+    end
+
+    let tanh_of ~(activation : Activation_policy.t) y =
+      match activation with
+      | Activation_policy.Approximate ->
+          let module A = F32_math.Make (Ops) in
+          A.tanh_approx y
+      | Activation_policy.Reference ->
+          let sigmoid_2y =
+            S.div (S.const 1.)
+              (S.add (S.const 1.)
+                 (S.exp (S.sub (S.const 0.) (S.mul (S.const 2.) y))))
+          in
+          S.sub (S.mul (S.const 2.) sigmoid_2y) (S.const 1.)
+
+    let pixel ?(activation = Activation_policy.Reference)
+        (approximate : approximate) x (out : Semantics.position S.index Vec6.t)
+        =
       let v = S.load x out in
       match approximate with
       | Exact ->
@@ -410,12 +444,7 @@ module Gelu = struct
           let inner =
             S.mul (S.const c0) (S.add v (S.mul (S.const 0.044715) cubic))
           in
-          let sigmoid_2y =
-            S.div (S.const 1.)
-              (S.add (S.const 1.)
-                 (S.exp (S.sub (S.const 0.) (S.mul (S.const 2.) inner))))
-          in
-          let tanh_inner = S.sub (S.mul (S.const 2.) sigmoid_2y) (S.const 1.) in
+          let tanh_inner = tanh_of ~activation inner in
           S.mul (S.mul (S.const 0.5) v) (S.add (S.const 1.) tanh_inner)
   end
 end

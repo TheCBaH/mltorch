@@ -20,8 +20,10 @@ let bias_shape ~weight_shape = Affine_bias.shape ~weight_shape
 
 module Make (S : Semantics.SEMANTICS) = struct
   (* [output] selects which output edge's pixel to build, for multi-output ops
-     (0-based, in [Node.outputs] order). Single-output ops ignore it. *)
-  let pixel (op : op) ~output ~(operand : tensor_ref -> S.input)
+     (0-based, in [Node.outputs] order). Single-output ops ignore it.
+     [activation] is tanh GELU's inner tanh ({!Activation_policy}); every other
+     op ignores it. *)
+  let pixel ?activation (op : op) ~output ~(operand : tensor_ref -> S.input)
       ~(shape_of : tensor_ref -> Vec6.shape)
       ~(fill : float -> Vec6.shape -> S.input)
       (out : Semantics.position S.index Vec6.t) : S.t =
@@ -189,7 +191,7 @@ module Make (S : Semantics.SEMANTICS) = struct
         C.pixel ~value out
     | Gelu { Pointwise.Gelu.x; approximate } ->
         let module C = Pointwise.Gelu.Compute (S) in
-        C.pixel approximate (operand x) out
+        C.pixel ?activation approximate (operand x) out
     | Group_norm { Norm.GroupNorm.params; x; weight; bias } ->
         let module C = Norm.GroupNorm.Compute (S) in
         (* Absent weight = identity scale, absent bias = identity shift,

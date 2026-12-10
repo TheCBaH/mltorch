@@ -488,7 +488,7 @@ let lowering_vocabulary () =
          (fun frontend ->
            List.map
              (fun pipeline ->
-               { K.Ssa_spec.frontend; pipeline; numerics = None })
+               { K.Ssa_spec.default with frontend; pipeline; numerics = None })
              K.Pipeline.all)
          K.Frontend.all)
   in

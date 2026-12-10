@@ -347,6 +347,80 @@ every CI model. The comparison tool exposes the policy as the
 `fp32` word (`loop-c,fp32`), and two fp32 engines are compared exactly by
 default.
 
+## An approximate activation (`act=approx`)
+
+A second axis beside the policy, `Activation_policy.t` (`Approximate |
+Reference`, re-exported as `Loop_numerics.Activation` and restated as
+`Ssa_numerics.Activation`), selects tanh GELU's inner tanh. `Reference`, the
+default, is the expression every engine computed before the axis existed, so no
+bit, identity or golden changes. `Approximate` replaces only that tanh with
+`F32_math.tanh_approx`: clamp to `[-c, c]` (`c = 0x1.c186bep+2`, about 7.02),
+then `y * p(y^2) / q(y^2)`, both cubic in `y^2` with binary32 coefficients
+(fitted by Lawson-weighted least squares on relative error over [0, 7]). About
+19 operations and one division where the reference takes the fast `exp`, a
+reciprocal and its own division. Standalone `Tanh`, exact GELU and every other
+op keep their formulas: their Loop programs are identical under both
+activations (`test/machine_model`).
+
+The axis is admitted only where every kernel is binary32: `Fp32_ordered` and
+`Fp32_contracted` (`Loop_numerics.check_activation`, typed
+`Unsupported_activation`). A mixed policy would round the approximation's
+operations at binary64 in its scalar kernels and binary32 in its vector ones,
+two functions under one name. The bundle carries the activation
+(`Loop_bundle.t.activation`, chosen at `Loop_bundle.build`); `Loop_bundle_c`,
+`Loop_bundle_wasm` and `Mir_model.prepare` refuse a bundle whose activation its
+policy does not admit, and the run identity gains `act=approx` (absent for the
+reference, so existing identities are unchanged), as does the Wasm manifest's
+policy line. In a lowering key it is the `approx` segment of a Loop or SSA spec
+(`c:loop/fp32_ordered/approx`). The CLI is `--activation=approx` on
+`loop_c_pt2`, `loop_wasm_pt2`, `machine_rivet_coral_model` and
+`native_graph lower`.
+
+There is no expression primitive. GELU's `Compute` picks the tanh when the
+expression is built, and the approximation is written over `F32_math.OPS` with
+ordinary constants, arithmetic and `select`, so every engine (the Loop
+interpreter, C, Wasm, JavaScript, SSA, Machine IR) computes the same binary32
+sequence with no emitter change, and the reference expression is untouched by
+construction. The cost: with no binding in the expression language, the
+clamped argument's subtree is repeated at each use (about forty copies), each
+over its own loads. A C compiler's CSE folds them. The SSA plan shares only
+scalar loads, and only after vectorizing, so the copies reached Machine IR
+intact (78,013 RTL cycles at 2x160 against the reference's 11,901).
+`Mir_model` therefore shares the loads of an approximate bundle's lowered
+program, then runs the pure CSE, before the plan (`share_first`): exact, and
+confined to approximate bundles so no reference program or cycle count moves.
+The SSA-to-C/Wasm/JavaScript routes and the Loop Wasm and JavaScript emitters
+do not get it.
+
+Bounds, exhaustive over all 2^32 inputs (`make f32.exhaustive`, which prints
+the approximation as C and checks every input, about 50 s): within 1.586e-6
+(2^-19.27) absolute and relative, the maximum at the clamp; odd bitwise; never
+above 1 in magnitude, exactly +-1 from the clamp on; NaN to NaN. It is not
+monotone: 7,420,463 adjacent decreases, the largest 4.768e-7 (8 ulps below 1,
+near 3.2). The reference path is monotone and within 1.786e-7 absolute (its
+relative error is large only near zero, 1.667 at 0x1.800002p-25, where `2 *
+sigmoid(2y) - 1` cancels). Frozen as 1.6e-6 and 4.8e-7; `test/f32_math`
+samples them on every run (a stride of the line, the clamp, the worst
+decrease) and its special values (`-0`, the smallest subnormal, the clamp's
+predecessor, infinities, NaN). Plain `tanh` without the clamp fails both.
+
+Checked bitwise against a policy oracle written by hand from
+`F32_math.Value.tanh_approx` and GELU's operation order (so a bundle that kept
+the reference tanh, or an engine that reordered the sequence, differs): generic
+Machine IR, AArch64 and x86-64 processes, RV32 under qemu (scalar and Zve32f),
+MPACT and the Coral RTL core, ordered and contracted. The same check against
+the reference meaning differs, in the suite. On the fixtures' inputs (-12 to 12)
+tanh GELU times a second input (|up| <= 12) moves by at most 2.29e-5 from the
+binary32 reference activation.
+
+On the Coral RTL core (Zve32f, LMUL 4, `rtl_test.ml`) tanh GELU's kernel goes
+from 11,901 / 3,098 / 1,517 cycles (2x160 / 1x67 / 1x33) to 7,366 / 1,870 /
+992: 16,516 to 10,228 summed, 1.6x. The 7,000 the approximation was meant to
+reach is not met. The approximate kernel has not been profiled by
+instruction; the reference kernel's profile (see the Coral codegen record:
+the division, group spills, selects as five instructions) names the
+overheads it still shares.
+
 ## Limits
 
 GPU execution, threading, dynamic shapes and general scan parallelization are

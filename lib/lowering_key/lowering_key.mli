@@ -83,13 +83,20 @@ module Loop_spec : sig
             duplicates ({!make} normalises) *)
     numerics : Loop_ir.Loop_numerics.t option;
         (** [None]: the family's own default (what its driver runs) *)
+    activation : Loop_ir.Loop_numerics.Activation.t;
+        (** tanh GELU's inner tanh: the segment [approx], or nothing for the
+            default [Reference]. The bundle shown must have been built under it.
+        *)
   }
 
   val make :
-    ?numerics:Loop_ir.Loop_numerics.t -> Loop_ir.Loop_opt.Pass.t list -> t
+    ?numerics:Loop_ir.Loop_numerics.t ->
+    ?activation:Loop_ir.Loop_numerics.Activation.t ->
+    Loop_ir.Loop_opt.Pass.t list ->
+    t
 
   val default : t
-  (** every pass, the family's default numerics *)
+  (** every pass, the family's default numerics, the reference activation *)
 end
 
 module Ssa_spec : sig
@@ -98,10 +105,11 @@ module Ssa_spec : sig
     pipeline : Pipeline.t;
     numerics : Loop_ir.Loop_numerics.t option;
         (** meaningful for [Planned]; [None] is the family's default *)
+    activation : Loop_ir.Loop_numerics.Activation.t;  (** as {!Loop_spec}'s *)
   }
 
   val default : t
-  (** [Structured], [Planned], default numerics *)
+  (** [Structured], [Planned], default numerics, the reference activation *)
 end
 
 module Route : sig

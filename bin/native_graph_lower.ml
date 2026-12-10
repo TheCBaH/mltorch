@@ -65,6 +65,33 @@ let compare_arg =
   Arg.(
     value & opt (some variant_conv) None & info [ "compare" ] ~doc ~docv:"SPEC")
 
+let activation_arg =
+  let doc =
+    "Build the bundle with tanh GELU's inner tanh as $(docv) says: $(b,approx) \
+     or $(b,reference). Without it, the activation $(b,--artifact) names (its \
+     $(b,approx) segment)."
+  in
+  Arg.(
+    value
+    & opt
+        (some
+           (enum
+              (List.map
+                 (fun a -> (Activation_policy.name a, a))
+                 Activation_policy.all)))
+        None
+    & info [ "activation" ] ~doc ~docv:"ACTIVATION")
+
+(* The activation a key names: its route's spec's, or the reference one. *)
+let key_activation : Key.variant -> Activation_policy.t = function
+  | Key.C r | Key.Js r | Key.Wat r -> (
+      match r with
+      | Key.Route.Loop s -> s.Key.Loop_spec.activation
+      | Key.Route.Ssa s -> s.Key.Ssa_spec.activation)
+  | Key.Loop s -> s.Key.Loop_spec.activation
+  | Key.Ssa s -> s.Key.Ssa_spec.activation
+  | Key.Asm _ | Key.Coral _ | Key.Machine_ir _ -> Activation_policy.Reference
+
 let list_arg =
   let doc =
     "Print the node's invocation and whether each family's default emits or \
@@ -87,14 +114,16 @@ let text_of dialect variant bundle node =
   | Artifact.Text { text; _ } -> Ok (a, text)
   | Artifact.Refused r -> Error r
 
-let list_node dialect (inv : Loop_ir.Loop_bundle.invocation) =
+let list_node dialect ~activation (inv : Loop_ir.Loop_bundle.invocation) =
   Fmt.pr "node %a: %d outputs, %d edges, %d synthetics@." Graph_ir.Node_id.pp
     inv.node (List.length inv.outputs) (List.length inv.edges)
     (List.length inv.synthetics);
   List.iter
     (fun family ->
       let v = Key.default family in
-      let a = Lowering_view.of_invocation ~dialect ~granted:nobody inv v in
+      let a =
+        Lowering_view.of_invocation ~dialect ~activation ~granted:nobody inv v
+      in
       match a.Artifact.body with
       | Artifact.Text { text; _ } ->
           Fmt.pr "%-10s emits %d lines@." (Key.name v)
@@ -103,12 +132,18 @@ let list_node dialect (inv : Loop_ir.Loop_bundle.invocation) =
           Fmt.pr "%-10s refused: %a@." (Key.name v) Artifact.Refusal.pp r)
     Key.families
 
-let lower model limits dialect node artifact compare list :
+let lower model limits dialect node artifact compare activation list :
     (unit, string) result =
   let* bytes = Native_graph_visualize.read_bounded limits model in
+  let activation =
+    match (activation, artifact) with
+    | Some a, _ -> a
+    | None, Some v -> key_activation v
+    | None, None -> Activation_policy.Reference
+  in
   let* bundle =
     to_cli Me_export.pp_error
-      (Me_export.canonical_bundle ~dialect ~limits
+      (Me_export.canonical_bundle_with ~activation ~dialect ~limits
          ~options:
            {
              Me_export.Options.stages = Me_session.Capability.all_stages;
@@ -131,7 +166,8 @@ let lower model limits dialect node artifact compare list :
     | None ->
         Error (Fmt.str "no invocation for node %a" Graph_ir.Node_id.pp node)
   in
-  if list then Ok (list_node dialect inv)
+  if list then
+    Ok (list_node dialect ~activation:bundle.Loop_ir.Loop_bundle.activation inv)
   else
     match (artifact, compare) with
     | None, _ -> Error "--artifact is required unless --list"
@@ -158,4 +194,4 @@ let lower_cmd =
   Cmd.v (Cmd.info "lower" ~doc)
     Term.(
       const lower $ model_arg $ limits_arg $ dialect_arg $ node_arg
-      $ artifact_arg $ compare_arg $ list_arg)
+      $ artifact_arg $ compare_arg $ activation_arg $ list_arg)

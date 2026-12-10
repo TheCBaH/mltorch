@@ -104,6 +104,9 @@ type t = {
       (** graph inputs, [Input.Constant] kind, used *)
   outputs : Tensor_id.t list;  (** [graph.Graph.outputs] *)
   invocations : invocation list;  (** schedule order *)
+  activation : Activation_policy.t;
+      (** tanh GELU's inner tanh in every program: a consumer that runs the
+          bundle under a numerical policy checks the policy admits it *)
 }
 
 val default_config : Storage_script.Config.t
@@ -118,6 +121,7 @@ val build_with :
   ?config:Storage_script.Config.t ->
   ?plan:Storage_plan.t ->
   ?granted:(Node_id.t -> bool) ->
+  ?activation:Activation_policy.t ->
   'op Graph.t ->
   (t, 'err generic_error) Err.t
 (** {!build} for any dialect. [~dialect] is mandatory so the function stays
@@ -129,16 +133,18 @@ val build :
   ?config:Storage_script.Config.t ->
   ?plan:Storage_plan.t ->
   ?granted:(Node_id.t -> bool) ->
+  ?activation:Activation_policy.t ->
   graph ->
   (t, error) Err.t
 (** [build_with ~dialect:Loop_dialect.native] over the graph with its bfloat16
     narrowing copies folded into their producers ({!Fold_narrowing_copy}), with
-    the error row it always had. The bundle's [graph] is the folded one; its
-    inputs, outputs and every surviving node keep their ids. A [plan] must be
-    witnessed against the folded graph's script. [config] defaults to [Separate]
-    layout with constants and inputs both [Copied] -- the simplest fully-owned
-    corner of the storage contract (no caller lifetime obligations to track
-    yet). *)
+    the error row it always had. [activation] ({!Activation_policy.Reference} by
+    default) is tanh GELU's inner tanh in every program and is recorded in the
+    bundle. The bundle's [graph] is the folded one; its inputs, outputs and
+    every surviving node keep their ids. A [plan] must be witnessed against the
+    folded graph's script. [config] defaults to [Separate] layout with constants
+    and inputs both [Copied] -- the simplest fully-owned corner of the storage
+    contract (no caller lifetime obligations to track yet). *)
 
 (** [granted] (default: none) names the nodes whose body the caller replaces: a
     node no Loop body realizes ({!Loop_dialect.field-granted_only}, an attention

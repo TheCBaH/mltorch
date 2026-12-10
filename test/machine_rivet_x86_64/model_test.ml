@@ -199,3 +199,34 @@ let%expect_test "binary32 sequences as processes" =
     softmax over H, W=32, vector scanned (1 invocations): bitwise
     tanh gelu mul 1x67, vector scanned (2 invocations): bitwise
     tanh gelu mul bf16 1x33, vector scanned (2 invocations): bitwise |}]
+
+(* The approximate activation as processes: tanh GELU bitwise the
+   hand-written policy oracle, scalar and SSE2, ordered and contracted. *)
+let%expect_test "the approximate activation as processes" =
+  let module A = Machine_model_test.Approx_fixtures in
+  List.iter
+    (fun (label, pipeline) ->
+      List.iter
+        (fun (name, g) ->
+          A.check ~route ~pipeline (Fmt.str "%s, %s" name label, g))
+        A.fixtures)
+    [
+      ( "fp32_ordered scalar",
+        A.pipeline Ssa_ir.Ssa_numerics.Fp32_ordered Ssa_ir.Ssa_target.scalar );
+      ( "fp32_ordered neon128",
+        A.pipeline Ssa_ir.Ssa_numerics.Fp32_ordered Ssa_ir.Ssa_target.neon128 );
+      ( "fp32_contracted neon128",
+        A.pipeline Ssa_ir.Ssa_numerics.Fp32_contracted Ssa_ir.Ssa_target.neon128
+      );
+    ];
+  [%expect
+    {|
+    tanh gelu mul 2x160, fp32_ordered scalar, approx (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_ordered scalar, approx (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_ordered scalar, approx (2 invocations): bitwise
+    tanh gelu mul 2x160, fp32_ordered neon128, approx (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_ordered neon128, approx (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_ordered neon128, approx (2 invocations): bitwise
+    tanh gelu mul 2x160, fp32_contracted neon128, approx (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_contracted neon128, approx (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_contracted neon128, approx (2 invocations): bitwise |}]

@@ -146,3 +146,26 @@ let%expect_test "the numerical policies are the Loop planner's" =
     same policies, in order: true
     erf32 agrees: true
     fma32 agrees: true |}]
+
+let%expect_test "the activation axis is the Loop planner's" =
+  let pairs =
+    List.combine Ssa_numerics.Activation.all Loop_numerics.Activation.all
+  in
+  let rows =
+    List.concat_map
+      (fun (sa, la) ->
+        List.map2
+          (fun s l ->
+            ( Ssa_numerics.Activation.name sa = Loop_numerics.Activation.name la,
+              Ssa_numerics.identity ~activation:sa s
+              = Loop_numerics.identity ~activation:la l,
+              Result.is_ok (Err.payload (Ssa_numerics.check_activation s sa))
+              = Result.is_ok (Err.payload (Loop_numerics.check_activation l la))
+            ))
+          Ssa_numerics.all Loop_numerics.all)
+      pairs
+  in
+  Fmt.pr "same names, identities and admission: %b (%d rows)@."
+    (List.for_all (fun r -> r = (true, true, true)) rows)
+    (List.length rows);
+  [%expect {| same names, identities and admission: true (10 rows) |}]

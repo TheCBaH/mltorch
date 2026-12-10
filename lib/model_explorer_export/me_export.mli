@@ -177,6 +177,16 @@ val canonical_bundle :
     (the one the session's Native4D stage shows). A graph outside the Native4D
     domain fails with [`Native4d]. *)
 
+val canonical_bundle_with :
+  activation:Activation_policy.t ->
+  dialect:Lowering_key.Dialect.t ->
+  limits:Me_limits.Limits.t ->
+  options:Options.t ->
+  bytes:string ->
+  (Loop_ir.Loop_bundle.t, [> error ]) Err.t
+(** {!canonical_bundle} with tanh GELU's inner tanh as [activation] says: what
+    the inspector shows for a key naming the approximate activation. *)
+
 val encode_bounded :
   max_bytes:int -> 'a Jsont.t -> 'a -> (string, [> error ]) Err.t
 (** Encode through a writer that refuses to grow past [max_bytes], failing with

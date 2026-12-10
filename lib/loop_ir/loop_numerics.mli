@@ -60,10 +60,35 @@ val contraction_permitted : t -> bool
 
 val reassociation_permitted : t -> bool
 
-val identity : t -> string
+(** Which tanh tanh GELU computes: the policy's activation axis
+    ({!Activation_policy}). [Approximate] is admitted only with a policy under
+    which every kernel is binary32 or a typed refusal ([Fp32_ordered],
+    [Fp32_contracted]): no kernel then computes the approximation in binary64,
+    which would be a different function again. *)
+module Activation : sig
+  (* @alphabetical *)
+  type t = Activation_policy.t = Approximate | Reference
+
+  val all : t list
+  val name : t -> string
+  val of_name : string -> t option
+end
+
+type activation_refused = [ `Unsupported_activation of t * Activation.t ]
+
+val pp_activation_refused : Format.formatter -> [< activation_refused ] -> unit
+
+val check_activation :
+  t -> Activation.t -> (Activation.t, [> activation_refused ]) Err.t
+(** [Reference] under every policy; [Approximate] under [Fp32_ordered] and
+    [Fp32_contracted] only. *)
+
+val identity : ?activation:Activation.t -> t -> string
 (** A stable text for artifact identity and manifests: policy name, the
     permissions it grants, and the working precision of the kernels it
-    vectorizes. Different policies never share one. *)
+    vectorizes, then [act=approx] under the approximate activation (the
+    reference one adds nothing, so every earlier identity stands). Different
+    policies never share one. *)
 
 (** The executors that can be asked to run a policy. *)
 module Backend : sig

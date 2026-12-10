@@ -46,6 +46,7 @@ type error =
   | W.error
   | Loop_wasm.error
   | Wasm_check.error
+  | Loop_numerics.activation_refused
   | `Kernel_refused of string
   | `Memory_over_policy of int64
   | `Missing_signature of Tensor_id.t
@@ -56,6 +57,8 @@ let pp_error ppf : [< error ] -> unit = function
   | #W.error as e -> W.pp_error ppf e
   | #Loop_wasm.error as e -> Loop_wasm.pp_error ppf e
   | #Wasm_check.error as e -> Wasm_check.pp_error ppf e
+  | #Loop_numerics.activation_refused as e ->
+      Loop_numerics.pp_activation_refused ppf e
   | `Kernel_refused m -> Format.fprintf ppf "a kernel was refused: %s" m
   | `Memory_over_policy n ->
       Format.fprintf ppf "%Ld bytes exceed the 2 GiB memory policy" n
@@ -231,6 +234,8 @@ let align n a = Int64.mul (Int64.div (Int64.add n (Int64.sub a 1L)) a) a
 let build ?vector ?(numerics = Loop_numerics.Reference_f64) ?kernel
     (b : Loop_bundle.t) : (t, error) Err.t =
   let open Err.Syntax in
+  let activation = b.Loop_bundle.activation in
+  let* _ = Loop_numerics.check_activation numerics activation in
   let g = b.Loop_bundle.graph in
   let sigs ids =
     Err.List.map
@@ -365,7 +370,7 @@ let build ?vector ?(numerics = Loop_numerics.Reference_f64) ?kernel
             {
               Wasm.Custom.name = "manifest";
               payload =
-                L.manifest ~numerics
+                L.manifest ~numerics ~activation
                   ~precisions:
                     (List.sort_uniq compare
                        (List.map (fun k -> k.Loop_wasm.precision) all_kernels))

@@ -43,6 +43,7 @@ type t = {
 }
 
 val load :
+  ?activation:Activation_policy.t ->
   Dialect.t ->
   config:Storage_script.Config.t ->
   Pt2_archive.t ->
@@ -50,4 +51,6 @@ val load :
 (** Native: the lowered archive. Native4D: the canonical passes, then the
     four-axis lowering, whose deferred constants are materialized from the
     archive and merged over the materialized ones with the destination store's
-    precedence, as {!Native4d.Lower.evaluate} does. *)
+    precedence, as {!Native4d.Lower.evaluate} does. [activation] is the bundle's
+    ({!Loop_ir.Loop_bundle.build}); the reference evaluator always computes the
+    reference tanh. *)

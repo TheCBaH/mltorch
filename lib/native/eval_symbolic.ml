@@ -593,7 +593,8 @@ let run ?(limits = Kernel.Limits.default) (g : graph) : Stage_program.t =
   let fill, consts = fresh_fill g in
   let _env, rev_stages, rev_stages_i64 =
     List.fold_left
-      (fun acc node -> process_node ~limits ~fill ~pixel:E.pixel g acc node)
+      (fun acc node ->
+        process_node ~limits ~fill ~pixel:(E.pixel ?activation:None) g acc node)
       (g.Graph.tensors, [], []) g.Graph.nodes
   in
   let inputs, input_kinds = stage_sources g in
@@ -618,12 +619,13 @@ let run ?(limits = Kernel.Limits.default) (g : graph) : Stage_program.t =
    carries that classification into the one-node program. [outputs] is the
    node's full output list -- [Loop_node_program.lower] (design §4.3) is what
    later narrows to one [Output_ordinal.t] via [~outputs:[oid]]. *)
-let node_program ?(limits = Kernel.Limits.default) (g : graph) (node : node) :
-    Stage_program.t =
+let node_program ?(limits = Kernel.Limits.default) ?activation (g : graph)
+    (node : node) : Stage_program.t =
   let module E = Eval_op.Make (Symbolic) in
   let fill, consts = fresh_fill g in
   let _env, rev_stages, rev_stages_i64 =
-    process_node ~limits ~fill ~pixel:E.pixel g (g.Graph.tensors, [], []) node
+    process_node ~limits ~fill ~pixel:(E.pixel ?activation) g
+      (g.Graph.tensors, [], []) node
   in
   (* An operand read twice ([Mul x x]) is one input: the program's boundary
      names each tensor once. *)

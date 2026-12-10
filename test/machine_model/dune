@@ -10,6 +10,7 @@
   core
   err_trace.err
   expr
+  f32_math
   fmt
   loop_c_exec
   loop_ir

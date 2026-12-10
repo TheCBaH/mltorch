@@ -94,13 +94,15 @@ let kernel_of_program ?(limits = Kernel.Limits.default)
     ~select:(Tensor_id.Set.singleton oid)
     ~outputs:[ oid ] program
 
-let kernel ?(limits = Kernel.Limits.default) (g : Graph_ir.graph)
+let kernel ?(limits = Kernel.Limits.default) ?activation (g : Graph_ir.graph)
     (node : Graph_ir.node) ~(output : Output_ordinal.t) :
     (Kernel.t, Kernel_adapt.error) Err.t =
   let oid =
     List.assoc output (Output_ordinal.indexed node.Graph_ir.Node.outputs)
   in
-  kernel_of_program ~limits (Eval_symbolic.node_program ~limits g node) ~oid
+  kernel_of_program ~limits
+    (Eval_symbolic.node_program ~limits ?activation g node)
+    ~oid
 
 let lower_placed_of_program ?(limits = Kernel.Limits.default)
     ?(passes = Loop_opt.passes) (program : Stage_program.t) ~(oid : Tensor_id.t)
@@ -115,14 +117,15 @@ let lower_placed_of_program ?(limits = Kernel.Limits.default)
   |> Err.map_error (fun e -> `Lower e)
 
 let lower_placed ?(limits = Kernel.Limits.default) ?(passes = Loop_opt.passes)
-    (g : Graph_ir.graph) (node : Graph_ir.node) ~(output : Output_ordinal.t) :
-    (Fusion_plan.t * Loop_program.t, error) Err.t =
+    ?activation (g : Graph_ir.graph) (node : Graph_ir.node)
+    ~(output : Output_ordinal.t) : (Fusion_plan.t * Loop_program.t, error) Err.t
+    =
   let oid =
     List.assoc output (Output_ordinal.indexed node.Graph_ir.Node.outputs)
   in
   lower_placed_of_program ~limits ~passes
-    (Eval_symbolic.node_program ~limits g node)
+    (Eval_symbolic.node_program ~limits ?activation g node)
     ~oid
 
-let lower ?limits ?passes g node ~output =
-  Err.map snd (lower_placed ?limits ?passes g node ~output)
+let lower ?limits ?passes ?activation g node ~output =
+  Err.map snd (lower_placed ?limits ?passes ?activation g node ~output)

@@ -49,8 +49,37 @@ let reassociation_permitted = function
   | Fp32_contracted | Fp32_ordered | Reference_f64 | Simd_fp32_ordered -> false
   | Simd_fp32_relaxed -> true
 
-let identity p =
-  Printf.sprintf "numerics=%s vectorized=%s other=%s fma=%s reassociation=%s"
+module Activation = struct
+  type t = Activation_policy.t = Approximate | Reference
+
+  let all = Activation_policy.all
+  let name = Activation_policy.name
+  let of_name = Activation_policy.of_name
+end
+
+type activation_refused = [ `Unsupported_activation of t * Activation.t ]
+
+let pp_activation_refused ppf : [< activation_refused ] -> unit = function
+  | `Unsupported_activation (p, a) ->
+      Format.fprintf ppf
+        "the %s policy does not run the %s activation: it is admitted only \
+         where every kernel is binary32"
+        (name p) (Activation.name a)
+
+let check_activation p a =
+  match (p, a) with
+  | _, Activation.Reference | (Fp32_contracted | Fp32_ordered), _ ->
+      Err.return a
+  | ( (Reference_f64 | Simd_fp32_ordered | Simd_fp32_relaxed),
+      Activation.Approximate ) ->
+      Err.fail (`Unsupported_activation (p, a))
+
+let activation_suffix = function
+  | Activation.Approximate -> " act=" ^ Activation.name Activation.Approximate
+  | Activation.Reference -> ""
+
+let identity ?(activation = Activation.Reference) p =
+  Printf.sprintf "numerics=%s vectorized=%s other=%s fma=%s reassociation=%s%s"
     (name p)
     (Precision.name
        (match p with
@@ -64,6 +93,7 @@ let identity p =
        | Reference_f64 | Simd_fp32_ordered | Simd_fp32_relaxed -> Precision.F64))
     (Contraction.name (contraction p))
     (if reassociation_permitted p then "permitted" else "none")
+    (activation_suffix activation)
 
 module Backend = struct
   type t = C | Interpreter | Javascript | Machine | Wasm

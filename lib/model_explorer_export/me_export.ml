@@ -372,12 +372,12 @@ let canonical ~limits ~(options : Options.t) ~bytes =
     (Native_interp.transform_lowered ~constants lowered
        ~passes:(passes ~fold:options.Options.fold))
 
-let canonical_bundle ~dialect ~limits ~options ~bytes =
+let canonical_bundle_with ~activation ~dialect ~limits ~options ~bytes =
   let* transformed = canonical ~limits ~options ~bytes in
   let (Native_interp.Transformed t) = transformed in
   match dialect with
   | Lowering_key.Dialect.Native ->
-      wrap (fun e -> `Bundle e) (Loop_ir.Loop_bundle.build t.graph)
+      wrap (fun e -> `Bundle e) (Loop_ir.Loop_bundle.build ~activation t.graph)
   | Lowering_key.Dialect.Native4d ->
       (* The session projects the same conversion, from the same canonical
          graph, so a node id here is the one its Native4D view shows. *)
@@ -391,7 +391,10 @@ let canonical_bundle ~dialect ~limits ~options ~bytes =
       in
       wrap
         (fun e -> `Native4d_bundle e)
-        (Loop_native4d.build (Native4d.Lower.graph r))
+        (Loop_native4d.build ~activation (Native4d.Lower.graph r))
+
+let canonical_bundle =
+  canonical_bundle_with ~activation:Activation_policy.Reference
 
 let detail ~limits ~(options : Options.t) ~key ~bytes =
   let* transformed = canonical ~limits ~options ~bytes in

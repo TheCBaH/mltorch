@@ -446,3 +446,38 @@ let%expect_test "an attention under qemu is refused" =
     (fun () -> g);
   [%expect
     {| sdpa bf16 16x32 d32: refused: invocation 0 (n0): attention attend.b1.h1.q16.k32.d32.sq0_0_32_1.sk0_0_32_1.sv0_0_32_1.so0_0_32_1.nomask.x3e3504f3.n32: an attention has no realization on this route |}]
+
+(* The approximate activation under qemu: tanh GELU bitwise the hand-written
+   policy oracle, RV32IMF scalar and Zve32f, ordered and contracted. *)
+let%expect_test "the approximate activation under qemu" =
+  let module A = Machine_model_test.Approx_fixtures in
+  List.iter
+    (fun (label, route, pipeline) ->
+      List.iter
+        (fun (name, g) ->
+          A.check ~route ~pipeline (Fmt.str "%s, %s" name label, g))
+        A.fixtures)
+    [
+      ( "fp32_ordered scalar",
+        R.route (),
+        A.pipeline Ssa_ir.Ssa_numerics.Fp32_ordered Ssa_ir.Ssa_target.scalar );
+      ( "fp32_contracted scalar",
+        R.route (),
+        A.pipeline Ssa_ir.Ssa_numerics.Fp32_contracted Ssa_ir.Ssa_target.scalar
+      );
+      ( "fp32_ordered zve32f128",
+        R.route ~cpu:(cpu 128) (),
+        A.pipeline Ssa_ir.Ssa_numerics.Fp32_ordered Ssa_ir.Ssa_target.zve32f128
+      );
+    ];
+  [%expect
+    {|
+    tanh gelu mul 2x160, fp32_ordered scalar, approx (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_ordered scalar, approx (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_ordered scalar, approx (2 invocations): bitwise
+    tanh gelu mul 2x160, fp32_contracted scalar, approx (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_contracted scalar, approx (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_contracted scalar, approx (2 invocations): bitwise
+    tanh gelu mul 2x160, fp32_ordered zve32f128, approx (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_ordered zve32f128, approx (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_ordered zve32f128, approx (2 invocations): bitwise |}]

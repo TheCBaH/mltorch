@@ -24,10 +24,12 @@ type ('op, 'err) t = {
   is_region_authored : 'op -> bool;
   node_program :
     limits:Kernel.Limits.t ->
+    activation:Activation_policy.t ->
     'op Graph_common.Graph.t ->
     'op Graph_common.Node.t ->
     Stage_program.t;
-      (** The one-node program over the node's own operands. *)
+      (** The one-node program over the node's own operands, tanh GELU's inner
+          tanh as [activation] says. *)
   region_group :
     limits:Kernel.Limits.t ->
     op:'op ->

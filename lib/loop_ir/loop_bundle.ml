@@ -107,6 +107,7 @@ type t = {
   constants : Tensor_id.t list;
   outputs : Tensor_id.t list;
   invocations : invocation list;
+  activation : Activation_policy.t;
 }
 
 (* Every [(node, Output.t)] the schedule actually
@@ -358,7 +359,8 @@ let granted_stub ~limits (g : _ Graph.t) ~operands ~oid =
 
 let build_with ~(dialect : (_, _) Loop_dialect.t)
     ?(limits = Kernel.Limits.default) ?(config = default_config) ?plan
-    ?(granted = fun _ -> false) (g : _ Graph.t) =
+    ?(granted = fun _ -> false) ?(activation = Activation_policy.Reference)
+    (g : _ Graph.t) =
   let open Err.Syntax in
   let* script =
     dialect.Loop_dialect.storage_script
@@ -418,7 +420,7 @@ let build_with ~(dialect : (_, _) Loop_dialect.t)
                 else Err.fail (`Ungranted node.Node.id)
             | None ->
                 Loop_node_program.lower_placed_of_program ~limits
-                  (dialect.Loop_dialect.node_program ~limits g node)
+                  (dialect.Loop_dialect.node_program ~limits ~activation g node)
                   ~oid
                 |> Err.map_error (fun e -> (e :> _ generic_error))
           in
@@ -446,14 +448,17 @@ let build_with ~(dialect : (_, _) Loop_dialect.t)
     constants;
     outputs = g.Graph.outputs;
     invocations;
+    activation;
   }
 
 (* The Native public contract: [build]'s error row is unchanged, so the generic
    arms map back to the [Eval_direct.error] ones they replaced. *)
 (* A narrowing copy whose producer can store bfloat16 itself is folded into
    it first ([Fold_narrowing_copy]): the same bits, one invocation fewer. *)
-let build ?limits ?config ?plan ?granted (g : graph) : (t, error) Err.t =
+let build ?limits ?config ?plan ?granted ?activation (g : graph) :
+    (t, error) Err.t =
   build_with ~dialect:Loop_dialect.native ?limits ?config ?plan ?granted
+    ?activation
     (Fold_narrowing_copy.apply g)
   |> Err.map_error ~pos:__POS__ (function
     | #Arena_plan.error as e -> (e :> error)
