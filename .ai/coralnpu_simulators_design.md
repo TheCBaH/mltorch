@@ -840,6 +840,21 @@ Release v0.0.10 changes the RTL's memory system, not the programs' results:
 see the estimate record. Its manifest adds `zvfbfwma` to the vector and matrix
 configurations; configuration IDs changed with the provenance.
 
+Release v0.0.12 adds 1 GiB of simulated DDR at `0x80000000`: five more
+configurations (`mpact-v2-ddr`, `mpact-m3-ddr`, `mpact-m4-ddr` and DDR builds
+of the RVV highmem and VME RTL cores), with their own fixtures, all run here.
+`ddr_htif` and `ddr_htif_tcm1m` put the HTIF packet, buffers and file name
+in DDR. They read 16 bytes of stdin and round-trip a 4 KiB file through the
+working directory, so the runner gives every fixture a scratch directory and
+these two the input `ddr-tests.sh` gives them, and checks the file's size.
+With no stdin they stop at their third step (`CORAL_DDR_HTIF_FAIL s=3`).
+They run without the trailing `B` that asks for the bounds checks: on MPACT
+a write whose buffer crosses the end of DDR is not refused but performed,
+16 bytes of it read from past the top as zeros (`s=12`); only the RTL
+testbench validates HTIF buffer ranges. Results are unchanged; RTL cycle counts move by under 1%, apart from the
+core's own RVV copies and writes on the subsystem, which gain a fixed 19 to
+53 cycles each (`coralnpu_dma/dma.t`).
+
 ## Compute checks on MPACT
 
 Cycle reports belong to the RTL suites; the compute checks run on both.
@@ -858,11 +873,10 @@ a line of its own is dropped by the script. Result lines (bitwise, DIFFERS,
 exact) are the RTL suites'. A new cycle report in an RTL suite must use one of
 the two forms, or the derived goldens stop matching.
 
-One known divergence, expected by a rule in `derive.sh` so that it turns red
-when MPACT agrees: the matrix engine's paired bfloat16 `linear` products
-differ in 1 of 288 and 50 of 4096 outputs, all at the float32 overflow edge.
-The RTL and the descriptor's reference (round to odd, which saturates) give
-the largest finite value, MPACT gives infinity (also with the v0.0.9
-simulator). The matching `bmm` cases are bitwise. The write-up for the
-simulator's maintainers, with a reproducing operand pair, is kept outside the
-tracked record.
+Up to v0.0.11 the matrix engine's paired bfloat16 `linear` products differed
+on MPACT in 1 of 288 and 50 of 4096 outputs, all at the float32 overflow edge:
+the RTL and the descriptor's reference (round to odd, which saturates) give
+the largest finite value, MPACT gave infinity. `derive.sh` expected the
+divergence with a rule of its own, so that it turned red when MPACT agreed.
+v0.0.12 saturates MPACT's accumulate as the RTL does, the cases are bitwise,
+and the rule is gone: every result line is now the RTL suite's.

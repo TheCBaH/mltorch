@@ -46,16 +46,16 @@ let%expect_test "scalar and Zve32f on the RTL vector core" =
     {|
     relu then add over C=32, scalar (2 invocations): bitwise
     relu then add over C=32, zve32f128 (2 invocations): bitwise
-      cycles 7452 -> 1601 (4.65x), instructions 4456 -> 1141 (3.91x)
+      cycles 7452 -> 1599 (4.66x), instructions 4456 -> 1141 (3.91x)
     softmax over H, W=32, scalar (1 invocations): bitwise
     softmax over H, W=32, zve32f128 (1 invocations): bitwise
-      cycles 209854 -> 209854 (1.00x), instructions 117816 -> 117816 (1.00x)
+      cycles 209850 -> 209850 (1.00x), instructions 117816 -> 117816 (1.00x)
     layer_norm over H, W=32, scalar (1 invocations): bitwise
     layer_norm over H, W=32, zve32f128 (1 invocations): bitwise
-      cycles 42125 -> 42125 (1.00x), instructions 21237 -> 21237 (1.00x)
+      cycles 42118 -> 42118 (1.00x), instructions 21237 -> 21237 (1.00x)
     conv, batch norm, relu to C=32, scalar (3 invocations): bitwise
     conv, batch norm, relu to C=32, zve32f128 (3 invocations): bitwise
-      cycles 183499 -> 23709 (7.74x), instructions 137815 -> 20356 (6.77x)
+      cycles 183499 -> 23699 (7.74x), instructions 137815 -> 20356 (6.77x)
     residual add 2x160, scalar (1 invocations): bitwise
     residual add 2x160, zve32f128 (1 invocations): bitwise
       cycles 5850 -> 868 (6.74x), instructions 3594 -> 689 (5.22x)
@@ -67,13 +67,13 @@ let%expect_test "scalar and Zve32f on the RTL vector core" =
       cycles 659 -> 186 (3.54x), instructions 402 -> 127 (3.17x)
     rms norm 2x160, scalar (1 invocations): bitwise
     rms norm 2x160, zve32f128 (1 invocations): bitwise
-      cycles 11771 -> 3564 (3.30x), instructions 6524 -> 1597 (4.09x)
+      cycles 11765 -> 3556 (3.31x), instructions 6524 -> 1597 (4.09x)
     rms norm 1x67, scalar (1 invocations): bitwise
     rms norm 1x67, zve32f128 (1 invocations): bitwise
-      cycles 2571 -> 963 (2.67x), instructions 1412 -> 456 (3.10x)
+      cycles 2569 -> 961 (2.67x), instructions 1412 -> 456 (3.10x)
     rms norm 1x33, scalar (1 invocations): bitwise
     rms norm 1x33, zve32f128 (1 invocations): bitwise
-      cycles 1347 -> 568 (2.37x), instructions 732 -> 271 (2.70x)
+      cycles 1345 -> 566 (2.38x), instructions 732 -> 271 (2.70x)
     tanh gelu mul 2x160, scalar (2 invocations): bitwise
     tanh gelu mul 2x160, zve32f128 (2 invocations): bitwise
       cycles 81207 -> 21755 (3.73x), instructions 43855 -> 11220 (3.91x)
@@ -94,13 +94,13 @@ let%expect_test "scalar and Zve32f on the RTL vector core" =
       cycles 857 -> 256 (3.35x), instructions 567 -> 199 (2.85x)
     rms norm bf16 2x160, scalar (1 invocations): bitwise
     rms norm bf16 2x160, zve32f128 (1 invocations): bitwise
-      cycles 14013 -> 4762 (2.94x), instructions 8766 -> 2798 (3.13x)
+      cycles 14007 -> 4754 (2.95x), instructions 8766 -> 2798 (3.13x)
     rms norm bf16 1x67, scalar (1 invocations): bitwise
     rms norm bf16 1x67, zve32f128 (1 invocations): bitwise
-      cycles 3040 -> 1212 (2.51x), instructions 1881 -> 711 (2.65x)
+      cycles 3038 -> 1209 (2.51x), instructions 1881 -> 711 (2.65x)
     rms norm bf16 1x33, scalar (1 invocations): bitwise
     rms norm bf16 1x33, zve32f128 (1 invocations): bitwise
-      cycles 1578 -> 680 (2.32x), instructions 963 -> 391 (2.46x)
+      cycles 1576 -> 677 (2.33x), instructions 963 -> 391 (2.46x)
     tanh gelu mul bf16 2x160, scalar (2 invocations): bitwise
     tanh gelu mul bf16 2x160, zve32f128 (2 invocations): bitwise
       cycles 83147 -> 23704 (3.51x), instructions 45790 -> 13614 (3.36x)
@@ -121,13 +121,13 @@ let%expect_test "scalar and Zve32f on the RTL vector core" =
       cycles 1843 -> 582 (3.17x), instructions 1562 -> 453 (3.45x)
     rms norm bf16->bf16 2x160, scalar (2 invocations): bitwise
     rms norm bf16->bf16 2x160, zve32f128 (2 invocations): bitwise
-      cycles 23061 -> 7009 (3.29x), instructions 18115 -> 4596 (3.94x)
+      cycles 23055 -> 7001 (3.29x), instructions 18115 -> 4596 (3.94x)
     rms norm bf16->bf16 1x67, scalar (2 invocations): bitwise
     rms norm bf16->bf16 1x67, zve32f128 (2 invocations): bitwise
-      cycles 4978 -> 1814 (2.74x), instructions 3862 -> 1199 (3.22x)
+      cycles 4976 -> 1811 (2.75x), instructions 3862 -> 1199 (3.22x)
     rms norm bf16->bf16 1x33, scalar (2 invocations): bitwise
     rms norm bf16->bf16 1x33, zve32f128 (2 invocations): bitwise
-      cycles 2564 -> 1006 (2.55x), instructions 1958 -> 645 (3.04x)
+      cycles 2562 -> 1003 (2.55x), instructions 1958 -> 645 (3.04x)
     tanh gelu mul bf16->bf16 2x160, scalar (3 invocations): bitwise
     tanh gelu mul bf16->bf16 2x160, zve32f128 (3 invocations): bitwise
       cycles 92195 -> 25951 (3.55x), instructions 55139 -> 15412 (3.58x)
@@ -164,7 +164,7 @@ let%expect_test "matrix products on the RTL vector core" =
     {|
     linear 9x32 k64, scalar (1 invocations): bitwise
     linear 9x32 k64, zve32f128 (1 invocations): bitwise
-      cycles 195948 -> 38453 (5.10x), instructions 89606 -> 30965 (2.89x); 0.188 -> 0.959 ops/cycle
+      cycles 195948 -> 38449 (5.10x), instructions 89606 -> 30965 (2.89x); 0.188 -> 0.959 ops/cycle
     linear 9x32 k64 bias, scalar (1 invocations): bitwise
     linear 9x32 k64 bias, zve32f128 (1 invocations): bitwise
       cycles 197694 -> 38684 (5.11x), instructions 90049 -> 31092 (2.90x); 0.186 -> 0.953 ops/cycle
@@ -202,7 +202,7 @@ let%expect_test "matrix products: contracted against ordered Zve32f" =
     {|
     linear 9x32 k64, ordered (1 invocations): bitwise
     linear 9x32 k64, contracted (1 invocations): bitwise
-      cycles 38453 -> 34871 (1.10x); 0.959 -> 1.057 ops/cycle
+      cycles 38449 -> 34867 (1.10x); 0.959 -> 1.057 ops/cycle
     linear 9x32 k64 bias, ordered (1 invocations): bitwise
     linear 9x32 k64 bias, contracted (1 invocations): bitwise
       cycles 38684 -> 35104 (1.10x); 0.953 -> 1.050 ops/cycle
@@ -247,13 +247,13 @@ let%expect_test "register groups against single registers" =
     {|
     relu then add over C=32, ordered, m1 (2 invocations): bitwise
     relu then add over C=32, ordered, m4 (2 invocations): bitwise
-      cycles 1601 -> 846 (1.89x)
+      cycles 1599 -> 852 (1.88x)
     conv, batch norm, relu to C=32, ordered, m1 (3 invocations): bitwise
     conv, batch norm, relu to C=32, ordered, m4 (3 invocations): bitwise
-      cycles 23709 -> 20821 (1.14x)
+      cycles 23699 -> 20822 (1.14x)
     linear 9x32 k64, ordered, m1 (1 invocations): bitwise
     linear 9x32 k64, ordered, m4 (1 invocations): bitwise
-      cycles 38453 -> 31620 (1.22x)
+      cycles 38449 -> 31620 (1.22x)
     linear 9x32 k64 bias, ordered, m1 (1 invocations): bitwise
     linear 9x32 k64 bias, ordered, m4 (1 invocations): bitwise
       cycles 38684 -> 25255 (1.53x)
@@ -262,19 +262,19 @@ let%expect_test "register groups against single registers" =
       cycles 76258 -> 54638 (1.40x)
     bmm 1x9x32 k64, ordered, m1 (1 invocations): bitwise
     bmm 1x9x32 k64, ordered, m4 (1 invocations): bitwise
-      cycles 27479 -> 16209 (1.70x)
+      cycles 27479 -> 16207 (1.70x)
     bmm 3x7x29 k63, ordered, m1 (1 invocations): bitwise
     bmm 3x7x29 k63, ordered, m4 (1 invocations): bitwise
       cycles 235926 -> 165991 (1.42x)
     relu then add over C=32, contracted, m1 (2 invocations): bitwise
     relu then add over C=32, contracted, m4 (2 invocations): bitwise
-      cycles 1601 -> 846 (1.89x)
+      cycles 1599 -> 852 (1.88x)
     conv, batch norm, relu to C=32, contracted, m1 (3 invocations): bitwise
     conv, batch norm, relu to C=32, contracted, m4 (3 invocations): bitwise
-      cycles 21837 -> 19768 (1.10x)
+      cycles 21827 -> 19769 (1.10x)
     linear 9x32 k64, contracted, m1 (1 invocations): bitwise
     linear 9x32 k64, contracted, m4 (1 invocations): bitwise
-      cycles 34871 -> 38014 (0.92x)
+      cycles 34867 -> 38010 (0.92x)
     linear 9x32 k64 bias, contracted, m1 (1 invocations): bitwise
     linear 9x32 k64 bias, contracted, m4 (1 invocations): bitwise
       cycles 35104 -> 31601 (1.11x)
@@ -283,7 +283,7 @@ let%expect_test "register groups against single registers" =
       cycles 55763 -> 51180 (1.09x)
     bmm 1x9x32 k64, contracted, m1 (1 invocations): bitwise
     bmm 1x9x32 k64, contracted, m4 (1 invocations): bitwise
-      cycles 24141 -> 18261 (1.32x)
+      cycles 24141 -> 18255 (1.32x)
     bmm 3x7x29 k63, contracted, m1 (1 invocations): bitwise
     bmm 3x7x29 k63, contracted, m4 (1 invocations): bitwise
       cycles 160255 -> 147484 (1.09x) |}]
@@ -319,13 +319,13 @@ let%expect_test "generated contractions against planned loops" =
     {|
     linear 9x32 k64, loops (1 invocations): bitwise
     linear 9x32 k64, generated (1 invocations): bitwise
-      cycles 34871 -> 9230 (3.78x); 1.057 -> 3.994 ops/cycle
+      cycles 34867 -> 9229 (3.78x); 1.057 -> 3.994 ops/cycle
     linear 9x32 k64 bias, loops (1 invocations): bitwise
     linear 9x32 k64 bias, generated (1 invocations): bitwise
       cycles 35104 -> 9442 (3.72x); 1.050 -> 3.904 ops/cycle
     linear 7x29 k63 bias, loops (1 invocations): bitwise
     linear 7x29 k63 bias, generated (1 invocations): bitwise
-      cycles 55763 -> 9507 (5.87x); 0.459 -> 2.690 ops/cycle
+      cycles 55763 -> 9505 (5.87x); 0.459 -> 2.691 ops/cycle
     bmm 1x9x32 k64, loops (1 invocations): bitwise
     bmm 1x9x32 k64, generated (1 invocations): bitwise
       cycles 24141 -> 4561 (5.29x); 1.527 -> 8.082 ops/cycle
@@ -361,13 +361,13 @@ let%expect_test "transformer operations, register groups" =
       cycles 186 -> 144 (1.29x)
     rms norm 2x160, m1 (1 invocations): bitwise
     rms norm 2x160, m4 (1 invocations): bitwise
-      cycles 3564 -> 2085 (1.71x)
+      cycles 3556 -> 2077 (1.71x)
     rms norm 1x67, m1 (1 invocations): bitwise
     rms norm 1x67, m4 (1 invocations): bitwise
-      cycles 963 -> 656 (1.47x)
+      cycles 961 -> 654 (1.47x)
     rms norm 1x33, m1 (1 invocations): bitwise
     rms norm 1x33, m4 (1 invocations): bitwise
-      cycles 568 -> 406 (1.40x)
+      cycles 566 -> 404 (1.40x)
     tanh gelu mul 2x160, m1 (2 invocations): bitwise
     tanh gelu mul 2x160, m4 (2 invocations): bitwise
       cycles 21755 -> 13889 (1.57x)
@@ -388,13 +388,13 @@ let%expect_test "transformer operations, register groups" =
       cycles 256 -> 176 (1.45x)
     rms norm bf16 2x160, m1 (1 invocations): bitwise
     rms norm bf16 2x160, m4 (1 invocations): bitwise
-      cycles 4762 -> 2453 (1.94x)
+      cycles 4754 -> 2446 (1.94x)
     rms norm bf16 1x67, m1 (1 invocations): bitwise
     rms norm bf16 1x67, m4 (1 invocations): bitwise
-      cycles 1212 -> 749 (1.62x)
+      cycles 1209 -> 747 (1.62x)
     rms norm bf16 1x33, m1 (1 invocations): bitwise
     rms norm bf16 1x33, m4 (1 invocations): bitwise
-      cycles 680 -> 447 (1.52x)
+      cycles 677 -> 445 (1.52x)
     tanh gelu mul bf16 2x160, m1 (2 invocations): bitwise
     tanh gelu mul bf16 2x160, m4 (2 invocations): bitwise
       cycles 23704 -> 14129 (1.68x)
@@ -415,13 +415,13 @@ let%expect_test "transformer operations, register groups" =
       cycles 582 -> 402 (1.45x)
     rms norm bf16->bf16 2x160, m1 (2 invocations): bitwise
     rms norm bf16->bf16 2x160, m4 (2 invocations): bitwise
-      cycles 7009 -> 3679 (1.91x)
+      cycles 7001 -> 3672 (1.91x)
     rms norm bf16->bf16 1x67, m1 (2 invocations): bitwise
     rms norm bf16->bf16 1x67, m4 (2 invocations): bitwise
-      cycles 1814 -> 1149 (1.58x)
+      cycles 1811 -> 1147 (1.58x)
     rms norm bf16->bf16 1x33, m1 (2 invocations): bitwise
     rms norm bf16->bf16 1x33, m4 (2 invocations): bitwise
-      cycles 1006 -> 673 (1.49x)
+      cycles 1003 -> 671 (1.49x)
     tanh gelu mul bf16->bf16 2x160, m1 (3 invocations): bitwise
     tanh gelu mul bf16->bf16 2x160, m4 (3 invocations): bitwise
       cycles 25951 -> 15355 (1.69x)
@@ -468,13 +468,13 @@ let%expect_test "groups of eight" =
       cycles 144 -> 139 (1.04x)
     rms norm 2x160, m4 (1 invocations): bitwise
     rms norm 2x160, m8 (1 invocations): bitwise
-      cycles 2085 -> 2044 (1.02x)
+      cycles 2077 -> 2037 (1.02x)
     rms norm 1x67, m4 (1 invocations): bitwise
     rms norm 1x67, m8 (1 invocations): bitwise
-      cycles 656 -> 650 (1.01x)
+      cycles 654 -> 648 (1.01x)
     rms norm 1x33, m4 (1 invocations): bitwise
     rms norm 1x33, m8 (1 invocations): bitwise
-      cycles 406 -> 403 (1.01x) |}]
+      cycles 404 -> 401 (1.01x) |}]
 
 (* RMS norm under the relaxed policy in groups of four: its scheduled sum's
    horizontal combine extracts lanes of a sixteen-lane group. The oracle is
@@ -498,8 +498,8 @@ let%expect_test "relaxed sums, register groups" =
   [%expect
     {|
     rms norm 2x160, m4 (1 invocations): bitwise
-      cycles 1743
+      cycles 1736
     rms norm 1x67, m4 (1 invocations): bitwise
-      cycles 721
+      cycles 720
     rms norm 1x33, m4 (1 invocations): bitwise
-      cycles 756 |}]
+      cycles 754 |}]

@@ -54,24 +54,24 @@ trip) moves more than twice the DMA's bytes a cycle between SRAM and DTCM;
 LMUL=8 is needed for it. DTCM to DTCM it is seven times the DMA.
 
   $ ./dma_bench.exe "$CORALNPU_SUBSYSTEM_DATA" subsystem-matrix-normal sram-dtcm rvv-copy-m1 4096 sram-dtcm rvv-copy-m2 4096 sram-dtcm rvv-copy-m4 4096 sram-dtcm rvv-copy-m8 256,1024,4096,16384 dtcm-sram rvv-copy-m8 256,1024,4096,16384 sram-sram rvv-copy-m8 256,4096,16384 dtcm-dtcm rvv-copy-m8 256,1024,4096,8192
-  sram->dtcm rvv-copy/m1 4096: 2561 cycles, 1.60 B/cycle
-  sram->dtcm rvv-copy/m2 4096: 1535 cycles, 2.67 B/cycle
-  sram->dtcm rvv-copy/m4 4096: 1019 cycles, 4.02 B/cycle
+  sram->dtcm rvv-copy/m1 4096: 2566 cycles, 1.60 B/cycle
+  sram->dtcm rvv-copy/m2 4096: 1542 cycles, 2.66 B/cycle
+  sram->dtcm rvv-copy/m4 4096: 1030 cycles, 3.98 B/cycle
   sram->dtcm rvv-copy/m8 256: 54 cycles, 4.74 B/cycle
-  sram->dtcm rvv-copy/m8 1024: 179 cycles, 5.72 B/cycle
-  sram->dtcm rvv-copy/m8 4096: 755 cycles, 5.43 B/cycle
-  sram->dtcm rvv-copy/m8 16384: 3059 cycles, 5.36 B/cycle
+  sram->dtcm rvv-copy/m8 1024: 198 cycles, 5.17 B/cycle
+  sram->dtcm rvv-copy/m8 4096: 774 cycles, 5.29 B/cycle
+  sram->dtcm rvv-copy/m8 16384: 3078 cycles, 5.32 B/cycle
   dtcm->sram rvv-copy/m8 256: 56 cycles, 4.57 B/cycle
-  dtcm->sram rvv-copy/m8 1024: 179 cycles, 5.72 B/cycle
-  dtcm->sram rvv-copy/m8 4096: 779 cycles, 5.26 B/cycle
-  dtcm->sram rvv-copy/m8 16384: 3179 cycles, 5.15 B/cycle
+  dtcm->sram rvv-copy/m8 1024: 206 cycles, 4.97 B/cycle
+  dtcm->sram rvv-copy/m8 4096: 806 cycles, 5.08 B/cycle
+  dtcm->sram rvv-copy/m8 16384: 3206 cycles, 5.11 B/cycle
   sram->sram rvv-copy/m8 256: 62 cycles, 4.13 B/cycle
-  sram->sram rvv-copy/m8 4096: 875 cycles, 4.68 B/cycle
-  sram->sram rvv-copy/m8 16384: 3563 cycles, 4.60 B/cycle
+  sram->sram rvv-copy/m8 4096: 902 cycles, 4.54 B/cycle
+  sram->sram rvv-copy/m8 16384: 3590 cycles, 4.56 B/cycle
   dtcm->dtcm rvv-copy/m8 256: 48 cycles, 5.33 B/cycle
-  dtcm->dtcm rvv-copy/m8 1024: 155 cycles, 6.61 B/cycle
-  dtcm->dtcm rvv-copy/m8 4096: 659 cycles, 6.22 B/cycle
-  dtcm->dtcm rvv-copy/m8 8192: 1331 cycles, 6.15 B/cycle
+  dtcm->dtcm rvv-copy/m8 1024: 174 cycles, 5.89 B/cycle
+  dtcm->dtcm rvv-copy/m8 4096: 678 cycles, 6.04 B/cycle
+  dtcm->dtcm rvv-copy/m8 8192: 1350 cycles, 6.07 B/cycle
 
 Reads and writes alone: the core reads SRAM at about 3 bytes a cycle and DTCM
 at 12.6, and writes either at about 12 until its store buffer fills (2.6 to
@@ -85,13 +85,13 @@ SRAM in the long run).
   dtcm->dtcm rvv-read/m8 4096: 328 cycles, 12.49 B/cycle
   dtcm->dtcm rvv-read/m8 8192: 648 cycles, 12.64 B/cycle
   dtcm->sram rvv-write/m8 256: 39 cycles, 6.56 B/cycle
-  dtcm->sram rvv-write/m8 1024: 76 cycles, 13.47 B/cycle
-  dtcm->sram rvv-write/m8 4096: 436 cycles, 9.39 B/cycle
-  dtcm->sram rvv-write/m8 16384: 1876 cycles, 8.73 B/cycle
+  dtcm->sram rvv-write/m8 1024: 129 cycles, 7.94 B/cycle
+  dtcm->sram rvv-write/m8 4096: 489 cycles, 8.38 B/cycle
+  dtcm->sram rvv-write/m8 16384: 1929 cycles, 8.49 B/cycle
   dtcm->dtcm rvv-write/m8 256: 31 cycles, 8.26 B/cycle
-  dtcm->dtcm rvv-write/m8 1024: 60 cycles, 17.07 B/cycle
-  dtcm->dtcm rvv-write/m8 4096: 324 cycles, 12.64 B/cycle
-  dtcm->dtcm rvv-write/m8 8192: 676 cycles, 12.12 B/cycle
+  dtcm->dtcm rvv-write/m8 1024: 97 cycles, 10.56 B/cycle
+  dtcm->dtcm rvv-write/m8 4096: 361 cycles, 11.35 B/cycle
+  dtcm->dtcm rvv-write/m8 8192: 713 cycles, 11.49 B/cycle
 
 Scalar lw/sw, four words a trip: a fifth of RVV's rate or less.
 
@@ -117,7 +117,7 @@ of its own rate until the core stops.
   overlap alu 8192 x1800: work 5413 alone, 5424 beside the DMA; DMA 6704 alone, 6708 in all; 100% of the shorter hidden
   overlap sram-read 8192 x80: work 2092 alone, 2107 beside the DMA; DMA 6704 alone, 6719 in all; 99% of the shorter hidden
   overlap dtcm-read 8192 x360: work 7212 alone, 7625 beside the DMA; DMA 6704 alone, 7648 in all; 93% of the shorter hidden
-  overlap dtcm-write 8192 x360: work 7896 alone, 8306 beside the DMA; DMA 6704 alone, 8360 in all; 93% of the shorter hidden
+  overlap dtcm-write 8192 x360: work 7933 alone, 8343 beside the DMA; DMA 6704 alone, 8366 in all; 94% of the shorter hidden
 
 Descriptor polling: with poll_en the engine reads a word before every beat and
 waits until it matches. A one-beat descriptor polling a flag holds the chain

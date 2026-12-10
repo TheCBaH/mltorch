@@ -396,6 +396,20 @@ absorb the pipelining through their fitted rates. A cost per outstanding
 request (up to eight sources) would need traces that vary the number in flight
 within one instruction, which these cases do not.
 
+## Release v0.0.12: a refit, not a change of model
+
+v0.0.12 (upstream coralnpu `2ad41bc9`, which holds `rd = x0` loads in the ROB,
+plus simulated DDR the estimate does not use) leaves every calibration case's
+`instret` unchanged. Its cycles move by under 1%. Refitting `Coral_rates.vme`
+moved 13 rates past the fit check's tolerance. The largest moves are
+`zvt.f32.view.rows_k.dtcm` 0.204 -> 0.216, `zvt.f32.view.tiles.dtcm`
+107.4 -> 105.5 and `class.check_index` 21.6 -> 21.8. Every held-out limit
+holds, and no held-out error moved by more than 0.5 points (`layer, all
+flags` -6.9% -> -6.5%). The transfer model's CI cut moved by at most two
+cycles a plan, but its full grid did not: a strided B read in place from SRAM
+runs about three times faster, so the transfer model was refitted to the full
+grid (see the codegen design doc, `coralnpu_codegen_design.md`).
+
 Recalibrated when the structured Loop-to-SSA route became the default
 backend route: the dataset is the structured-route kernels' (cycles equal or
 lower on every row; the decomposed layer's large invocation -16.6%, norms

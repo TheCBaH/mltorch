@@ -49,16 +49,16 @@ let%expect_test "Zve32f bundles on the subsystem and standalone" =
     {|
     relu then add over C=32, subsystem (2 invocations): bitwise
     relu then add over C=32, standalone (2 invocations): bitwise
-      cycles 1601 on the subsystem, 1601 standalone (+0)
+      cycles 1599 on the subsystem, 1599 standalone (+0)
     softmax over H, W=32, subsystem (1 invocations): bitwise
     softmax over H, W=32, standalone (1 invocations): bitwise
-      cycles 209854 on the subsystem, 209854 standalone (+0)
+      cycles 209850 on the subsystem, 209850 standalone (+0)
     layer_norm over H, W=32, subsystem (1 invocations): bitwise
     layer_norm over H, W=32, standalone (1 invocations): bitwise
-      cycles 42125 on the subsystem, 42125 standalone (+0)
+      cycles 42118 on the subsystem, 42118 standalone (+0)
     conv, batch norm, relu to C=32, subsystem (3 invocations): bitwise
     conv, batch norm, relu to C=32, standalone (3 invocations): bitwise
-      cycles 23643 on the subsystem, 23709 standalone (-66) |}]
+      cycles 23633 on the subsystem, 23699 standalone (-66) |}]
 
 (* Outputs stored under the wrong slot are caught by the oracle; a read-back
    larger than the budget is refused before any byte crosses the bridge. *)
@@ -91,10 +91,10 @@ let%expect_test "tensors in SRAM" =
     {|
     relu then add over C=32, DTCM (2 invocations): bitwise
     relu then add over C=32, SRAM (2 invocations): bitwise
-      cycles 1601 in DTCM, 2271 in SRAM
+      cycles 1599 in DTCM, 2269 in SRAM
     conv, batch norm, relu to C=32, DTCM (3 invocations): bitwise
     conv, batch norm, relu to C=32, SRAM (3 invocations): bitwise
-      cycles 23643 in DTCM, 29651 in SRAM |}]
+      cycles 23633 in DTCM, 29641 in SRAM |}]
 
 (* Matrix products as generated functions with their tensors in SRAM: read
    in place, or with the operands the staging rule picks copied into the
@@ -149,10 +149,10 @@ let%expect_test "contractions over SRAM, staged by DMA" =
     {|
     linear 9x32 k64, in SRAM (1 invocations): bitwise
     linear 9x32 k64, staged (1 invocations): bitwise
-      cycles 11806 -> 12996 (0.91x)
+      cycles 11805 -> 11805 (1.00x)
     linear 7x29 k63 bias, in SRAM (1 invocations): bitwise
     linear 7x29 k63 bias, staged (1 invocations): bitwise
-      cycles 11853 -> 12954 (0.92x)
+      cycles 11853 -> 11853 (1.00x)
     bmm 1x9x32 k64, in SRAM (1 invocations): bitwise
     bmm 1x9x32 k64, staged (1 invocations): bitwise
       cycles 7128 -> 7128 (1.00x)
@@ -196,10 +196,10 @@ let%expect_test "prepacked weights over SRAM" =
     {|
     linear 9x32 k64, staged (1 invocations): bitwise
     linear 9x32 k64, packed (1 invocations, 1 packed): bitwise
-      cycles 12996 -> 7204 (1.80x)
+      cycles 11805 -> 7203 (1.64x)
     linear 7x29 k63 bias, staged (1 invocations): bitwise
     linear 7x29 k63 bias, packed (1 invocations, 1 packed): bitwise
-      cycles 12954 -> 8027 (1.61x) |}]
+      cycles 11853 -> 8027 (1.48x) |}]
 
 (* Staging within DTCM: a Linear whose A (200 rows of 64) is larger than the
    five eighths of the 32 KiB DTCM its functions share stages B and streams

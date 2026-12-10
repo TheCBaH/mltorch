@@ -549,7 +549,8 @@ finding the structure, which is why the final figure is a cross-validation
 rather than a fresh set. Since the plans gained B shared and C by the DMA
 (the overlay work) the suite measures 169 plans with the same rates, not
 refit: the worst is off by 19.2%, and the chooser misses the measured best
-on two of the sixteen shapes, by 9.0% and 10.1% — a refit is owed. Before
+on two of the sixteen shapes, by 9.0% and 10.1% (the v0.0.12 refit below
+answers it). Before
 that, as a chooser it did what it is for: under the
 fitted rates it picked the measured best plan on all sixteen shapes (in the
 fit; on the two held-out sets, before they joined it, the best or within
@@ -559,9 +560,23 @@ v0.0.10 put the vector and tile accesses to external RAM on TileLink-UL, so
 the SRAM terms moved. Five rates (A's value, B's beat and element, C's beat;
 B's row stays zero) are refitted to the 26 plans of the three-shape CI cut
 only, not the full grid: worst error 11.2% there, and the best plan chosen
-for each shape. The other rates are the v0.0.5 fit, and the full-grid refit
-(`make coralnpu.transfer.full.runtest`, about five hours) would test them
-against v0.0.10; the figures above are from the earlier release.
+for each shape. The other rates were the v0.0.5 fit.
+
+v0.0.12 reads a strided B in place from SRAM about three times faster
+(`linear 48x32 k64`, A and B in place: 194k cycles to 62k), and against the
+v0.0.10 rates the 169-plan grid was 427% off at worst. Every free rate is
+refitted to the whole grid (`make coralnpu.transfer.full.runtest`, about
+2.5 hours on v0.0.12): worst error 12.3%, the measured best plan chosen on
+fifteen shapes and the sixteenth within 1.0%; left out a shape at a time,
+7.5% at the median shape and 23.5% at the worst, an ordered one. Refitting
+`b_element_sram` alone (7.8 to 1.0) leaves 14.9% and five shapes off their
+best by up to 1.2%, so the whole refit is taken. It moves weight between rates
+the grid barely separates: a group's own instructions go from zero to 231
+cycles while C's beat drops from 2.9 to 0.4, and a fused row's fixed vector
+part and the contention go to zero. Small products, outside the grid, now
+read in place rather than staging; the SoC suite's 9x32 k64 and 7x29 k63
+had measured staging 0.91x and 0.92x as fast as reading in place, and now
+take the in-place plan.
 
 The evidence stage 5.4 asks for is the DMA suite's committed rates
 reproduced through the generated path, and it is a kernel-to-kernel

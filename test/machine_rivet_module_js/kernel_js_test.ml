@@ -79,5 +79,5 @@ let%expect_test "Coral_transfer, Coral_estimate and Coralnpu link and run" =
   [%expect
     {|
     A in place, B in place
-    1255.4
+    2345.9
     coralnpu:x:2163e01d4c8038446b0b |}]

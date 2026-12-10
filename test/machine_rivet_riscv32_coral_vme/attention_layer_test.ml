@@ -82,13 +82,13 @@ let%expect_test "a granted bfloat16 layer on the VME core, resident" =
   [%expect
     {|
     bare: no norm, bias or layer scale (1 invocations): bitwise
-      cycles 243406
+      cycles 243448
     no norm, all flags (1 invocations): bitwise
-      cycles 282593
+      cycles 281627
     pre layer, all flags, rope (1 invocations): bitwise
-      cycles 387522
+      cycles 387562
     post rms (1 invocations): bitwise
-      cycles 323484 |}]
+      cycles 323526 |}]
 
 (* The baseline the fused layer is measured against: the same layers
    decomposed, each node generated at binary32 on the core (no grant; the
