@@ -130,7 +130,8 @@ let%expect_test "which products take Zvfbfwma's multiply-add" =
         true,
         P.descriptor C.Numerics.Fused_sequential ~m:3L ~n:32L ~k:8L );
     ];
-  [%expect {|
+  [%expect
+    {|
     bf16 fused, approved: wmacc_vf
     bf16 fused, approved with flh: wmacc_vf_flh
     bf16 fused, not approved: widened
