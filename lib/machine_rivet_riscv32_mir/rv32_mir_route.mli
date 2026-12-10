@@ -38,6 +38,7 @@ type published = {
 val publish :
   ?select_mutation:Machine_target_riscv32.Rv32_select.Mutation.t ->
   ?scan_mutation:Machine_alloc.Mir_scan.Mutation.t ->
+  ?bf16:Machine_ir.Mir_bf16.Forms.t ->
   ?registers:Registers.t ->
   allocation:Allocation.t ->
   sites:Machine_ir.Mir_failure.Site_entry.t array ->
@@ -56,7 +57,17 @@ val attentions : ('a, 'b) Art.t -> Attention_block.t list
 val contraction_engine :
   ('a, 'b) Art.t -> Contraction.t -> Contraction.Select.Engine.t option
 
+val bf16_forms :
+  (Machine_target_riscv32.Rv32_op.t, 'b) Art.t -> Machine_ir.Mir_bf16.Forms.t
+(** The bfloat16 forms the artifact's selected code uses: what legalization
+    left, which admission checks against an executor's approvals. *)
+
 val profile : ('a, 'b) Art.t -> Profile.t
+(** The encoder profile the artifact's selected forms need: the BF16 vector one
+    when a form is a native bfloat16 conversion (its features name [Zvfbfmin]),
+    the vector one for any other vector form or a generated function, else the
+    default. For encoding only: qemu's CPU is the executor's when one is given.
+*)
 
 val rvv_module :
   ?mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
@@ -116,6 +127,7 @@ val exec_of :
   ?kernel_mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
   ?select_mutation:Machine_target_riscv32.Rv32_select.Mutation.t ->
   ?scan_mutation:Machine_alloc.Mir_scan.Mutation.t ->
+  ?bf16:Machine_ir.Mir_bf16.Forms.t ->
   ?registers:Registers.t ->
   ?cpu:string ->
   allocation:Allocation.t ->
@@ -128,6 +140,7 @@ val route :
   ?kernel_mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
   ?select_mutation:Machine_target_riscv32.Rv32_select.Mutation.t ->
   ?scan_mutation:Machine_alloc.Mir_scan.Mutation.t ->
+  ?bf16:Machine_ir.Mir_bf16.Forms.t ->
   ?registers:Registers.t ->
   ?cpu:string ->
   ?allocation:Allocation.t ->

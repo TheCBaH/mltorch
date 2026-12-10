@@ -2048,6 +2048,17 @@ coralnpu.zvt.numerics.runtest:
 	}
 	CORALNPU_DATA=$(CORALNPU_DATA) opam exec -- dune build @test/coralnpu_zvt_numerics/runtest --force
 
+# The bfloat16 instruction forms' numerics in raw bits (conversions, scalar
+# moves, widening multiply-adds), on the RVV and VME RTL, MPACT m3 and m4, and
+# qemu: per-executor goldens, and the approval table checked against them.
+.PHONY: coralnpu.bf16.numerics.runtest
+coralnpu.bf16.numerics.runtest:
+	@test -f $(CORALNPU_DATA)/hardware-configurations.json || { \
+		echo "coralnpu.bf16.numerics.runtest: missing $(CORALNPU_DATA) -- run 'make coralnpu.download' first" >&2; \
+		exit 1; \
+	}
+	CORALNPU_DATA=$(CORALNPU_DATA) opam exec -- dune build @test/coralnpu_bf16_numerics/runtest --force
+
 coralnpu.compcert.runtest: compcert.rv32.install
 	@test -f $(CORALNPU_DATA)/hardware-configurations.json || { \
 		echo "coralnpu.compcert.runtest: missing $(CORALNPU_DATA) -- run 'make coralnpu.download' first" >&2; \

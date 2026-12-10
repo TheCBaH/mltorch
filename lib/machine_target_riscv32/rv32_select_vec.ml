@@ -257,6 +257,19 @@ let vector st (i : Mir_op.t Mir_instr.t) =
             [ r () ]
             (Mir_sel.Op.Machine (Rv32_op.Vec (V.Vlse32 (t, addr, stride))))
       | _ -> refuse st (Refusal.Width t))
+  | Mir_op.Load_bf16 { Mir_op.Vaccess.addr; stride = 2L; lanes; _ }
+    when V.bf16_group lanes ->
+      push st ?order
+        [ r () ]
+        (Mir_sel.Op.Machine (Rv32_op.Vec (V.Vle_bf16 (lanes, u addr))))
+  | Mir_op.Store_bf16 ({ Mir_op.Vaccess.addr; stride = 2L; lanes; _ }, x)
+    when V.bf16_group lanes ->
+      let fixup =
+        Mir_bf16.Forms.narrowing st.bf16 = Some Mir_bf16.Form.Narrow_v_nan_fixup
+      in
+      push st ?order []
+        (Mir_sel.Op.Machine
+           (Rv32_op.Vec (V.Vse_bf16 { fixup; base = u addr; x = u x })))
   | Mir_op.Vstore
       ({ Mir_op.Vaccess.addr; stride = 2L; elem = Mir_type.Elem.Int w; _ }, x)
     when w = Mir_width.W16 ->

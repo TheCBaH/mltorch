@@ -175,6 +175,15 @@ let vexec env (op : Rv32_vop.t) =
                let x = Mir_width.normalize from l.(first + j) in
                if signed then m32 (Mir_width.signed from x) else x));
       ]
+  | V.Vle_bf16 (n, base) ->
+      [
+        vec
+          (Array.init (Mir_type.Lanes.to_int n) (fun j ->
+               Mir_bf16.f32_of_bf16
+                 (E.load env
+                    (addr env base (Int64.of_int (2 * j)))
+                    ~bytes:2L ~align:1L)));
+      ]
   | V.Vle_int (w, n, base) ->
       let n = Mir_type.Lanes.to_int n in
       let size = Mir_width.bytes w in
@@ -280,6 +289,15 @@ let vexec env (op : Rv32_vop.t) =
           E.store env
             (addr env base (Int64.of_int (4 * k)))
             ~bytes:4L ~align:1L l)
+        (lanes env x);
+      []
+  | V.Vse_bf16 { base; x; _ } ->
+      (* what an approved narrowing computes, with or without the fixup *)
+      Array.iteri
+        (fun k l ->
+          E.store env
+            (addr env base (Int64.of_int (2 * k)))
+            ~bytes:2L ~align:1L (Mir_bf16.bf16_of_f32 l))
         (lanes env x);
       []
   | V.Vse_int (w, _, base, x) ->

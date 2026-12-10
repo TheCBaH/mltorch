@@ -28,6 +28,7 @@ let censuses ?(ram = fun _ -> []) (c : Cases.t) =
     R.Route.Custom
       {
         R.Custom.name = "VME final SSA, generic execution";
+        bf16 = Machine_ir.Mir_bf16.Forms.empty;
         in_place = None;
         plan =
           (fun p ->

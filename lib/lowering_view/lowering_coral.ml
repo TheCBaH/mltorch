@@ -33,6 +33,7 @@ let route =
     {
       R.Custom.name = "generic, planned for the RVV helper";
       plan = Result.ok;
+      bf16 = Machine_ir.Mir_bf16.Forms.empty;
       in_place =
         Some
           {

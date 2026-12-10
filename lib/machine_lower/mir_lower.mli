@@ -95,6 +95,7 @@ val summary :
 
 val program :
   ?mutation:Mutation.t ->
+  ?bf16:Mir_bf16.Forms.t ->
   planning:Mir_planning.t option ->
   Ssa_ir.Ssa_program.t ->
   (result, Refusal.t) Err.t
@@ -103,4 +104,6 @@ val program :
     binary32 [exp] and [erf] are {!F32_math.Make_fast}'s: [exp]'s powers of two
     from their bits ({!F32_math.pow2_int32}) and its truncations from
     [Funary.Trunc], the same bits as the reference sequence the C, Wasm and
-    JavaScript backends run. *)
+    JavaScript backends run. A contiguous bfloat16 store or load whose form is
+    in [bf16] (none by default) is a native {!Mir_op.Store_bf16} or
+    {!Mir_op.Load_bf16}; every other keeps the expanded integer sequence. *)

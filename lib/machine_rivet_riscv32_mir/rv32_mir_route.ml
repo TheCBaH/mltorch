@@ -60,8 +60,9 @@ type published = {
 }
 
 (* Selection, allocation, frame realization and publication. *)
-let publish ?select_mutation ?scan_mutation ?(registers = Registers.Single)
-    ~allocation ~sites (g : Mir_verify.Generic.t) =
+let publish ?select_mutation ?scan_mutation ?bf16
+    ?(registers = Registers.Single) ~allocation ~sites
+    (g : Mir_verify.Generic.t) =
   let* planning =
     Option.to_result ~none:"a generic program with no planning summary"
       (Mir_verify.Generic.program g).Mir_program.planning
@@ -70,7 +71,7 @@ let publish ?select_mutation ?scan_mutation ?(registers = Registers.Single)
     Result.map_error
       (Fmt.str "%a" Rv32_select.Refusal.pp)
       (Err.payload
-         (Rv32_select.program ?mutation:select_mutation
+         (Rv32_select.program ?mutation:select_mutation ?bf16
             ~register_bytes:(Registers.bytes registers)
             ~sites ~unlisted:Mir_failure.Unlisted.Unreachable g))
   in
@@ -160,13 +161,38 @@ let contraction_engine artifact d =
    calls a generated contraction (an RVV function), else the default. Rivet's
    feature set and qemu's CPU follow it. *)
 let profile artifact =
-  if
-    List.mem Mir_target.Feature.Zve32f
-      (Art.identity artifact).Art.Identity.features
+  let features = (Art.identity artifact).Art.Identity.features in
+  if List.mem Mir_target.Feature.Zvfbfmin features then
+    Profile.Rv32imf_zve32f_zvfbfwma_ilp32f
+  else if
+    List.mem Mir_target.Feature.Zve32f features
     || generated artifact <> []
     || attentions artifact <> []
   then Profile.Rv32imf_zve32f_ilp32f
   else Profile.Rv32imf_ilp32f
+
+(* The bfloat16 forms an artifact's selected code uses, read back from its
+   forms ({!Machine_target_riscv32.Rv32_op.bf16_form}): what legalization
+   left, never what the lowering was offered. *)
+let bf16_forms artifact =
+  let phys = Art.program artifact in
+  Mir_bf16.Forms.of_list
+    (List.concat_map
+       (fun (f : _ Mir_phys.Func.t) ->
+         List.concat_map
+           (fun (b : _ Mir_phys.Block.t) ->
+             List.filter_map
+               (function
+                 | Mir_phys.Instr.Exec
+                     { instr = { Mir_instr.op = Mir_sel.Op.Machine o; _ }; _ }
+                 | Mir_phys.Instr.Remat
+                     { instr = { Mir_instr.op = Mir_sel.Op.Machine o; _ }; _ }
+                   ->
+                     Rv32_op.bf16_form o
+                 | _ -> None)
+               b.Mir_phys.Block.body)
+           f.Mir_phys.Func.blocks)
+       phys.Mir_phys.Program.funcs)
 
 (* The RVV function, its refusal rendered for this route's text errors. *)
 let rvv_module ?mutation ?plan d =
@@ -302,10 +328,11 @@ let run_once ?cpu (prepared : H.prepared) ~published memory binding =
   in
   Ok outcome.H.status
 
-let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
+let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?bf16
     ?registers ?cpu ~allocation ~sites (g : Mir_verify.Generic.t) =
   let* published =
-    publish ?select_mutation ?scan_mutation ?registers ~allocation ~sites g
+    publish ?select_mutation ?scan_mutation ?bf16 ?registers ~allocation ~sites
+      g
   in
   let* prepared = prepare ?mutation ?kernel_mutation published in
   let phys = Art.program published.artifact in
@@ -331,11 +358,13 @@ let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
       traffic = (fun () -> None);
     }
 
-let route ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?registers
-    ?cpu ?(allocation = Allocation.Scanned) () =
+let route ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
+    ?(bf16 = Mir_bf16.Forms.empty) ?registers ?cpu
+    ?(allocation = Allocation.Scanned) () =
   Route.Route.Custom
     {
       Route.Custom.plan = Result.ok;
+      bf16;
       in_place =
         (* the RVV helper adds an epilogue, and is never streamed here *)
         Some
@@ -353,5 +382,5 @@ let route ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?registers
       exec =
         (fun ~sites g ->
           exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
-            ?registers ?cpu ~allocation ~sites g);
+            ~bf16 ?registers ?cpu ~allocation ~sites g);
     }

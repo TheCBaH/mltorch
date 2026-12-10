@@ -263,6 +263,7 @@ let route ?mutation ?check ?(allocation = Allocation.Reference)
   Route.Route.Custom
     {
       Route.Custom.plan = Result.ok;
+      bf16 = Machine_ir.Mir_bf16.Forms.empty;
       in_place =
         (* the AArch64 helper adds no epilogue ([Contraction_epilogue]) *)
         Some

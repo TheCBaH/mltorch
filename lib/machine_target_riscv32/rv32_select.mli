@@ -53,10 +53,21 @@ type result = {
   record : Mir_id.View.t;  (** the failure record's view *)
 }
 
+val bf16_native : register_bytes:int64 -> Mir_bf16_legalize.Shape.t -> bool
+(** Whether a bfloat16 conversion of the shape is native at the register width:
+    sixteen or thirty-two lanes filling one register group, over contiguous
+    cells. *)
+
 val program :
   ?mutation:Mutation.t ->
+  ?bf16:Mir_bf16.Forms.t ->
   ?register_bytes:int64 ->
   ?sites:Mir_failure.Site_entry.t array ->
   ?unlisted:Mir_failure.Unlisted.t ->
   Mir_verify.Generic.t ->
   (result, Refusal.t) Err.t
+(** Every bfloat16 load or store that is not {!bf16_native}, or whose form
+    [bf16] (none by default) does not approve, is expanded to the integer
+    sequence ({!Mir_bf16_legalize}) before the vectors are split; the rest are
+    selected as [Vle_bf16] and [Vse_bf16], the latter with the NaN fixup when
+    only [Narrow_v_nan_fixup] is approved. *)

@@ -317,9 +317,9 @@ let instr st (i : Mir_op.t Mir_instr.t) =
                 push st ?order [] (Mir_sel.Op.Machine (Store (m, base, k, u v)))
             )
         | Mir_op.Undef v -> push st ?order [] (Mir_sel.Op.Undef v)
-        | Mir_op.Vconcat _ | Mir_op.Vextract _ | Mir_op.Vinsert _
-        | Mir_op.Vload _ | Mir_op.Vslice _ | Mir_op.Vsplat _ | Mir_op.Vstore _
-          ->
+        | Mir_op.Load_bf16 _ | Mir_op.Store_bf16 _ | Mir_op.Vconcat _
+        | Mir_op.Vextract _ | Mir_op.Vinsert _ | Mir_op.Vload _
+        | Mir_op.Vslice _ | Mir_op.Vsplat _ | Mir_op.Vstore _ ->
             unsupported ())
 
 (* {1 Blocks} *)
@@ -429,27 +429,49 @@ let block st (blk : (Mir_op.t, Mir_terminator.t) Mir_block.t) =
   in
   Mir_select.finish st.b terminator
 
-(* The features the selected forms use: Zve32f when any is a vector form. *)
+(* The features the selected forms use: each form's own ({!Rv32_op.op_features}:
+   Zve32f for a vector form, Zvfbfmin too for a bfloat16 conversion), so a
+   bfloat16 form legalization expanded asks for nothing. *)
 let features funcs =
-  let vector =
-    List.exists
-      (fun (f : (_, _) Mir_func.t) ->
-        List.exists
-          (fun (b : (_, _) Mir_block.t) ->
-            List.exists
-              (fun (i : _ Mir_instr.t) ->
-                match i.Mir_instr.op with
-                | Mir_sel.Op.Machine (Rv32_op.Vec _) -> true
-                | _ -> false)
-              b.Mir_block.body)
-          f.Mir_func.blocks)
-      funcs
-  in
-  if vector then [ Mir_target.Feature.Zve32f ] else []
+  List.sort_uniq compare
+    (List.concat_map
+       (fun (f : (_, _) Mir_func.t) ->
+         List.concat_map
+           (fun (b : (_, _) Mir_block.t) ->
+             List.concat_map
+               (fun (i : _ Mir_instr.t) ->
+                 match i.Mir_instr.op with
+                 | Mir_sel.Op.Machine o -> Rv32_op.op_features o
+                 | _ -> [])
+               b.Mir_block.body)
+           f.Mir_func.blocks)
+       funcs)
 
-let program ?mutation ?(register_bytes = 16L) ?(sites = [||])
-    ?(unlisted = Mir_failure.Unlisted.Refused) (g : Mir_verify.Generic.t) =
+(* The bfloat16 conversions this target takes natively: a whole group of four
+   (sixteen lanes, the [Grouped] choice) or of eight (thirty-two, [Grouped8])
+   at the register width the vectors are split to, over contiguous cells. A
+   single register's four lanes would be a fractional half the forms do not
+   have. *)
+let bf16_native ~register_bytes (s : Mir_bf16_legalize.Shape.t) =
+  let n = Mir_type.Lanes.to_int s.Mir_bf16_legalize.Shape.lanes in
+  (n = 16 || n = 32)
+  && Int64.equal (Int64.mul 4L (Int64.of_int n)) register_bytes
+  && Int64.equal s.Mir_bf16_legalize.Shape.stride 2L
+
+let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ?(register_bytes = 16L)
+    ?(sites = [||]) ?(unlisted = Mir_failure.Unlisted.Refused)
+    (g : Mir_verify.Generic.t) =
   Err.Escape.with_escape @@ fun esc ->
+  let g =
+    match
+      Err.payload
+        (Mir_bf16_legalize.program
+           ~native:(bf16_native ~register_bytes)
+           ~forms:bf16 g)
+    with
+    | Ok g -> g
+    | Error d -> Err.Escape.throw esc (Refusal.Invalid_selection d)
+  in
   let g =
     match Err.payload (Mir_vsplit.program ~register_bytes g) with
     | Ok g -> g
@@ -476,6 +498,7 @@ let program ?mutation ?(register_bytes = 16L) ?(sites = [||])
             b = Mir_select.create f;
             esc;
             mutation;
+            bf16;
             sites;
             unlisted;
             fallible;

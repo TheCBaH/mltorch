@@ -745,8 +745,9 @@ let instr st (i : Mir_op.t Mir_instr.t) =
         push st ?order:i.Mir_instr.order []
           (Mir_sel.Op.Machine (Store (msz_of width, address st addr, v)))
     | Mir_op.Undef v -> push st ?order:i.Mir_instr.order [] (Mir_sel.Op.Undef v)
-    | Mir_op.Vconcat _ | Mir_op.Vextract _ | Mir_op.Vinsert _ | Mir_op.Vload _
-    | Mir_op.Vslice _ | Mir_op.Vsplat _ | Mir_op.Vstore _ ->
+    | Mir_op.Load_bf16 _ | Mir_op.Store_bf16 _ | Mir_op.Vconcat _
+    | Mir_op.Vextract _ | Mir_op.Vinsert _ | Mir_op.Vload _ | Mir_op.Vslice _
+    | Mir_op.Vsplat _ | Mir_op.Vstore _ ->
         unsupported ()
 
 let fail st (f : Mir_fail.t) =

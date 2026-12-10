@@ -92,6 +92,8 @@ let operands ~spelling : Insn.t -> Operand.t list = function
       [ gpr src; sym (spelling target) ]
   | Call { target } -> [ gpr Gpr.ra; sym (spelling target) ]
   | Csrr { dst; csr } -> [ gpr dst; imm (Insn.Csr.number csr) ]
+  | Csrw { csr; src } -> [ imm (Insn.Csr.number csr); gpr src ]
+  | Fcvt_bf16_s { dst; src } | Fcvt_s_bf16 { dst; src } -> [ fpr dst; fpr src ]
   | Fence -> [ sym "rw"; sym "rw" ]
   | Fence_i -> []
   | J { target } -> [ sym (spelling target) ]
@@ -99,6 +101,7 @@ let operands ~spelling : Insn.t -> Operand.t list = function
   | La { dst; target } -> [ gpr dst; sym (spelling target) ]
   | Flh { dst; base; offset } | Flw { dst; base; offset } ->
       [ fpr dst; mem base (Imm.Imm12.to_int offset) ]
+  | Fmv_x_w { dst; src } -> [ gpr dst; fpr src ]
   | Li { dst; imm = i } -> [ gpr dst; imm (Imm.Li.to_int i) ]
   | Lui { dst; imm = i } -> [ gpr dst; imm (Imm.U20.to_int i) ]
   | Lw { dst; base; offset } -> [ gpr dst; mem base (Imm.Imm12.to_int offset) ]
@@ -115,6 +118,7 @@ let operands ~spelling : Insn.t -> Operand.t list = function
       [ vreg dst; vreg src; imm (Imm.Simm5.to_int i) ]
   | Vfmacc_vf { acc; scalar; src } | Vfwmaccbf16_vf { acc; scalar; src } ->
       [ vreg acc; fpr scalar; vreg src ]
+  | Vfncvtbf16 { dst; src } | Vfwcvtbf16 { dst; src } -> [ vreg dst; vreg src ]
   | Vle { dst; base; _ } -> [ vreg dst; mem base 0 ]
   | Vmacc_vx { acc; scalar; src } | Vwmacc_vx { acc; scalar; src } ->
       [ vreg acc; gpr scalar; vreg src ]

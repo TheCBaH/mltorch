@@ -64,7 +64,8 @@ let add p t (i : Mir_op.t Mir_instr.t) =
         { t with conversion = t.conversion + 1 }
     | Mir_op.Call (c, _) -> bump_call (callee_name p c) t
     | Mir_op.Bitcast _ | Mir_op.Const _ | Mir_op.Copy _ | Mir_op.Load _
-    | Mir_op.Select _ | Mir_op.Store _ | Mir_op.Vconcat _ | Mir_op.Vextract _
+    | Mir_op.Load_bf16 _ | Mir_op.Select _ | Mir_op.Store _
+    | Mir_op.Store_bf16 _ | Mir_op.Vconcat _ | Mir_op.Vextract _
     | Mir_op.Vinsert _ | Mir_op.Vload _ | Mir_op.Vslice _ | Mir_op.Vsplat _
     | Mir_op.Vstore _ ->
         { t with memory_move = t.memory_move + 1 }

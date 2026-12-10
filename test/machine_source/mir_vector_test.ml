@@ -7,10 +7,11 @@ open Ssa_bridge_test.Ssa_fixtures
 let neon = Ssa_ir.Ssa_target.neon128
 let ordered = Ssa_ir.Ssa_numerics.Simd_fp32_ordered
 
-let show ?mutation ?split_mutation ?(target = neon) ?(numerics = ordered) kernel
-    ~bind =
+let show ?mutation ?split_mutation ?bf16 ?register_bytes ?(target = neon)
+    ?(numerics = ordered) kernel ~bind =
   Fmt.pr "%s@."
-    (Mir_source.check_planned ?mutation ?split_mutation ~target ~numerics
+    (Mir_source.check_planned ?mutation ?split_mutation ?bf16 ?register_bytes
+       ~target ~numerics
        (Fusion_plan.default kernel)
        ~bind)
 
@@ -224,3 +225,56 @@ let%expect_test "bfloat16 results: rounding and canonical NaN in lanes" =
     ok (f32, 13 vector operations) DISAGREE oracle vs generic: output t1[7]: 32704:i64 vs 32768:i64; oracle vs split: output t1[7]: 32704:i64 vs 32768:i64
     ok (f32, 16 vector operations) DISAGREE oracle vs split: output t1[8]: 32704:i64 vs 16256:i64
     ok (f32, 16 vector operations) DISAGREE oracle vs split: output t1[0]: 16256:i64 vs 32770:i64 |}]
+
+(* The native bfloat16 store and load against the expanded sequences: the
+   same oracle bitwise, over the rounding's special values above and every one
+   of the 65,536 bfloat16 patterns widened, also split at 64-byte registers,
+   where a sixteen-lane native operation is one slice and passes through. At
+   16-byte registers it is four, and the split refuses it rather than split a
+   native narrowing: legalization expands it first. *)
+let%expect_test "native bfloat16 stores and loads equal the expanded ones" =
+  let module F = Machine_ir.Mir_bf16 in
+  let narrow = F.Forms.of_list [ F.Form.Narrow_v ]
+  and widen = F.Forms.of_list [ F.Form.Widen_v ] in
+  let widen_all ?register_bytes bf16 =
+    let n = 65536 and fmt = Payload.Fmt Payload.BF16 in
+    show ?register_bytes ~bf16 (Loop_programs.format_kernel ~fmt n)
+      ~bind:(fun id ->
+        if Tensor_id.equal id (Loop_fixtures.tid 0) then
+          Some (Loop_programs.raw_tensor fmt n (Array.init n Int64.of_int))
+        else None)
+  in
+  List.iter
+    (fun (fname, bf16) ->
+      List.iter
+        (fun n ->
+          Fmt.pr "%s, round w=%d: " fname n;
+          let shape = Loop_fixtures.shape_w n in
+          show ~register_bytes:64L ~bf16 (bf16_kernel ~shape)
+            ~bind:(bind_data ~shape (bf16_inputs n)))
+        [ 16; 37 ];
+      Fmt.pr "%s, widen all patterns: " fname;
+      widen_all ~register_bytes:64L bf16)
+    [
+      ("none", F.Forms.empty);
+      ("narrow_v", narrow);
+      ("widen_v", widen);
+      ("both", F.Forms.union narrow widen);
+    ];
+  Fmt.pr "widen_v at 16-byte registers: ";
+  widen_all widen;
+  [%expect
+    {|
+    none, round w=16: ok (f32, 16 vector operations, 0 native bf16)
+    none, round w=37: ok (f32, 16 vector operations, 0 native bf16)
+    none, widen all patterns: ok (f32, 6 vector operations, 0 native bf16)
+    narrow_v, round w=16: ok (f32, 2 vector operations, 1 native bf16)
+    narrow_v, round w=37: ok (f32, 2 vector operations, 1 native bf16)
+    narrow_v, widen all patterns: ok (f32, 6 vector operations, 0 native bf16)
+    widen_v, round w=16: ok (f32, 16 vector operations, 0 native bf16)
+    widen_v, round w=37: ok (f32, 16 vector operations, 0 native bf16)
+    widen_v, widen all patterns: ok (f32, 2 vector operations, 1 native bf16)
+    both, round w=16: ok (f32, 2 vector operations, 1 native bf16)
+    both, round w=37: ok (f32, 2 vector operations, 1 native bf16)
+    both, widen all patterns: ok (f32, 2 vector operations, 1 native bf16)
+    widen_v at 16-byte registers: ok (f32, 2 vector operations, 1 native bf16) DISAGREE oracle vs split: inconclusive: success vs unsupported(vec<x16,f32> fills no whole number of registers) |}]

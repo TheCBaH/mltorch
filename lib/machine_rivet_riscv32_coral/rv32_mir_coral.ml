@@ -132,8 +132,57 @@ let stage_program ~dtcm p =
     (Ssa_ir.Ssa_stage.program ~budget:(Int64.div dtcm 2L) ~reuse:stage_reuse
        ~policy:Ssa_ir.Ssa_effects.Distinct_buffers p)
 
+(* The executor a run is configured for: the configuration's traced artifact
+   when the flags ask for a trace, else its fast one, verified. Lowering's
+   approved forms and the image's admission both read this, so they name the
+   same binary. *)
+let executor (c : Config.t) =
+  Coral_profile.load
+    ~traced:(List.exists (String.starts_with ~prefix:"--trace") c.Config.flags)
+    ~dir:c.Config.dir c.Config.configuration
+
+(* An approved form in Machine IR's vocabulary. *)
+let mir_form : Coral_bf16_approval.Form.t -> Machine_ir.Mir_bf16.Form.t =
+  function
+  | Coral_bf16_approval.Form.Flh -> Machine_ir.Mir_bf16.Form.Flh
+  | Coral_bf16_approval.Form.Narrow_v -> Machine_ir.Mir_bf16.Form.Narrow_v
+  | Coral_bf16_approval.Form.Narrow_v_nan_fixup ->
+      Machine_ir.Mir_bf16.Form.Narrow_v_nan_fixup
+  | Coral_bf16_approval.Form.Scalar_narrow ->
+      Machine_ir.Mir_bf16.Form.Scalar_narrow
+  | Coral_bf16_approval.Form.Scalar_widen ->
+      Machine_ir.Mir_bf16.Form.Scalar_widen
+  | Coral_bf16_approval.Form.Widen_v -> Machine_ir.Mir_bf16.Form.Widen_v
+  | Coral_bf16_approval.Form.Wmacc_vf -> Machine_ir.Mir_bf16.Form.Wmacc_vf
+  | Coral_bf16_approval.Form.Wmacc_vv -> Machine_ir.Mir_bf16.Form.Wmacc_vv
+
+(* The forms the executor is approved for: none for a binary the table does
+   not know, whatever extensions its manifest lists. *)
+let approved_forms profile =
+  Machine_ir.Mir_bf16.Forms.of_list
+    (List.map
+       (fun (a : Coral_bf16_approval.Approval.t) ->
+         mir_form a.Coral_bf16_approval.Approval.form)
+       (Coral_bf16_approval.approvals
+          (Coral_bf16_approval.Identity.of_profile profile)))
+
+(* Every bfloat16 form the artifact's code uses must be approved for the
+   executor: checked against its approvals, never its extensions. *)
+let admit_bf16 profile forms =
+  let approved = approved_forms profile in
+  match
+    List.find_opt
+      (fun f -> not (Machine_ir.Mir_bf16.Forms.mem f approved))
+      forms
+  with
+  | None -> Ok ()
+  | Some f ->
+      Error
+        (Fmt.str "configuration %s: bf16 form not approved: %a"
+           profile.Coral_profile.name Machine_ir.Mir_bf16.Form.pp f)
+
 let finalize ?(engine = true) ?(prove = false) ?(stage = false) c p =
-  match Err.payload (Coral_profile.load ~dir:c.Config.dir c.configuration) with
+  match Err.payload (executor c) with
   | Error e -> Error (Fmt.str "%a" Coral_profile.pp_error e)
   | Ok profile ->
       let p = if prove then fst (Ssa_ir.Ssa_opt_guards.pass p) else p in
@@ -162,13 +211,7 @@ let finalize ?(engine = true) ?(prove = false) ?(stage = false) c p =
 let image ?mutation ?kernel_mutation ?home ?(engine = true) ?engine_mutation
     ?transfer ?dma ?itcm (c : Config.t) ({ Q.artifact; record } : Q.published) =
   let render pp r = Result.map_error (Fmt.str "%a" pp) (Err.payload r) in
-  let* profile =
-    render Coral_profile.pp_error
-      (Coral_profile.load
-         ~traced:
-           (List.exists (String.starts_with ~prefix:"--trace") c.Config.flags)
-         ~dir:c.Config.dir c.Config.configuration)
-  in
+  let* profile = render Coral_profile.pp_error (executor c) in
   (* a core with less instruction memory than the configuration's *)
   let profile =
     match itcm with
@@ -209,9 +252,10 @@ let image ?mutation ?kernel_mutation ?home ?(engine = true) ?engine_mutation
                c.Config.configuration)
   in
   let rv32_profile = Q.profile artifact in
+  let* () = admit_bf16 profile (Q.bf16_forms artifact) in
   let* () =
     if
-      rv32_profile = Profile.Rv32imf_zve32f_ilp32f
+      Profile.vector rv32_profile
       && not (List.mem "zve32f" profile.Coral_profile.extensions)
     then
       Error
@@ -596,9 +640,9 @@ let run_once ?(on_run = fun _ -> ()) ?(on_elf = fun _ -> ()) ?route_mutation
 let exec_of ?mutation ?kernel_mutation ?route_mutation ?registers ?engine
     ?engine_mutation ?transfer ?dma ?itcm ?on_run ?on_elf
     ?(on_image = fun _ -> ()) ?(on_candidate = fun _ -> ()) ?home ?budget ?label
-    ?expect_cycles c ~sites g =
+    ?expect_cycles ?bf16 c ~sites g =
   let* published =
-    Q.publish ?registers ~allocation:Q.Allocation.Scanned ~sites g
+    Q.publish ?bf16 ?registers ~allocation:Q.Allocation.Scanned ~sites g
   in
   let* image =
     image ?mutation ?kernel_mutation ?home ?engine ?engine_mutation ?transfer
@@ -673,9 +717,17 @@ let exec_of ?mutation ?kernel_mutation ?route_mutation ?registers ?engine
 let route ?mutation ?kernel_mutation ?route_mutation ?registers ?engine ?prove
     ?stage ?engine_mutation ?transfer ?dma ?itcm ?on_run ?on_elf ?on_image
     ?on_candidate ?home ?budget ?label ?expect_cycles (c : Config.t) =
+  (* the executor's approved forms, offered to the lowering and to selection
+     alike; none when it cannot be loaded, which the run then reports *)
+  let bf16 =
+    match Err.payload (executor c) with
+    | Ok profile -> approved_forms profile
+    | Error _ -> Machine_ir.Mir_bf16.Forms.empty
+  in
   Route.Route.Custom
     {
       Route.Custom.plan = finalize ?engine ?prove ?stage c;
+      bf16;
       in_place =
         (* the RVV helper and the scalar expansion add an epilogue, the Zvt
            helper does not, so a configuration with the matrix engine keeps a
@@ -702,5 +754,5 @@ let route ?mutation ?kernel_mutation ?route_mutation ?registers ?engine ?prove
         (fun ~sites g ->
           exec_of ?mutation ?kernel_mutation ?route_mutation ?registers ?engine
             ?engine_mutation ?transfer ?dma ?itcm ?on_run ?on_elf ?on_image
-            ?on_candidate ?home ?budget ?label ?expect_cycles c ~sites g);
+            ?on_candidate ?home ?budget ?label ?expect_cycles ~bf16 c ~sites g);
     }

@@ -406,31 +406,31 @@ let%expect_test "transformer operations, register groups" =
       cycles 2852 -> 1881 (1.52x)
     residual add bf16->bf16 2x160, m1 (2 invocations): bitwise
     residual add bf16->bf16 2x160, m4 (2 invocations): bitwise
-      cycles 3737 -> 1916 (1.95x)
+      cycles 3737 -> 1135 (3.29x)
     residual add bf16->bf16 1x67, m1 (2 invocations): bitwise
     residual add bf16->bf16 1x67, m4 (2 invocations): bitwise
-      cycles 1048 -> 686 (1.53x)
+      cycles 1048 -> 530 (1.98x)
     residual add bf16->bf16 1x33, m1 (2 invocations): bitwise
     residual add bf16->bf16 1x33, m4 (2 invocations): bitwise
-      cycles 582 -> 402 (1.45x)
+      cycles 582 -> 324 (1.80x)
     rms norm bf16->bf16 2x160, m1 (2 invocations): bitwise
     rms norm bf16->bf16 2x160, m4 (2 invocations): bitwise
-      cycles 7001 -> 3672 (1.91x)
+      cycles 7001 -> 2891 (2.42x)
     rms norm bf16->bf16 1x67, m1 (2 invocations): bitwise
     rms norm bf16->bf16 1x67, m4 (2 invocations): bitwise
-      cycles 1811 -> 1147 (1.58x)
+      cycles 1811 -> 991 (1.83x)
     rms norm bf16->bf16 1x33, m1 (2 invocations): bitwise
     rms norm bf16->bf16 1x33, m4 (2 invocations): bitwise
-      cycles 1003 -> 671 (1.49x)
+      cycles 1003 -> 593 (1.69x)
     tanh gelu mul bf16->bf16 2x160, m1 (3 invocations): bitwise
     tanh gelu mul bf16->bf16 2x160, m4 (3 invocations): bitwise
-      cycles 25951 -> 15355 (1.69x)
+      cycles 25951 -> 14574 (1.78x)
     tanh gelu mul bf16->bf16 1x67, m1 (3 invocations): bitwise
     tanh gelu mul bf16->bf16 1x67, m4 (3 invocations): bitwise
-      cycles 6316 -> 4187 (1.51x)
+      cycles 6316 -> 4031 (1.57x)
     tanh gelu mul bf16->bf16 1x33, m1 (3 invocations): bitwise
     tanh gelu mul bf16->bf16 1x33, m4 (3 invocations): bitwise
-      cycles 3178 -> 2107 (1.51x) |}]
+      cycles 3178 -> 2029 (1.57x) |}]
 
 (* Thirty-two-lane plans in groups of eight registers (LMUL 8) against
    sixteen-lane ones at LMUL 4: the kernels whose forms need at most two

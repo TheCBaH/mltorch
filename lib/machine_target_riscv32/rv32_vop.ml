@@ -55,6 +55,11 @@ type t =
       (** sequence: the vector with one lane replaced by the binary32, through
           [vfmv.s.f] into v0 and a tail-undisturbed [vslideup.vi] *)
   | Vle32 of Mir_type.t * v  (** [vle32.v]: four lanes from the address *)
+  | Vle_bf16 of Mir_type.Lanes.t * v
+      (** sequence: [lanes] (sixteen or thirty-two) bfloat16 cells by [vle16.v]
+          into the narrow scratch group at half the result's LMUL, widened by
+          [vfwcvtbf16.f.f.v] to binary32 lanes, keeping VL; the configuration
+          restored. Zvfbfmin. *)
   | Vle_int of Mir_width.t * Mir_type.Lanes.t * v
       (** sequence: [lanes] i8 or i16 lanes ([vle8.v], [vle16.v]), a whole
           register or sixteen 16-bit lanes (half a group, at LMUL 2, only ever
@@ -80,6 +85,12 @@ type t =
           one register of eight 16-bit lanes; the result shares no register with
           an operand *)
   | Vse32 of v * v  (** [vse32.v]: address, value *)
+  | Vse_bf16 of { fixup : bool; base : v; x : v }
+      (** sequence: a group of sixteen or thirty-two binary32 lanes narrowed by
+          [vfncvtbf16.f.f.w] at half its LMUL into the narrow scratch group,
+          keeping VL, and stored by [vse16.v]; the configuration restored. With
+          [fixup], [vmfne.vv] first marks the source's NaN lanes in v0 and
+          [vmerge.vxm] writes the canonical [0x7FC0] there. Zvfbfmin. *)
   | Vse_int of Mir_width.t * Mir_type.Lanes.t * v * v
       (** sequence: [lanes] i16 lanes ([vse16.v]), a whole register or half a
           group at LMUL 2, under their own configuration, which is then
@@ -99,6 +110,7 @@ let uses = function
       [ a; b ]
   | Vcast (_, a)
   | Vext { src = a; _ }
+  | Vle_bf16 (_, a)
   | Vle_int (_, _, a)
   | Vshift (_, _, a)
   | Vfcvt_f_x a
@@ -116,12 +128,15 @@ let uses = function
   | Vinsert (_, a, b)
   | Vlse32 (_, a, b)
   | Vse32 (a, b)
+  | Vse_bf16 { base = a; x = b; _ }
   | Vse_int (_, _, a, b) ->
       [ a; b ]
   | Vfmacc (a, b, c) | Vmerge (a, b, c) | Vsse32 (a, b, c) -> [ a; b; c ]
 
 let ordered = function
-  | Vle32 _ | Vle_int _ | Vlse32 _ | Vse32 _ | Vse_int _ | Vsse32 _ -> true
+  | Vle32 _ | Vle_bf16 _ | Vle_int _ | Vlse32 _ | Vse32 _ | Vse_bf16 _
+  | Vse_int _ | Vsse32 _ ->
+      true
   | _ -> false
 
 let constraints = function
@@ -184,6 +199,13 @@ let int_register = function
   | w -> invalid_arg ("Rv32_vop.int_register: " ^ Mir_width.name w)
 
 let narrow_int w = w = Mir_width.W8 || w = Mir_width.W16
+
+(* The lane counts a bfloat16 conversion takes: a group of four or eight
+   registers, so the narrow half is a whole group of two or four. *)
+let bf16_group n =
+  let n = Mir_type.Lanes.to_int n in
+  n = 16 || n = 32
+
 let ( let* ) = Result.bind
 let ty (v : v) = v.Mir_value.ty
 let is t u = Mir_type.equal t u
@@ -273,6 +295,10 @@ let typing op =
       let* () = need (is (ty base) Mir_type.Ptr) "vle32 address" in
       let* () = need (is_f32v t || is_i32v t) "vle32 lanes" in
       Ok [ t ]
+  | Vle_bf16 (n, base) ->
+      let* () = need (is (ty base) Mir_type.Ptr) "vle16 address" in
+      let* () = need (bf16_group n) "bfloat16 group lanes" in
+      Ok [ f32v n ]
   | Vle_int (w, n, base) ->
       let* () = need (is (ty base) Mir_type.Ptr) "vle address" in
       let* () = need (narrow_int w) "integer register width" in
@@ -340,6 +366,16 @@ let typing op =
       let* () = need (is (ty base) Mir_type.Ptr) "vse32 address" in
       let* () = need (fv x || is_i32v (ty x)) "vse32 value" in
       Ok []
+  | Vse_bf16 { base; x; _ } ->
+      let* () = need (is (ty base) Mir_type.Ptr) "vse16 address" in
+      let* () =
+        need
+          (match ty x with
+          | Mir_type.Vec (Mir_type.Elem.F32, n) -> bf16_group n
+          | _ -> false)
+          "narrowed binary32 group"
+      in
+      Ok []
   | Vse_int (w, n, base, x) ->
       let* () = need (is (ty base) Mir_type.Ptr) "vse address" in
       let t = Mir_type.Vec (Mir_type.Elem.Int w, n) in
@@ -381,6 +417,8 @@ let pp pv fmt op =
   | Vinsert (k, a, x) ->
       Fmt.pf fmt "vinsert %a[%d], %a" pv a (Mir_type.Lane.to_int k) pv x
   | Vle32 (t, base) -> Fmt.pf fmt "vle32.v.%a (%a)" Mir_type.pp t pv base
+  | Vle_bf16 (n, base) ->
+      Fmt.pf fmt "vle16.bf16 x%d (%a)" (Mir_type.Lanes.to_int n) pv base
   | Vle_int (w, n, base) ->
       Fmt.pf fmt "vle%d.v x%d (%a)"
         (Mir_width.bits w :> int)
@@ -395,6 +433,10 @@ let pp pv fmt op =
   | Vnsrl16 a -> Fmt.pf fmt "vnsrl.wi.e16 %a" pv a
   | Vnsrl16_pair (a, b) -> Fmt.pf fmt "vnsrl.wi.e16.pair %a" vs [ a; b ]
   | Vse32 (base, x) -> Fmt.pf fmt "vse32.v %a, (%a)" pv x pv base
+  | Vse_bf16 { fixup; base; x } ->
+      Fmt.pf fmt "vse16.bf16%s %a, (%a)"
+        (if fixup then ".fixup" else "")
+        pv x pv base
   | Vse_int (w, n, base, x) ->
       Fmt.pf fmt "vse%d.v x%d %a, (%a)"
         (Mir_width.bits w :> int)

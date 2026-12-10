@@ -149,6 +149,14 @@ let load st op (e : L.Entry.t) ~at ~steps ~lanes ~decode ~channel
       dequant32 st op e ~at ~steps ~lanes ~channel Mir_width.W8
   | Ssa_op.Decode.I16_dequant32 when whole Mir_width.W16 ->
       dequant32 st op e ~at ~steps ~lanes ~channel Mir_width.W16
+  | Ssa_op.Decode.Bf16_to_f32
+    when whole Mir_width.W16 && Mir_bf16.Forms.mem Mir_bf16.Form.Widen_v st.bf16
+    ->
+      let acc =
+        vaccess st op e at steps lanes (Mir_type.Elem.Int Mir_width.W16)
+      in
+      with_role st Mir_origin.Role.Decode;
+      emit st (Mir_op.Load_bf16 acc)
   | (Ssa_op.Decode.Bf16_to_f32 | Ssa_op.Decode.F16_to_f32)
     when whole Mir_width.W16 ->
       half32 st op e ~at ~steps ~lanes d
@@ -219,8 +227,15 @@ let store st op (e : L.Entry.t) ~at ~steps ~lanes ~encode
   match enc with
   | Ssa_op.Encode.Bf16_round
     when Int64.equal (stride st op e steps) e.L.Entry.elem_bytes
-         && Ssa_type.Lanes.to_int lanes * 2 mod 16 = 0 ->
-      bf16_round st op e ~at ~steps ~lanes v
+         && Ssa_type.Lanes.to_int lanes * 2 mod 16 = 0 -> (
+      match Mir_bf16.Forms.narrowing st.bf16 with
+      | Some _ ->
+          let acc =
+            vaccess st op e at steps lanes (Mir_type.Elem.Int Mir_width.W16)
+          in
+          with_role st Mir_origin.Role.Encode;
+          emit_unit st (Mir_op.Store_bf16 (acc, v))
+      | None -> bf16_round st op e ~at ~steps ~lanes v)
   | Ssa_op.Encode.Bf16_round ->
       store_by_lanes st op e ~at ~steps ~lanes ~encode enc v
   | Ssa_op.Encode.F32_round ->

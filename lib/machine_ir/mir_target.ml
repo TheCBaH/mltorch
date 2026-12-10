@@ -17,6 +17,7 @@ module Feature = struct
     | Sse2  (** the x86-64 baseline *)
     | Sse41
     | Zve32f  (** RISC-V embedded vectors, binary32 elements *)
+    | Zvfbfmin  (** RISC-V vector bfloat16 conversions *)
 
   let name = function
     | Avx -> "avx"
@@ -27,6 +28,7 @@ module Feature = struct
     | Sse2 -> "sse2"
     | Sse41 -> "sse4.1"
     | Zve32f -> "zve32f"
+    | Zvfbfmin -> "zvfbfmin"
 end
 
 (* A width in bits: a register view's, a value's shape, a unit's. *)

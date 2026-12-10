@@ -54,6 +54,9 @@ module Custom = struct
     name : string;
     plan : Ssa_ir.Ssa_program.t -> (Ssa_ir.Ssa_program.t, string) result;
         (** Final implementation decisions, before generic MIR lowering. *)
+    bf16 : Machine_ir.Mir_bf16.Forms.t;
+        (** the bfloat16 forms its lowering may emit natively: those its
+            executor is approved for *)
     in_place : Ssa_ir.Ssa_contract.Capability.t option;
         (** what its contraction helpers realize of an output written in place
             ([None]: every product keeps its scratch buffer) *)
@@ -90,6 +93,14 @@ let finalize route program =
   | Route.Aarch64 _ | Route.Generic | Route.Riscv32 _ | Route.Riscv32_grouped _
   | Route.X86_64 _ ->
       Ok program
+
+(* The forms a route's lowering emits natively: a custom route's own; none
+   for the others, whose targets take none. *)
+let bf16 = function
+  | Route.Custom c -> c.Custom.bf16
+  | Route.Aarch64 _ | Route.Generic | Route.Riscv32 _ | Route.Riscv32_grouped _
+  | Route.X86_64 _ ->
+      Machine_ir.Mir_bf16.Forms.empty
 
 (* The interpreters' helper model adds every epilogue and streams nothing. *)
 let in_place = function
