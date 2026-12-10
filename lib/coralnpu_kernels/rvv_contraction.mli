@@ -13,6 +13,15 @@
     [vlse32.v]). It saves and restores [s0]-[s3] and leaves the vector
     configuration undefined.
 
+    A last row alone in its group (a one-row product, or one row past whole
+    groups) runs two whole column tiles at a time when there are two, so that
+    consecutive multiply-adds go to two accumulators: v8 and v16, B's rows in v0
+    and v24 (bfloat16 staged in v4 and v28), the row's A value shared; ordered,
+    each product goes into its own B row, dead after it. An odd whole tile then
+    runs alone and the tail at its own VL, after the rows above it have run over
+    every tile. Every output's sum keeps its order. An integer product and a
+    streamed A run one tile at a time.
+
     A bias epilogue's base arrives in [a3]. It is kept in the frame, since every
     saved register has a role here, with the column tile's (by column) or the
     row group's (by row) base beside it, each advanced in memory; before a
@@ -51,9 +60,39 @@ module Mutation : sig
     | No_ring_wait  (** a block computed without waiting for its chain *)
     | No_share  (** a shared B's core part not copied *)
     | No_wait  (** the staging chain started and not waited for *)
+    | Pair_skew
+        (** the second tile of a pair reading B one column further on *)
+    | Pair_tail
+        (** the tail run as one more whole tile, paired where it can be, at the
+            whole tile's VL *)
     | Seed_zeroed  (** a seeded product started from zero, not from C *)
     | Tail_vl  (** the last column tile one lane short *)
+    | Unboxed_scalar
+        (** under Zvfbfwma, A's bfloat16 scalars not NaN-boxed: the multiply-add
+            reads each as the canonical NaN *)
 end
+
+(** The bfloat16 multiply-add: B's row widened to binary32 by integer operations
+    and [vfmacc.vf] (any core with Zve32f), or Zvfbfwma's [vfwmaccbf16.vf] on
+    B's row as it is loaded, A's scalar NaN-boxed by integer operations or
+    loaded by Zfbfmin's [flh], which boxes it. *)
+module Mac : sig
+  type t = Widened | Wmacc_vf | Wmacc_vf_flh
+
+  val name : t -> string
+end
+
+val mac :
+  wmacc:bool ->
+  flh:bool ->
+  ?plan:Coral_transfer.Transfer_plan.Witness.t ->
+  Contraction.t ->
+  Mac.t
+(** [Wmacc_vf] where [wmacc] (the executor is approved for [vfwmaccbf16.vf]) and
+    the product takes it: bfloat16 operands, [Fused_sequential], A not streamed;
+    [Wmacc_vf_flh] when [flh] (approved for [flh]) too. Otherwise [Widened]. All
+    three store the same sums bit for bit: a bfloat16 product is exact in
+    binary32, and each is added once, rounded. *)
 
 val symbol : Contraction.t -> string
 (** {!Contraction.symbol}. *)
@@ -61,6 +100,7 @@ val symbol : Contraction.t -> string
 val module_ :
   ?mutation:Mutation.t ->
   ?plan:Coral_transfer.Transfer_plan.Witness.t ->
+  ?mac:Mac.t ->
   Contraction.t ->
   ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Kernel_refusal.t )

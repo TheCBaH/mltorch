@@ -1,6 +1,6 @@
-(* [bf16_probe.exe EXECUTOR]: every probe program on one executor (a Coral
-   configuration from the archive at CORALNPU_DATA, or [qemu]), its golden on
-   standard output. The golden names the configuration (or qemu's [-cpu] and
+(* [bf16_probe.exe EXECUTOR [traced]]: every probe program on one executor (a
+   Coral configuration from the archive at CORALNPU_DATA, its traced build with
+   [traced], or [qemu]), its golden on standard output. The golden names the configuration (or qemu's [-cpu] and
    version), not the artifact's digest, so one golden serves every host of a
    configuration, except where the simulator computes with the host's floating
    point: MPACT's x86-64 build returns a negative NaN for an invalid operation,
@@ -20,10 +20,13 @@ let rv32_profile = K.rv32_profile
 let qemu_cpu =
   Option.get (Machine_rivet_riscv32.Rv32_profile.qemu_cpu rv32_profile)
 
-let deadline =
+(* Wall-clock seconds one program may take. A traced build runs each of the
+   exhaustive sweeps several times slower, and on a CI runner beside the other
+   probes one passed ten minutes, so it gets half an hour. *)
+let deadline ~traced =
   match Sys.getenv_opt "CORALNPU_RUN_DEADLINE" with
   | Some s -> float_of_string s
-  | None -> 600.
+  | None -> if traced then 1800. else 600.
 
 let ( let* ) = Result.bind
 
@@ -39,7 +42,7 @@ let out_slot (p : P.t) = Core.Table_slot.of_int (List.length p.inputs)
 
 (* {1 Coral} *)
 
-let coral_run dir profile (p : P.t) =
+let coral_run ~traced dir profile (p : P.t) =
   let size n = Coral_transfer.Transfer_units.Bytes.of_int n in
   let slots =
     List.map (fun s -> K.slot L.Placement.In (size (String.length s))) p.inputs
@@ -58,7 +61,7 @@ let coral_run dir profile (p : P.t) =
     Result.map_error
       (Fmt.str "%a" Coral_run.Run_error.pp)
       (Err.payload
-         (Coral_run.run ~deadline ~label:("bf16 " ^ p.name)
+         (Coral_run.run ~deadline:(deadline ~traced) ~label:("bf16 " ^ p.name)
             ~expect_cycles:(Int64.mul 400L per)
             ~expect_instructions:(Int64.mul 40L per) ~dir image ~bound:(bound p)))
   in
@@ -188,19 +191,21 @@ let () =
           report ~identity
             ~declared:(bf16_extensions (A.declared_by_cpu qemu_cpu))
             ~run:qemu_run)
-  | [| _; name |] -> (
+  | [| _; name |] | [| _; name; "traced" |] -> (
+      let traced = Array.length Sys.argv = 3 in
       let dir = Sys.getenv "CORALNPU_DATA" in
-      match Err.payload (Coral_profile.load ~dir name) with
+      match Err.payload (Coral_profile.load ~traced ~dir name) with
       | Error e ->
           Fmt.epr "bf16_probe: %a@." Coral_profile.pp_error e;
           exit 1
       | Ok profile ->
-          Fmt.pr "executor %s@.configuration %s@." name
+          Fmt.pr "executor %s@.configuration %s@."
+            (if traced then name ^ "-traced" else name)
             profile.Coral_profile.configuration_id;
           report
             ~identity:(A.Identity.of_profile profile)
             ~declared:(bf16_extensions profile.Coral_profile.extensions)
-            ~run:(coral_run dir profile))
+            ~run:(coral_run ~traced dir profile))
   | _ ->
-      Fmt.epr "usage: bf16_probe.exe (CONFIGURATION | qemu)@.";
+      Fmt.epr "usage: bf16_probe.exe (CONFIGURATION [traced] | qemu)@.";
       exit 2

@@ -11,8 +11,20 @@ module Mutation = struct
     | No_ring_wait
     | No_share
     | No_wait
+    | Pair_skew
+    | Pair_tail
     | Seed_zeroed
     | Tail_vl
+    | Unboxed_scalar
+end
+
+module Mac = struct
+  type t = Widened | Wmacc_vf | Wmacc_vf_flh
+
+  let name = function
+    | Widened -> "widened"
+    | Wmacc_vf -> "wmacc_vf"
+    | Wmacc_vf_flh -> "wmacc_vf_flh"
 end
 
 let symbol = C.symbol
@@ -53,6 +65,33 @@ let dma_start = 3
 let dma_done_or_error = 6
 
 module T = Coral_transfer.Transfer_plan
+
+(* The operands' placement under [plan] (in place without one), its
+   descriptor checked. *)
+let stage_of esc ?plan (d : C.t) =
+  match plan with
+  | None -> T.in_place
+  | Some w ->
+      if C.name (T.Witness.contraction w) <> C.name d then
+        Kernel_refusal.refuse esc Transfer_plan_mismatch;
+      T.Witness.plan w
+
+(* Zvfbfwma's multiply-add takes a fused bfloat16 product whose A is not
+   streamed: the ring owns s5, which holds the NaN box. *)
+let wmacc_fits (d : C.t) (stage : T.t) =
+  d.C.format = C.Element.Bf16
+  && d.C.numerics = C.Numerics.Fused_sequential
+  &&
+  match stage.T.a with
+  | T.A.Copied | T.A.In_place -> true
+  | T.A.Streamed _ -> false
+
+let mac ~wmacc ~flh ?plan d =
+  match
+    Kernel_refusal.generate (fun esc -> wmacc_fits d (stage_of esc ?plan d))
+  with
+  | Ok true when wmacc -> if flh then Mac.Wmacc_vf_flh else Mac.Wmacc_vf
+  | Ok _ | Error _ -> Mac.Widened
 
 (* The staged operands are first copied into the function's own DTCM panels
    by one DMA chain the core starts and waits for, a 16-byte-beat descriptor
@@ -184,14 +223,16 @@ let staging esc ?mutation (d : C.t) ~name (st : T.t) =
     in
     (code, data))
 
-let items esc ?mutation ?plan (d : C.t) () =
-  let stage =
-    match plan with
-    | None -> T.in_place
-    | Some w ->
-        if C.name (T.Witness.contraction w) <> C.name d then
-          Kernel_refusal.refuse esc Transfer_plan_mismatch;
-        T.Witness.plan w
+let items esc ?mutation ?plan ~mac (d : C.t) () =
+  let stage = stage_of esc ?plan d in
+  let wmacc, flh =
+    match mac with
+    | Mac.Widened -> (false, false)
+    | Mac.Wmacc_vf | Mac.Wmacc_vf_flh ->
+        if not (wmacc_fits d stage) then
+          Kernel_refusal.refuse esc
+            (Invariant "Zvfbfwma's multiply-add for a product it does not fit");
+        (true, mac = Mac.Wmacc_vf_flh)
   in
   (* a seeded product starts each row from C's cells, loaded where they are:
      the accumulators of a bfloat16 or an integer product are C's 32-bit
@@ -282,10 +323,21 @@ let items esc ?mutation ?plan (d : C.t) () =
     | C.Epilogue.Bias_col _ | C.Epilogue.Identity -> false
   in
   (* [rows] rows of C from the group bases (a5: A, a6: C), under the tile's
-     configuration *)
-  let group nrows =
-    let accs = List.filteri (fun j _ -> j < nrows) accs in
+     configuration; with [pair], one row over two whole column tiles side by
+     side, the second's accumulator v16, its B row in v24 (by t1) and its C a
+     tile on, both sharing the row's A value *)
+  let group ?(pair = false) nrows =
+    let accs = List.filteri (fun j _ -> j < if pair then 2 else nrows) accs in
     let fs = List.filteri (fun j _ -> j < nrows) fregs in
+    let c_at j = if pair then j * tile * c_col else j * c_row in
+    (* B's rows: the register group, its e16 staging register (inside the
+       group) and the pointer *)
+    let bs =
+      if wmacc then
+        [ ("v0", "v0", "a7") ] @ if pair then [ ("v4", "v4", "t1") ] else []
+      else
+        [ ("v0", "v4", "a7") ] @ if pair then [ ("v24", "v28", "t1") ] else []
+    in
     (* the rows' A values through one pointer and immediate offsets when the
        last row's fits a load's, else a pointer a row *)
     let shared = small ((nrows - 1) * a_outer) in
@@ -309,7 +361,7 @@ let items esc ?mutation ?plan (d : C.t) () =
         List.concat
           (List.mapi
              (fun j v ->
-               add_from "t0" "a6" (j * c_row)
+               add_from "t0" "a6" (c_at j)
                @
                if c_col = 4 then [ i "vle32.v" [ r v; A.mem "t0" 0 ] ]
                else [ i "vlse32.v" [ r v; A.mem "t0" 0; r "s2" ] ])
@@ -318,6 +370,12 @@ let items esc ?mutation ?plan (d : C.t) () =
     let start =
       List.concat (List.mapi (fun j p -> add_from p "a5" (j * a_outer)) ptrs)
       @ [ i "mv" [ r "a7"; r "a3" ] ]
+      @
+      if pair then
+        add_from "t1" "a3"
+          ((tile * b_outer)
+          + if mutation = Some Mutation.Pair_skew then b_outer else 0)
+      else []
     in
     (* a bfloat16 is the high half of its binary32: A's scalar shifted into
        place, B's row loaded at EEW 16 into the high half of v0's group (where
@@ -347,7 +405,14 @@ let items esc ?mutation ?plan (d : C.t) () =
     let load_a fs ~extra =
       List.concat_map
         (fun (f, (p, o)) ->
-          if bf16 then
+          if flh then [ i "flh" [ r f; A.mem p (o + extra) ] ]
+          else if wmacc then
+            (* NaN-boxed: the upper half all ones, from s5 *)
+            [ i "lhu" [ r "s4"; A.mem p (o + extra) ] ]
+            @ (if mutation = Some Mutation.Unboxed_scalar then []
+               else [ i "or" [ r "s4"; r "s4"; r "s5" ] ])
+            @ [ i "fmv.w.x" [ r f; r "s4" ] ]
+          else if bf16 then
             [
               i "lhu" [ r "s4"; A.mem p (o + extra) ];
               i "slli" [ r "s4"; r "s4"; A.imm 16 ];
@@ -356,29 +421,43 @@ let items esc ?mutation ?plan (d : C.t) () =
           else [ i "flw" [ r f; A.mem p (o + extra) ] ])
         (List.combine fs at)
     in
-    (* B's row of the step, the multiply-adds with the A values in [fs], and
-       B's pointer to the next step *)
+    (* B's rows of the step, the multiply-adds with the A values in [fs], and
+       B's pointers to the next step. Ordered, a product goes to v24, or with
+       [pair] into its own B row, dead after it: the same rounded product *)
     let compute fs =
-      (if bf16 then
-         (if b_outer = 2 then [ i "vle16.v" [ r "v4"; A.mem "a7" 0 ] ]
-          else [ i "vlse16.v" [ r "v4"; A.mem "a7" 0; r "s1" ] ])
-         @ [
-             i "vzext.vf2" [ r "v0"; r "v4" ];
-             i "vsll.vi" [ r "v0"; r "v0"; A.imm 16 ];
-           ]
-       else if b_outer = 4 then [ i "vle32.v" [ r "v0"; A.mem "a7" 0 ] ]
-       else [ i "vlse32.v" [ r "v0"; A.mem "a7" 0; r "s1" ] ])
-      @ List.concat
-          (List.map2
-             (fun v f ->
-               if fused then [ i "vfmacc.vf" [ r v; r f; r "v0" ] ]
-               else
-                 [
-                   i "vfmul.vf" [ r "v24"; r "v0"; r f ];
-                   i "vfadd.vv" [ r v; r v; r "v24" ];
-                 ])
-             accs fs)
-      @ add_const "a7" b_k
+      let load (v, stage, p) =
+        if wmacc then
+          if b_outer = 2 then [ i "vle16.v" [ r v; A.mem p 0 ] ]
+          else [ i "vlse16.v" [ r v; A.mem p 0; r "s1" ] ]
+        else if bf16 then
+          (if b_outer = 2 then [ i "vle16.v" [ r stage; A.mem p 0 ] ]
+           else [ i "vlse16.v" [ r stage; A.mem p 0; r "s1" ] ])
+          @ [
+              i "vzext.vf2" [ r v; r stage ]; i "vsll.vi" [ r v; r v; A.imm 16 ];
+            ]
+        else if b_outer = 4 then [ i "vle32.v" [ r v; A.mem p 0 ] ]
+        else [ i "vlse32.v" [ r v; A.mem p 0; r "s1" ] ]
+      in
+      (* each accumulator's multiply-add, or its product and its add *)
+      let ops =
+        List.map2
+          (fun v (f, b) ->
+            if wmacc then ([ i "vfwmaccbf16.vf" [ r v; r f; r b ] ], [])
+            else if fused then ([ i "vfmacc.vf" [ r v; r f; r b ] ], [])
+            else
+              let t = if pair then b else "v24" in
+              ( [ i "vfmul.vf" [ r t; r b; r f ] ],
+                [ i "vfadd.vv" [ r v; r v; r t ] ] ))
+          accs
+          (if pair then
+             List.concat_map (fun f -> List.map (fun (b, _, _) -> (f, b)) bs) fs
+           else List.map (fun f -> (f, "v0")) fs)
+      in
+      (* a pair's products both before either add: v24 is not shared *)
+      List.concat_map load bs
+      @ (if pair then List.concat_map fst ops @ List.concat_map snd ops
+         else List.concat_map (fun (x, y) -> x @ y) ops)
+      @ List.concat_map (fun (_, _, p) -> add_const p b_k) bs
     in
     let advance n = List.concat_map (fun p -> add_const p (n * a_k)) ptrs in
     (* k steps a pair at a time, software pipelined as the peak kernels are:
@@ -422,18 +501,28 @@ let items esc ?mutation ?plan (d : C.t) () =
       | C.Epilogue.Identity -> []
       | C.Epilogue.Bias_col { C.Bias.stride; _ } ->
           let sb = bytes esc stride in
-          bias_base slot_tile
-          @ (if sb = 4 then [ i "vle32.v" [ r "v0"; A.mem "t1" 0 ] ]
-             else
-               A.load_imm "t2" sb
-               @ [ i "vlse32.v" [ r "v0"; A.mem "t1" 0; r "t2" ] ])
-          @ List.map (fun v -> i "vfadd.vv" [ r v; r v; r "v0" ]) accs
+          let load =
+            if sb = 4 then [ i "vle32.v" [ r "v0"; A.mem "t1" 0 ] ]
+            else
+              A.load_imm "t2" sb
+              @ [ i "vlse32.v" [ r "v0"; A.mem "t1" 0; r "t2" ] ]
+          in
+          bias_base slot_tile @ load
+          @
+          if pair then
+            [ i "vfadd.vv" [ r "v8"; r "v8"; r "v0" ] ]
+            @ add_const "t1" (tile * sb)
+            @ load
+            @ [ i "vfadd.vv" [ r "v16"; r "v16"; r "v0" ] ]
+          else List.map (fun v -> i "vfadd.vv" [ r v; r v; r "v0" ]) accs
       | C.Epilogue.Bias_row { C.Bias.stride; _ } ->
           let sb = bytes esc stride in
           bias_base slot_row
           @ List.concat
               (List.mapi
                  (fun j v ->
+                   (* a pair's accumulators are one row's *)
+                   let j = if pair then 0 else j in
                    (if small (j * sb) then
                       [ i "flw" [ r "ft0"; A.mem "t1" (j * sb) ] ]
                     else
@@ -446,11 +535,21 @@ let items esc ?mutation ?plan (d : C.t) () =
       List.concat
         (List.mapi
            (fun j v ->
-             add_from "t0" "a6" (j * c_row)
+             add_from "t0" "a6" (c_at j)
              @
              if c_col = 4 then [ i "vse32.v" [ r v; A.mem "t0" 0 ] ]
              else [ i "vsse32.v" [ r v; A.mem "t0" 0; r "s2" ] ])
            accs)
+    in
+    (* Zvfbfwma's steps run at e16 m4, B's element width: the same VL as e32
+       m8, whose configuration the zeroing, the epilogue and the stores keep *)
+    let vtype sew lmul =
+      i "vsetvli"
+        [ r "zero"; r "s0"; A.sym sew; A.sym lmul; A.sym "ta"; A.sym "ma" ]
+    in
+    let steps () =
+      if wmacc then [ vtype "e16" "m4" ] @ steps () @ [ vtype "e32" "m8" ]
+      else steps ()
     in
     zero @ (if k > 0 then start @ steps () else []) @ epilogue @ stores
   in
@@ -472,8 +571,11 @@ let items esc ?mutation ?plan (d : C.t) () =
     @ if m mod (rows :> int) > 0 then group (m mod (rows :> int)) else []
   in
   let full = n / tile and rest = n mod tile in
+  let tail_vl rest =
+    if mutation = Some Mutation.Tail_vl then rest - 1 else rest
+  in
   (* every tile of [m] rows from A at a0 into C at a2 *)
-  let tiles ~m =
+  let columns ~m =
     [ i "mv" [ r "a3"; r "a1" ]; i "mv" [ r "a4"; r "a2" ] ]
     @ (if by_col then advance_slot ~from:slot_batch slot_tile 0 else [])
     @ loop full ~counter:"t5"
@@ -484,10 +586,55 @@ let items esc ?mutation ?plan (d : C.t) () =
         if by_col then
           advance_slot ~from:slot_tile slot_tile (tile * bias_stride)
         else [])
-    @
-    if rest > 0 then
-      tile_body ~m (if mutation = Some Mutation.Tail_vl then rest - 1 else rest)
-    else []
+    @ if rest > 0 then tile_body ~m (tail_vl rest) else []
+  in
+  (* A last row alone in its group (one row, or one past whole groups) runs
+     two whole column tiles at a time, so that consecutive multiply-adds go to
+     two accumulators: [full / 2] pairs, then an odd whole tile alone, then
+     the tail at its own VL. Every output keeps its sum's order. Rows above it
+     run first, over every tile. Without a pair the tiles run as they are, as
+     they do for an integer product and under a streamed A, whose blocks only
+     the subsystem runs. *)
+  let tiles ~m =
+    let g = (rows :> int) in
+    let full, rest =
+      if mutation = Some Mutation.Pair_tail && rest > 0 then (full + 1, 0)
+      else (full, rest)
+    in
+    let pairs =
+      match (int8, stage.T.a) with
+      | None, (T.A.Copied | T.A.In_place) when m mod g = 1 -> full / 2
+      | None, (T.A.Copied | T.A.In_place | T.A.Streamed _) | Some _, _ -> 0
+    in
+    if pairs = 0 then columns ~m
+    else
+      (* [count * n] bytes, refused past 31 bits *)
+      let times count n =
+        bytes esc ~size:(Int64.of_int count) (Int64.of_int n)
+      in
+      let at_row =
+        add_from "a5" "a0" (times (m - 1) a_outer)
+        @ add_from "a6" "a4" (times (m - 1) c_row)
+      in
+      let next count =
+        add_const "a3" (times (count * tile) b_outer)
+        @ add_const "a4" (times (count * tile) c_col)
+        @
+        if by_col then
+          advance_slot ~from:slot_tile slot_tile
+            (times (count * tile) bias_stride)
+        else []
+      in
+      (if m > 1 then columns ~m:(m - 1) else [])
+      @ [ i "mv" [ r "a3"; r "a1" ]; i "mv" [ r "a4"; r "a2" ] ]
+      @ (if by_col then advance_slot ~from:slot_batch slot_tile 0 else [])
+      @ (if by_row then
+           advance_slot ~from:slot_batch slot_row (times (m - 1) bias_stride)
+         else [])
+      @ set_vl tile
+      @ loop pairs ~counter:"t5" (at_row @ group ~pair:true 1 @ next 2)
+      @ (if full mod 2 = 1 then at_row @ group 1 @ next 1 else [])
+      @ if rest > 0 then set_vl (tail_vl rest) @ at_row @ group 1 else []
   in
   let name = symbol d in
   (* A streamed by blocks of [rb] rows through the ring halves: block j + 1's
@@ -761,6 +908,7 @@ let items esc ?mutation ?plan (d : C.t) () =
   let saved =
     [ "s0"; "s1"; "s2"; "s3" ]
     @ (if bf16 || Option.is_some int8 then [ "s4" ] else [])
+    @ (if wmacc && not flh then [ "s5" ] else [])
     @
     if Option.is_some streamed then
       [ "s5"; "s6"; "s7"; "s8"; "s9"; "s10"; "s11" ]
@@ -771,7 +919,9 @@ let items esc ?mutation ?plan (d : C.t) () =
   @ [ i "addi" [ r "sp"; r "sp"; A.imm (-frame) ] ]
   @ List.mapi (fun j s -> i "sw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
   @ (if slots > 0 then [ i "sw" [ r "a3"; A.mem "sp" slot_batch ] ] else [])
-  @ A.load_imm "s1" b_outer @ A.load_imm "s2" c_col @ stage_code
+  @ A.load_imm "s1" b_outer @ A.load_imm "s2" c_col
+  @ (if wmacc && not flh then A.load_imm "s5" (-65536) else [])
+  @ stage_code
   @ loop batch ~counter:"t6" per_batch
   @ List.mapi (fun j s -> i "lw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
   @ [
@@ -784,9 +934,9 @@ let items esc ?mutation ?plan (d : C.t) () =
     | None -> [])
   @ stage_data @ ring_data
 
-let module_ ?mutation ?plan d =
+let module_ ?mutation ?plan ?(mac = Mac.Widened) d =
   Kernel_refusal.generate @@ fun esc ->
-  let items = items esc ?mutation ?plan d () in
+  let items = items esc ?mutation ?plan ~mac d () in
   match A.module_ (symbol d) (fun () -> items) with
   | Ok m -> m
   | Error what -> Kernel_refusal.refuse esc (Assembler what)

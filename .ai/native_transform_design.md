@@ -1706,11 +1706,14 @@ A NaN is the expression contract's `0x7FC0`. The fold applies when:
 - the operand is not a graph output and is declared binary32 without
   quantization;
 - the operand is its producer's only output;
-- the producer is one of the listed operations (add, tanh GELU, mul, RMS
-  norm), each with a fixture.
+- the producer is one of the listed operations (add, bmm, tanh GELU, linear,
+  mul, RMS norm), each with a fixture.
 
-A contraction producer would make C bfloat16 and is excluded until the
-contraction routes take it.
+A contraction producer's C becomes bfloat16. No contraction helper writes a
+bfloat16 C yet, so `Ssa_contract` keeps a binary32 scratch buffer for a
+store that is not a binary32 cell (reason `output_format`), and the kept
+loops narrow it. The helper still runs, the result is bitwise, and the bundle
+is one invocation shorter (`test/machine_model/contraction_bf16_out_test.ml`).
 
 It is a direct rewrite applied inside `Loop_bundle.build` (the native
 dialect), not a `Pass` in the canonical pipeline. A recipe mints fresh node

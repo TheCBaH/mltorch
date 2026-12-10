@@ -167,13 +167,13 @@ let%expect_test "bfloat16 products on the vector unit" =
       cycles 406969 -> 21284 (19.12x)
     bmm bf16 3x7x29 k63, contracted, loops (1 invocations): bitwise
     bmm bf16 3x7x29 k63, contracted, vector unit (1 invocations): bitwise
-      cycles 271795 -> 13667 (19.89x)
+      cycles 271795 -> 8356 (32.53x)
     linear bf16 9x32 k64, ordered, loops (1 invocations): bitwise
     linear bf16 9x32 k64, ordered, vector unit (1 invocations): bitwise
       cycles 206943 -> 15415 (13.42x)
     linear bf16 9x32 k64, contracted, loops (1 invocations): bitwise
     linear bf16 9x32 k64, contracted, vector unit (1 invocations): bitwise
-      cycles 202199 -> 11079 (18.25x) |}]
+      cycles 202199 -> 9238 (21.89x) |}]
 
 (* Prepacked weights on the vector unit (the contracted policy, so the RVV
    function): B's rows contiguous instead of strided, against the unpacked
@@ -219,7 +219,7 @@ let%expect_test "prepacked weights on the vector unit" =
       cycles 9505 -> 5685 (1.67x)
     linear bf16 9x32 k64, strided (1 invocations): bitwise
     linear bf16 9x32 k64, packed (1 invocations, 1 packed): bitwise
-      cycles 11079 -> 6300 (1.76x) |}]
+      cycles 9238 -> 3883 (2.38x) |}]
 
 (* bfloat16 products granted the engine's pair rounding ([bf16_pairs]): the
    matrix engine's function against the descriptor's [Paired] reference over
@@ -322,7 +322,7 @@ let%expect_test "bfloat16 pairs from a model on the matrix engine" =
     bmm bf16 3x7x29 k63, paired (1 invocations): bitwise
       cycles 6124
     linear bf16 9x32 k64, not granted (1 invocations): DIFFERS
-      cycles 11079 |}]
+      cycles 9238 |}]
 
 (* The generated (ungranted) [Sdpa] on the core: its kernel fits the 8 KiB
    instruction memory beside the runtime, which runs each slot's transfer as

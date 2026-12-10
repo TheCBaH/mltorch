@@ -195,16 +195,20 @@ let bf16_forms artifact =
        phys.Mir_phys.Program.funcs)
 
 (* The RVV function, its refusal rendered for this route's text errors. *)
-let rvv_module ?mutation ?plan d =
+let rvv_module ?mutation ?plan ?mac d =
   Result.map_error Coralnpu_kernels.Kernel_refusal.to_string
-    (Coralnpu_kernels.Rvv_contraction.module_ ?mutation ?plan d)
+    (Coralnpu_kernels.Rvv_contraction.module_ ?mutation ?plan ?mac d)
+
+module Helpers = struct
+  type 'm t = { modules : 'm list; bf16 : Mir_bf16.Form.t list }
+end
 
 (* The generated functions' modules: [other]'s realization where it has one
    (a matrix engine's, say), else the RVV one, under [plan]'s checked
    transfer plan for it, if any (one call per function, in the order the
    artifact lists them). *)
-let helper_modules ?kernel_mutation ?(plan = fun _ -> Ok None)
-    ?(other = fun _ -> None)
+let helpers ?kernel_mutation ?(bf16 = Mir_bf16.Forms.empty)
+    ?(plan = fun _ -> Ok None) ?(other = fun _ -> None)
     ?(attention =
       fun _ -> Error "an attention has no realization on this route") artifact =
   let* attended =
@@ -219,6 +223,27 @@ let helper_modules ?kernel_mutation ?(plan = fun _ -> Ok None)
         Ok (acc @ [ m ]))
       (Ok []) (attentions artifact)
   in
+  (* the RVV function, with Zvfbfwma's multiply-add where the executor is
+     approved for it and the product takes it *)
+  let rvv d =
+    let* plan = plan d in
+    let mac =
+      Coralnpu_kernels.Rvv_contraction.mac
+        ~wmacc:(Mir_bf16.Forms.mem Mir_bf16.Form.Wmacc_vf bf16)
+        ~flh:(Mir_bf16.Forms.mem Mir_bf16.Form.Flh bf16)
+        ?plan d
+    in
+    let* m = rvv_module ?mutation:kernel_mutation ?plan ~mac d in
+    Ok
+      ( m,
+        match mac with
+        | Coralnpu_kernels.Rvv_contraction.Mac.Widened -> []
+        | Coralnpu_kernels.Rvv_contraction.Mac.Wmacc_vf ->
+            [ Mir_bf16.Form.Wmacc_vf ]
+        | Coralnpu_kernels.Rvv_contraction.Mac.Wmacc_vf_flh ->
+            [ Mir_bf16.Form.Flh; Mir_bf16.Form.Wmacc_vf ] )
+  in
+  let without m = Result.map (fun m -> (m, [])) m in
   let* contracted =
     List.fold_left
       (fun acc d ->
@@ -232,36 +257,45 @@ let helper_modules ?kernel_mutation ?(plan = fun _ -> Ok None)
                   "a planned loop contraction must be expanded before lowering"
             | Some Contraction.Select.Engine.Zvt -> (
                 match other d with
-                | Some m -> m
+                | Some m -> without m
                 | None ->
                     Error "the route cannot realize the planned matrix engine")
-            | Some Contraction.Select.Engine.Rvv ->
-                let* plan = plan d in
-                rvv_module ?mutation:kernel_mutation ?plan d
+            | Some Contraction.Select.Engine.Rvv -> rvv d
             | None -> (
-                match other d with
-                | Some m -> m
-                | None ->
-                    let* plan = plan d in
-                    rvv_module ?mutation:kernel_mutation ?plan d))
+                match other d with Some m -> without m | None -> rvv d))
         in
         Ok (acc @ [ m ]))
       (Ok []) (generated artifact)
   in
-  Ok (contracted @ attended)
+  Ok
+    {
+      Helpers.modules = List.map fst contracted @ attended;
+      bf16 = List.sort_uniq compare (List.concat_map snd contracted);
+    }
+
+let helper_modules ?kernel_mutation ?plan ?other ?attention artifact =
+  Result.map
+    (fun h -> h.Helpers.modules)
+    (helpers ?kernel_mutation ?plan ?other ?attention artifact)
+
+(* The artifact's profile, the BF16 vector one when a helper uses a native
+   bfloat16 form. *)
+let image_profile artifact (h : _ Helpers.t) =
+  if h.Helpers.bf16 <> [] then Profile.Rv32imf_zve32f_zvfbfwma_ilp32f
+  else profile artifact
 
 (* The artifact as a process image: its module and the harness, planned
    under its profile. *)
-let prepare ?mutation ?kernel_mutation { artifact; record } =
+let prepare ?mutation ?kernel_mutation ?bf16 { artifact; record } =
   let* m =
     Result.map_error
       (Fmt.str "%a" Rv32_mir_form.Refusal.pp)
       (Err.payload (Rv32_mir_module.of_artifact ?mutation artifact))
   in
-  let* helpers = helper_modules ?kernel_mutation artifact in
+  let* h = helpers ?kernel_mutation ?bf16 artifact in
   let* slots = harness_slots ~record artifact in
-  H.prepare ~profile:(profile artifact) ~entry:Table.entry
-    ~kernel:(m :: helpers) slots
+  H.prepare ~profile:(image_profile artifact h) ~entry:Table.entry
+    ~kernel:(m :: h.Helpers.modules) slots
 
 let regions_program (p : (_, _) Mir_phys.Program.t) =
   {
@@ -334,7 +368,7 @@ let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?bf16
     publish ?select_mutation ?scan_mutation ?bf16 ?registers ~allocation ~sites
       g
   in
-  let* prepared = prepare ?mutation ?kernel_mutation published in
+  let* prepared = prepare ?mutation ?kernel_mutation ?bf16 published in
   let phys = Art.program published.artifact in
   let run ?fuel:_ memory binding ~invocation:_ =
     match run_once ?cpu prepared ~published memory binding with

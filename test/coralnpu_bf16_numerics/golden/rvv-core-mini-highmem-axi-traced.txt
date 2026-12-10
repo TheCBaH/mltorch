@@ -1,0 +1,79 @@
+executor rvv-core-mini-highmem-axi-traced
+configuration coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83
+declared: zfbfmin zvfbfmin zvfbfwma
+control capture
+  info fmv.x.w then sw: 8/8 words unchanged
+  info vle32 then vse32: 8/8 words unchanged
+form flh
+  class infinity 2/2
+  class nan 254/254
+  class normal 65024/65024
+  class signed_zero 2/2
+  class subnormal 254/254
+form narrow_v
+  class infinity 2/2
+  class nan 16/16
+  class normal 48/48
+  class overflow 8/8
+  class signed_zero 4/4
+  class subnormal 16/16
+  class tie 8/8
+  class tie_neighbour 10/10
+  info frm rne: follows rne 112/112, rne 112/112
+  info frm rtz: follows rtz 112/112, rne 67/112
+  info frm rdn: follows rdn 112/112, rne 71/112
+  info frm rup: follows rup 112/112, rne 69/112
+  info frm rmm: follows rmm 112/112, rne 108/112
+form scalar_narrow
+  class infinity 2/2
+  class nan 16/16
+  class normal 48/48
+  class overflow 8/8
+  class signed_zero 2/2
+  class subnormal 16/16
+  class tie 8/8
+  class tie_neighbour 10/10
+  info frm rne: follows rne 110/110, rne 110/110
+  info frm rtz: follows rtz 110/110, rne 65/110
+  info frm rdn: follows rdn 110/110, rne 69/110
+  info frm rup: follows rup 110/110, rne 67/110
+  info frm rmm: follows rmm 110/110, rne 106/110
+  info results not NaN-boxed: 0/110
+form scalar_widen
+  class infinity 2/2
+  class nan 1/254 e.g. 0x7f81 -> 0x7fc00000 want 0x7f810000
+  class normal 65024/65024
+  class signed_zero 2/2
+  class subnormal 254/254
+  info nan results: payload kept 1, canonical 254, other 0
+  info unboxed operands read as the canonical NaN: 4/4
+form widen_v
+  class infinity 2/2
+  class nan 1/254 e.g. 0x7f81 -> 0x7fc00000 want 0x7f810000
+  class normal 65024/65024
+  class signed_zero 2/2
+  class subnormal 254/254
+  info nan results: payload kept 1, canonical 254, other 0
+form wmacc_vf
+  class double_rounding 3/3
+  class exact 4/4
+  class infinity 7/7
+  class midpoint 5/5
+  class nan 7/7
+  class normal 32/32
+  class overflow 4/4
+  class signed_zero 4/4
+  class underflow 6/6
+  info unboxed scalars read as the canonical NaN: 4/4
+form wmacc_vv
+  class double_rounding 3/3
+  class exact 4/4
+  class infinity 7/7
+  class midpoint 5/5
+  class nan 7/7
+  class normal 32/32
+  class overflow 4/4
+  class signed_zero 4/4
+  class underflow 6/6
+approved: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
+approval table: not contradicted
