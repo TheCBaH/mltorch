@@ -33,7 +33,7 @@ let form_sets =
 let census ~bf16 ~registers ~target g =
   match
     M.prepare
-      ~route:(R.route ~bf16 ~registers ())
+      ~route:(R.route ~approvals:(R.Approvals.Synthetic bf16) ~registers ())
       ~pipeline:(planned target)
       (T.bundle (g ()))
   with
@@ -102,7 +102,9 @@ let%expect_test "native bfloat16 conversions under qemu" =
               List.iter
                 (fun vlen ->
                   T.check
-                    ~route:(R.route ~bf16 ~cpu:(cpu vlen) ~registers ())
+                    ~route:
+                      (R.route ~approvals:(R.Approvals.Synthetic bf16)
+                         ~cpu:(cpu vlen) ~registers ())
                     ~pipeline:(planned target) ~oracle:T.Fp32
                     ~constant:T.positive ~calls:1 (Fmt.str "  vlen %d" vlen) g)
                 [ 128; 1024 ])
@@ -215,7 +217,9 @@ let%expect_test "native bfloat16 narrowing on special values" =
           List.iter
             (fun (name, g) ->
               T.check
-                ~route:(R.route ~bf16 ~cpu:(cpu 128) ~registers ())
+                ~route:
+                  (R.route ~approvals:(R.Approvals.Synthetic bf16)
+                     ~cpu:(cpu 128) ~registers ())
                 ~pipeline:(planned target) ~oracle:T.Fp32
                 ~input:T.adversarial_input
                 ~constant:(fun sg -> T.adversarial ~salt:3 sg)
@@ -233,7 +237,8 @@ let%expect_test "native bfloat16 narrowing on special values" =
              ~mutation:
                Machine_rivet_riscv32_mir.Rv32_mir_module.F.Mutation
                .Bf16_stale_sew
-             ~bf16:(F.Forms.of_list [ F.Form.Narrow_v ])
+             ~approvals:
+               (R.Approvals.Synthetic (F.Forms.of_list [ F.Form.Narrow_v ]))
              ~cpu:(cpu 128) ~registers:R.Registers.Grouped ())
         ~pipeline:(planned Ssa_ir.Ssa_target.zve32f128)
         ~oracle:T.Fp32 ~constant:T.positive ~calls:1 ("stale SEW, " ^ name) g)
@@ -271,7 +276,9 @@ let%expect_test "approved forms at a shape no form takes stay expanded" =
         (census ~bf16 ~registers:R.Registers.Single
            ~target:Ssa_ir.Ssa_target.zve32f128 g);
       T.check
-        ~route:(R.route ~bf16 ~cpu:(cpu 128) ~registers:R.Registers.Single ())
+        ~route:
+          (R.route ~approvals:(R.Approvals.Synthetic bf16) ~cpu:(cpu 128)
+             ~registers:R.Registers.Single ())
         ~pipeline:(planned Ssa_ir.Ssa_target.zve32f128)
         ~oracle:T.Fp32 ~constant:T.positive ~calls:1 "  vlen 128" g)
     residual_adds;

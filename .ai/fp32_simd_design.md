@@ -383,14 +383,15 @@ interpreter, C, Wasm, JavaScript, SSA, Machine IR) computes the same binary32
 sequence with no emitter change, and the reference expression is untouched by
 construction. The cost: with no binding in the expression language, the
 clamped argument's subtree is repeated at each use (about forty copies), each
-over its own loads. A C compiler's CSE folds them. The SSA plan shares only
-scalar loads, and only after vectorizing, so the copies reached Machine IR
-intact (78,013 RTL cycles at 2x160 against the reference's 11,901).
-`Mir_model` therefore shares the loads of an approximate bundle's lowered
-program, then runs the pure CSE, before the plan (`share_first`): exact, and
-confined to approximate bundles so no reference program or cycle count moves.
-The SSA-to-C/Wasm/JavaScript routes and the Loop Wasm and JavaScript emitters
-do not get it.
+over its own loads. A C compiler's CSE folds them. The SSA plan once shared
+only scalar loads, so the copies reached Machine IR intact (78,013 RTL cycles
+at 2x160 against the reference's 11,901), and `Mir_model` shared an
+approximate bundle's loads before planning. The plan now shares repeated
+vector loads after vectorizing (`Ssa_opt_share`), and the pure CSE then folds
+the copies on every SSA route (Machine IR, C, Wasm, JavaScript), so that
+pre-pass was removed: it left the selected RV32 code of every approximate
+fixture unchanged, scalar and Zve32f. The Loop Wasm and JavaScript emitters
+still repeat the subtree.
 
 Bounds, exhaustive over all 2^32 inputs (`make f32.exhaustive`, which prints
 the approximation as C and checks every input, about 50 s): within 1.586e-6
@@ -412,6 +413,15 @@ MPACT and the Coral RTL core, ordered and contracted. The same check against
 the reference meaning differs, in the suite. On the fixtures' inputs (-12 to 12)
 tanh GELU times a second input (|up| <= 12) moves by at most 2.29e-5 from the
 binary32 reference activation.
+
+No model this repo has data for exercises the policy: every GELU in the
+released transformers cohort and the timm models is the exact (erf) form, and
+the only tanh GELUs in the producer's graphs are SmolVLM's vision tower, whose
+reference artifacts are not released and whose tiny ones keep their weights
+out of the checkout. Under the policy those models lower to the same Loop
+programs as under the reference (`test/machine_model/approx_test.ml`), so a
+per-model acceptance run would measure nothing; it waits for a released
+artifact with a tanh GELU.
 
 On the Coral RTL core (Zve32f, LMUL 4, `rtl_test.ml`) tanh GELU's kernel goes
 from 11,901 / 3,098 / 1,517 cycles (2x160 / 1x67 / 1x33) to 7,366 / 1,870 /

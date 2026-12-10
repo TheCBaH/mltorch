@@ -129,7 +129,7 @@ let product r (d : C.t) p ~a_sram rows =
              acc
              +. (k *. k_step r d p ~a_sram ~rows:gr ~lanes)
              +. r.Rates.group
-             +. f (gr * cdiv (lanes * 4) 16)
+             +. f (gr * cdiv (lanes * Int64.to_int (C.c_bytes d)) 16)
                 *.
                 match p.P.out with
                 | P.Out.Core -> r.Rates.c_beat

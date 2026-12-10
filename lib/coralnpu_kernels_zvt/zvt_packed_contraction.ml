@@ -84,6 +84,8 @@ let geometry esc (d : C.t) =
   (match (d.C.format, d.C.numerics) with
   | C.Element.Bf16, C.Numerics.Paired -> ()
   | _ -> Kernel_refusal.refuse esc Not_paired_bf16);
+  if d.C.c_format <> C.C_format.Accumulator then
+    Kernel_refusal.refuse esc Bf16_c;
   if not (Int64.equal d.C.c.C.Output.col 1L) then
     Kernel_refusal.refuse esc C_strides_not_one;
   let m = Int64.to_int d.C.m and n = Int64.to_int d.C.n in

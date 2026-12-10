@@ -462,6 +462,7 @@ let%expect_test "rebuild replaces only what it names" =
         Fmt.str "%Ld,%Ld,%Ld" t.c.C.Output.batch t.c.C.Output.row
           t.c.C.Output.col );
       ("format", C.Element.name t.format);
+      ("c_format", C.C_format.name t.c_format);
       ("seed", C.Seed.name t.seed);
       ("numerics", C.Numerics.name t.numerics);
       ( "epilogue",
@@ -489,6 +490,7 @@ let%expect_test "rebuild replaces only what it names" =
   changed "a" (C.rebuild ~a:op d);
   changed "b" (C.rebuild ~b:op d);
   changed "c" (C.rebuild ~c:{ C.Output.batch = 9L; row = 3L; col = 1L } d);
+  changed "c_format" (C.rebuild ~c_format:C.C_format.Bf16 d);
   [%expect
     {|
     batch: batch
@@ -497,4 +499,84 @@ let%expect_test "rebuild replaces only what it names" =
     k: k
     a: a
     b: b
-    c: c |}]
+    c: c
+    c_format: c_format |}]
+
+(* A bfloat16 C: named only when it is one, kept by a transpose, refused over
+   integer operands and by the matrix engine; each result rounded to binary32,
+   then to nearest even, a NaN 0x7FC0, an untouched seed too. *)
+let%expect_test "a bfloat16 C" =
+  let bf16 r =
+    Result.get_ok
+      (Err.payload (Result.bind r (C.rebuild ~c_format:C.C_format.Bf16)))
+  in
+  List.iter
+    (fun t ->
+      let back = Option.map C.name (C.of_name (C.name t)) in
+      Fmt.pr "%s %s round trip %b, %Ld bytes@.  transposed: %a@." (C.name t)
+        (C.symbol t)
+        (back = Some (C.name t))
+        (C.c_bytes t) C.pp (C.transpose t))
+    [
+      bf16 (epilogue_desc C.Epilogue.Identity);
+      bf16
+        (epilogue_desc (C.Epilogue.Bias_row { C.Bias.batch = 0L; stride = 1L }));
+    ];
+  (match
+     Err.payload
+       (Result.bind
+          (epilogue_desc
+             ~format:(C.Element.I8 { a = C.Sign.Signed; b = C.Sign.Signed })
+             C.Epilogue.Identity)
+          (C.rebuild ~c_format:C.C_format.Bf16))
+   with
+  | Ok _ -> print_endline "accepted"
+  | Error e -> Fmt.pr "%a@." C.pp_error e);
+  let t = bf16 (epilogue_desc C.Epilogue.Identity) in
+  Fmt.pr "zvt %b, rvv %b@."
+    (C.Select.supports
+       { C.Select.Capabilities.matrix = true; vector = true }
+       t C.Select.Engine.Zvt)
+    (C.Select.supports
+       { C.Select.Capabilities.matrix = true; vector = true }
+       t C.Select.Engine.Rvv);
+  [%expect
+    {|
+    contract.f32.b1.m2.n2.k3.a6_3_1.b0_1_2.c4_2_1.zero.ordered.cbf16 mlt_contract_38582fc46794fc9d round trip true, 2 bytes
+      transposed: contract f32 batch=1 m=2 n=2 k=3 a=(0,1,2) b=(6,3,1) c=(4,1,2) c_format=bf16 seed=zero ordered
+    contract.f32.b1.m2.n2.k3.a6_3_1.b0_1_2.c4_2_1.zero.ordered.erow0_1.cbf16 mlt_contract_28705abaf9bb3123 round trip true, 2 bytes
+      transposed: contract f32 batch=1 m=2 n=2 k=3 a=(0,1,2) b=(6,3,1) c=(4,1,2) c_format=bf16 seed=zero ordered bias_col=(0,1)
+    contraction storing bfloat16 C over i8ss operands
+    zvt false, rvv true |}];
+  (* one row of A against b = [1 0; 0 1; 1 1]: C = [a0 + a2; a1 + a2] *)
+  let p2 e = ldexp 1. e in
+  let narrow ?(k = 3L) ?(seed = C.Seed.Zero) a c0 =
+    let t =
+      bf16
+        (C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m:1L ~n:2L ~k
+           ~a:{ C.Operand.batch = 0L; outer = 3L; k = 1L }
+           ~b:{ C.Operand.batch = 0L; outer = 1L; k = 2L }
+           ~c:{ C.Output.batch = 0L; row = 2L; col = 1L }
+           ~format:C.Element.F32 ~seed ~numerics:C.Numerics.Ordered)
+    in
+    let out = Array.make 2 0l in
+    C.eval t ~a:(get a) ~b:(get b) ~c:(get c0) ~write:(fun o x ->
+        out.(Int64.to_int o) <- Int32.bits_of_float x);
+    Fmt.pr "%08lx %08lx@." out.(0) out.(1)
+  in
+  (* a tie to even either way; 1 + 2^-8 + 2^-25 is 1 + 2^-8 in binary32 *)
+  narrow [| 1.; 1. +. p2 (-7); p2 (-8) |] [||];
+  narrow [| 1. +. p2 (-8); 0.; p2 (-25) |] [||];
+  (* a NaN and a negative one with a payload; past the bfloat16 maximum *)
+  narrow [| nan; Int32.float_of_bits 0xFFC1_2345l; 0. |] [||];
+  narrow [| 3.4e38; -3.4e38; 0. |] [||];
+  (* k = 0: the seed itself, narrowed *)
+  narrow ~k:0L ~seed:C.Seed.Tensor [||]
+    [| Int32.float_of_bits 0x7FFF_FFFFl; 1. +. p2 (-9) +. p2 (-20) |];
+  [%expect
+    {|
+    3f800000 3f820000
+    3f800000 33000000
+    7fc00000 7fc00000
+    7f800000 ff800000
+    7fc00000 3f800000 |}]

@@ -840,7 +840,8 @@ executor's identity, which is the tested binary, never a name. For a Coral
 configuration that is the manifest's configuration ID and the selected
 artifact's SHA-256 (verified at load); the traced and fast artifacts are
 separate rows. For qemu it is the SHA-256 of the `qemu-riscv32` that PATH
-resolves to, its `--version` line and the exact `-cpu`. An identity not in the
+resolves to, its `--version` line and the exact `-cpu`. The probe and the
+qemu route resolve it with the same code (`Rv32_process.Executable`). An identity not in the
 table has no approved form, so it gets the expanded sequences and is never
 refused for lack of approval. Only the v0.0.12 aarch64 fast artifacts and the
 devcontainer's qemu are probed; an x86_64 artifact has another digest and

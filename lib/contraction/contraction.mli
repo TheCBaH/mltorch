@@ -31,6 +31,22 @@ module Element : sig
   val all : t list
 end
 
+(** The element format of C. *)
+module C_format : sig
+  type t =
+    | Accumulator
+        (** the sum's own: binary32 over floating operands, a 32-bit signed
+            integer over integer ones *)
+    | Bf16
+        (** bfloat16, over floating operands only: each result (the sum after
+            the epilogue) rounded to binary32, then to nearest even on the high
+            half of its bit pattern, a NaN the canonical quiet [0x7FC0]; a
+            [Tensor] seed read widened exactly. Every result is narrowed, so an
+            untouched seed ([k = 0]) is moved bit for bit except a NaN *)
+
+  val name : t -> string
+end
+
 (** What each output starts from. *)
 module Seed : sig
   type t =
@@ -99,6 +115,7 @@ type t = private {
   b : Operand.t;
   c : Output.t;
   format : Element.t;
+  c_format : C_format.t;
   seed : Seed.t;
   numerics : Numerics.t;
   epilogue : Epilogue.t;
@@ -107,6 +124,8 @@ type t = private {
 (** Why a descriptor is refused. *)
 module Invalid : sig
   type t =
+    | C_format of Element.t
+        (** a bfloat16 C over integer operands, whose sum is an integer *)
     | Epilogue_format of Element.t
         (** an epilogue over integer operands, whose C is not binary32 *)
     | Epilogue_seed
@@ -134,6 +153,8 @@ val make :
   numerics:Numerics.t ->
   epilogue:Epilogue.t ->
   (t, [> `Invalid_contraction of Invalid.t ]) Err.t
+(** A descriptor whose C is the accumulator's ({!C_format.Accumulator}); a
+    bfloat16 C is a {!rebuild} of one. *)
 
 val rebuild :
   ?batch:int64 ->
@@ -143,6 +164,7 @@ val rebuild :
   ?a:Operand.t ->
   ?b:Operand.t ->
   ?c:Output.t ->
+  ?c_format:C_format.t ->
   ?epilogue:Epilogue.t ->
   t ->
   (t, [> `Invalid_contraction of Invalid.t ]) Err.t
@@ -150,6 +172,10 @@ val rebuild :
     seed, numerics) kept, validated as {!make} does. A site that derives one
     descriptor from another names exactly what it changes, so a field added
     later is carried by construction. *)
+
+val c_bytes : t -> int64
+(** One element of C's bytes: 4, or 2 for a bfloat16 C. [Output]'s strides stay
+    in elements; a byte offset into C is one of them times this. *)
 
 val pp : t Fmt.t
 
@@ -162,7 +188,9 @@ val name : t -> string
     [contract.f32.b<batch>.m<m>.n<n>.k<k>.a<batch>_<outer>_<k>.
      b<...>.c<batch>_<row>_<col>.<seed>.<numerics>], then
     [.ecol<batch>_<stride>] or [.erow<batch>_<stride>] for a bias epilogue (a
-    descriptor without one keeps the name it had before epilogues). *)
+    descriptor without one keeps the name it had before epilogues), then
+    [.cbf16] for a bfloat16 C (one whose C is the accumulator's keeps the name
+    it had before). *)
 
 val of_name : string -> t option
 
@@ -193,9 +221,11 @@ val eval :
 (** The reference: every output in batch, row, column order, each its own sum
     under [numerics]; [a], [b] read an element at an offset from their base
     (binary32 values, a bfloat16 one widened, an integer one exactly), [c] reads
-    the seed when it is [Tensor], [bias] reads the epilogue's bias (required
-    when there is one: [Invalid_argument] otherwise), [write] stores the result:
-    an integer sum is exact and the requirement does not apply. *)
+    the seed when it is [Tensor] (a bfloat16 C's widened), [bias] reads the
+    epilogue's bias (required when there is one: [Invalid_argument] otherwise),
+    [write] stores the result: an integer sum is exact and the requirement does
+    not apply; a bfloat16 C's is narrowed as {!C_format.Bf16} says and given
+    widened, so its high half is the cell's bits. *)
 
 (** Which unit realizes a contraction, from the descriptor and what the core
     has. The rules, in order: the matrix engine for a [Paired] product, which
@@ -205,7 +235,9 @@ val eval :
     product under either requirement stays on the vector unit, the engine's form
     summing two k steps first); the matrix engine for an integer product, whose
     exact sum any order computes; else the vector unit when the core has one;
-    else none, and the product stays in the planned loops. *)
+    else none, and the product stays in the planned loops. The matrix engine
+    stores no bfloat16 C: [supports] refuses it there, and a route with the
+    engine keeps the separate narrowing. *)
 module Select : sig
   module Engine : sig
     type t = Loops | Rvv | Zvt

@@ -9,6 +9,7 @@
  (libraries
   contraction
   core
+  coralnpu
   coralnpu_kernels
   err_trace.err
   fmt

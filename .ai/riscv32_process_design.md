@@ -46,6 +46,16 @@ image is planned, never silently stubbed.
 | `Rv32imf_zve32f_zvfbfwma_ilp32f` | `none,+m,+f,+zve32f,+zfbfmin,+zvfbfwma` | ILP32F, `rv32imf_zfbfmin_zve32f_zvfbfwma` | as the default | the vector one plus `zfbfmin`, `zvfbfmin`, `zvfbfwma` |
 | `Rv32imafd_ilp32d` | `none,+m,+a,+f,+d` | ILP32D, `rv32imafd` | the above plus `fabs`, `fma`, `sqrt` | default |
 
+The qemu column is the default only. A run given an executor's `-cpu`
+(`Rv32_harness.run ?cpu`, which the qemu route passes) launches on it as given,
+whatever the profile, and the run's outcome records the `-cpu` it used.
+The qemu route also passes the executable to launch
+(`Rv32_harness.run ?executable`): the one `Rv32_process.Executable.resolve`
+found, the first `qemu-riscv32` on PATH by its real path, with its SHA-256 and
+`--version` line, so the binary that runs is the one a bfloat16 approval
+names. The outcome records the executable beside the `-cpu`. Without it the
+name is found on PATH at the launch, as before.
+
 Every feature set starts from `none`: Rivet's default configuration enables
 every component it has (C, B, the vector profiles and more), which no profile
 claims, and its requirements close each set (F brings Zicsr, Zve32f Zve32x,

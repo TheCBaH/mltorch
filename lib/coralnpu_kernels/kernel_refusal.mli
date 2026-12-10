@@ -5,6 +5,7 @@
 
 type t =
   | Assembler of string  (** the assembler refused a form: its text *)
+  | Bf16_c  (** a bfloat16 C, which this kernel does not store *)
   | Bf16_ordered
       (** a bfloat16 ordered sum: the engine adds two k steps first *)
   | Block_keys_unsupported  (** a [block_keys] neither at most 16 nor 32 *)

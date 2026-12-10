@@ -16,6 +16,9 @@ module O = Rv32_op
    defect a run under qemu must detect. No consumer passes one. *)
 module Mutation = struct
   type t =
+    | Bf16_short_vl
+        (** a thirty-two-lane bfloat16 store narrowed and stored at VL 31: its
+            last lane is never written *)
     | Bf16_stale_sew
         (** a bfloat16 conversion run without its own [vsetvli]: at the binary32
             group's SEW and LMUL rather than half of each *)
@@ -520,11 +523,25 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
          keeps it at half the LMUL, the SEW/LMUL ratio unchanged. A NaN is
          classified on the binary32 source: at e16 a binary16 compare would
          read the bfloat16 infinity as one. *)
-      let half, whole =
-        bf16_lmuls (Option.get (Rv32_vop.lanes_of x.Mir_value.ty))
+      let lanes = Option.get (Rv32_vop.lanes_of x.Mir_value.ty) in
+      let half, whole = bf16_lmuls lanes in
+      let short =
+        mutated env Mutation.Bf16_short_vl && Mir_type.Lanes.to_int lanes = 32
       in
       (if fixup then [ i "vmfne.vv" [ A.reg v0; ru 1; ru 1 ] ] else [])
-      @ bf16_sew env ~sew:Mir_width.W16 ~lmul:half
+      @ (if short then
+           [
+             i "vsetivli"
+               [
+                 A.reg "zero";
+                 A.imm 31;
+                 A.sym "e16";
+                 A.sym half;
+                 A.sym "ta";
+                 A.sym "ma";
+               ];
+           ]
+         else bf16_sew env ~sew:Mir_width.W16 ~lmul:half)
       @ [ i "vfncvtbf16.f.f.w" [ A.reg bf16_narrow; ru 1 ] ]
       @ (if fixup then
            let t = Rv32_reg.scratch.Mir_target.View.name in
@@ -536,7 +553,9 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
            ]
          else [])
       @ [ i "vse16.v" [ A.reg bf16_narrow; A.mem (u 0) 0 ] ]
-      @ bf16_sew env ~sew:Mir_width.W32 ~lmul:whole
+      @
+      if short then vconfig Vconfig.M8
+      else bf16_sew env ~sew:Mir_width.W32 ~lmul:whole
   | V.Vse_int (w, n, _, _) ->
       let n = Mir_type.Lanes.to_int n in
       (* a register, or half a group at LMUL 2 *)

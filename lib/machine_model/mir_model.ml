@@ -143,27 +143,11 @@ module Site = struct
           (fun b -> Layer_site.program site b p)
 end
 
-(* The approximate tanh is built without sharing: its clamped argument is
-   repeated in the expression, each copy over its own loads, and no pass the
-   plan runs merges vector loads. Sharing the scalar loads first lets the pure
-   common subexpressions fold the copies into one before vectorization: exact,
-   and confined to an approximate bundle so every reference program (and its
-   measured cycles) stays as it was. *)
-let share_first ~(activation : Activation_policy.t) p =
-  match activation with
-  | Activation_policy.Reference -> p
-  | Activation_policy.Approximate ->
-      let alias = Ssa_ir.Ssa_effects.Distinct_buffers in
-      fst
-        (Ssa_ir.Ssa_opt.run ~alias
-           ~passes:Ssa_ir.Ssa_opt.[ share ~alias; simplify ]
-           p)
-
 (* The lowered program of an invocation under a blocking policy, and the
    decision feedback made. *)
 let source ?contractions ?bf16_pairs ?site ?(constant = fun _ -> false)
-    ?(on_program = fun _ _ -> ()) ?(activation = Activation_policy.Reference)
-    ~route ~blocking ~pipeline (inv : Loop_ir.Loop_bundle.invocation) =
+    ?(on_program = fun _ _ -> ()) ~route ~blocking ~pipeline
+    (inv : Loop_ir.Loop_bundle.invocation) =
   let ( let* ) = Result.bind in
   let noun = match site with Some s -> Site.noun s | None -> "attention" in
   (* the invocation's program with its body one attention, where the node is
@@ -246,9 +230,7 @@ let source ?contractions ?bf16_pairs ?site ?(constant = fun _ -> false)
           (fun s -> Reason.Source s)
           (Ssa_backends.plan ?contractions ?bf16_pairs
              ?in_place:(Mir_model_route.in_place route)
-             ~rewrite:(fun p ->
-               Result.map (share_first ~activation) (expand_attention p))
-             ~numerics ~target inv)
+             ~rewrite:expand_attention ~numerics ~target inv)
       in
       let* () =
         match site with
@@ -369,8 +351,8 @@ let source ?contractions ?bf16_pairs ?site ?(constant = fun _ -> false)
       Ok (l, Some decision, [])
 
 let kernel ?contractions ?bf16_pairs ?attention ?layer ?(prepack = false)
-    ?(on_program = fun _ _ _ -> ()) ?activation ~constants ~route ~blocking
-    ~pipeline (inv : Loop_ir.Loop_bundle.invocation) =
+    ?(on_program = fun _ _ _ -> ()) ~constants ~route ~blocking ~pipeline
+    (inv : Loop_ir.Loop_bundle.invocation) =
   let planned = ref None in
   (* the edge an SSA buffer binds: the Loop buffer of its id, positionally *)
   let edge_of (id : Ssa_ir.Ssa_id.Buffer.t) =
@@ -399,7 +381,7 @@ let kernel ?contractions ?bf16_pairs ?attention ?layer ?(prepack = false)
             (fun l -> Site.Layer l)
             (Option.bind layer (fun f -> f node))
     in
-    source ?contractions ?bf16_pairs ?site ~constant ?activation
+    source ?contractions ?bf16_pairs ?site ~constant
       ~on_program:(fun _ p -> planned := Some p)
       ~route ~blocking ~pipeline inv
   with
@@ -482,12 +464,12 @@ type lowered = Kernel.t * Packed.pending list
 let lower_one ?(route = Route.Generic)
     ?(blocking = Mir_blocking.Policy.Unblocked) ?contractions ?bf16_pairs
     ?attention ?layer ?prepack ?on_program ?(constants = Tensor_id.Set.empty)
-    ?activation ~pipeline ~invocation (inv : Loop_ir.Loop_bundle.invocation) =
+    ~pipeline ~invocation (inv : Loop_ir.Loop_bundle.invocation) =
   Result.map_error
     (fun reason ->
       { Refusal.invocation; node = inv.Loop_ir.Loop_bundle.node; reason })
     (kernel ?contractions ?bf16_pairs ?attention ?layer ?prepack ?on_program
-       ?activation ~constants ~route ~blocking ~pipeline inv)
+       ~constants ~route ~blocking ~pipeline inv)
 
 let prepare ?route ?blocking ?contractions ?bf16_pairs ?attention ?layer
     ?prepack ?on_program ~pipeline (b : Loop_ir.Loop_bundle.t) =
@@ -509,8 +491,7 @@ let prepare ?route ?blocking ?contractions ?bf16_pairs ?attention ?layer
         List.mapi
           (fun k inv ->
             lower_one ?route ?blocking ?contractions ?bf16_pairs ?attention
-              ?layer ?prepack ?on_program ~constants
-              ~activation:b.Loop_ir.Loop_bundle.activation ~pipeline
+              ?layer ?prepack ?on_program ~constants ~pipeline
               ~invocation:(Int32.of_int k) inv)
           b.Loop_ir.Loop_bundle.invocations
   in

@@ -86,8 +86,9 @@ let group_rows (d : C.t) =
 let row_bytes (d : C.t) = Bytes.of_int (Int64.to_int d.C.k * size d)
 let rec gcd a b = if b = 0 then a else gcd b (a mod b)
 
-(* One row of C, [n] binary32 or 32-bit integer results. *)
-let c_row_bytes (d : C.t) = Bytes.of_int (Int64.to_int d.C.n * 4)
+(* One row of C, [n] results of C's element size. *)
+let c_row_bytes (d : C.t) =
+  Bytes.of_int (Int64.to_int d.C.n * Int64.to_int (C.c_bytes d))
 
 let unit_rows ?(out = Out.Core) d =
   let beats bytes = Rows.of_int (16 / gcd (max 1 (Bytes.to_int bytes)) 16) in

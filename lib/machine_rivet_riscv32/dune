@@ -11,6 +11,7 @@
   err_trace.err
   fmt
   machine_rivet_riscv32_module
+  pt2_sha256
   rivet.asm_core
   rivet.driver_direct
   rivet.foundation

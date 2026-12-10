@@ -30,6 +30,12 @@ module Element = struct
     | Bf16 | F32 -> None
 end
 
+module C_format = struct
+  type t = Accumulator | Bf16
+
+  let name = function Accumulator -> "accumulator" | Bf16 -> "bf16"
+end
+
 module Seed = struct
   type t = Tensor | Zero
 
@@ -95,6 +101,7 @@ type t = {
   b : Operand.t;
   c : Output.t;
   format : Element.t;
+  c_format : C_format.t;
   seed : Seed.t;
   numerics : Numerics.t;
   epilogue : Epilogue.t;
@@ -102,6 +109,7 @@ type t = {
 
 module Invalid = struct
   type t =
+    | C_format of Element.t
     | Epilogue_format of Element.t
     | Epilogue_seed
     | Extent of { name : string; value : int64 }
@@ -110,7 +118,10 @@ module Invalid = struct
     | Stride of { name : string; value : int64 }
 end
 
-let make ~batch ~m ~n ~k ~a ~b ~c ~format ~seed ~numerics ~epilogue =
+(* [c_format] is given by [rebuild] alone, so that a fresh descriptor is the
+   accumulator's and a derived one keeps its own *)
+let validate ~batch ~m ~n ~k ~a ~b ~c ~format ~c_format ~seed ~numerics
+    ~epilogue =
   let extent name value least =
     if Int64.compare value least < 0 then
       Err.fail (`Invalid_contraction (Invalid.Extent { name; value }))
@@ -147,6 +158,12 @@ let make ~batch ~m ~n ~k ~a ~b ~c ~format ~seed ~numerics ~epilogue =
         else Err.return ()
   in
   let* () =
+    match c_format with
+    | C_format.Bf16 when Element.integer format ->
+        Err.fail (`Invalid_contraction (Invalid.C_format format))
+    | C_format.Accumulator | C_format.Bf16 -> Err.return ()
+  in
+  let* () =
     match (numerics, format) with
     | Numerics.Paired, (Element.F32 | Element.I8 _) ->
         Err.fail (`Invalid_contraction (Invalid.Paired_format format))
@@ -159,22 +176,33 @@ let make ~batch ~m ~n ~k ~a ~b ~c ~format ~seed ~numerics ~epilogue =
         Err.fail (`Invalid_contraction (Invalid.Overflow { k }))
     | Some _ | None -> Err.return ()
   in
-  Err.return { batch; m; n; k; a; b; c; format; seed; numerics; epilogue }
+  Err.return
+    { batch; m; n; k; a; b; c; format; c_format; seed; numerics; epilogue }
 
-let rebuild ?batch ?m ?n ?k ?a ?b ?c ?epilogue t =
+let make ~batch ~m ~n ~k ~a ~b ~c ~format ~seed ~numerics ~epilogue =
+  validate ~batch ~m ~n ~k ~a ~b ~c ~format ~c_format:C_format.Accumulator ~seed
+    ~numerics ~epilogue
+
+let rebuild ?batch ?m ?n ?k ?a ?b ?c ?c_format ?epilogue t =
   let pick x d = Option.value x ~default:d in
-  make ~batch:(pick batch t.batch) ~m:(pick m t.m) ~n:(pick n t.n)
+  validate ~batch:(pick batch t.batch) ~m:(pick m t.m) ~n:(pick n t.n)
     ~k:(pick k t.k) ~a:(pick a t.a) ~b:(pick b t.b) ~c:(pick c t.c)
-    ~format:t.format ~seed:t.seed ~numerics:t.numerics
-    ~epilogue:(pick epilogue t.epilogue)
+    ~format:t.format ~c_format:(pick c_format t.c_format) ~seed:t.seed
+    ~numerics:t.numerics ~epilogue:(pick epilogue t.epilogue)
+
+let c_bytes t =
+  match t.c_format with C_format.Accumulator -> 4L | C_format.Bf16 -> 2L
 
 let pp ppf t =
   Fmt.pf ppf
     "@[<h>contract %s batch=%Ld m=%Ld n=%Ld k=%Ld a=(%Ld,%Ld,%Ld) \
-     b=(%Ld,%Ld,%Ld) c=(%Ld,%Ld,%Ld) seed=%s %s%s@]"
+     b=(%Ld,%Ld,%Ld) c=(%Ld,%Ld,%Ld)%s seed=%s %s%s@]"
     (Element.name t.format) t.batch t.m t.n t.k t.a.Operand.batch
     t.a.Operand.outer t.a.Operand.k t.b.Operand.batch t.b.Operand.outer
     t.b.Operand.k t.c.Output.batch t.c.Output.row t.c.Output.col
+    (match t.c_format with
+    | C_format.Accumulator -> ""
+    | C_format.Bf16 -> " c_format=bf16")
     (Seed.name t.seed) (Numerics.name t.numerics)
     (match t.epilogue with
     | Epilogue.Identity -> ""
@@ -185,6 +213,9 @@ let pp ppf t =
 
 let pp_error ppf (`Invalid_contraction i) =
   match i with
+  | Invalid.C_format f ->
+      Fmt.pf ppf "contraction storing bfloat16 C over %s operands"
+        (Element.name f)
   | Invalid.Epilogue_format f ->
       Fmt.pf ppf "contraction epilogue over %s operands" (Element.name f)
   | Invalid.Epilogue_seed ->
@@ -200,10 +231,13 @@ let pp_error ppf (`Invalid_contraction i) =
       Fmt.pf ppf "contraction stride %s = %Ld" name value
 
 (* a descriptor without an epilogue keeps the name (and so the symbol) it had
-   before epilogues existed *)
+   before epilogues existed, and one whose C is the accumulator's the name it
+   had before bfloat16 C *)
+let c_format_field = "cbf16"
+
 let name t =
   Printf.sprintf
-    "contract.%s.b%Ld.m%Ld.n%Ld.k%Ld.a%Ld_%Ld_%Ld.b%Ld_%Ld_%Ld.c%Ld_%Ld_%Ld.%s.%s%s"
+    "contract.%s.b%Ld.m%Ld.n%Ld.k%Ld.a%Ld_%Ld_%Ld.b%Ld_%Ld_%Ld.c%Ld_%Ld_%Ld.%s.%s%s%s"
     (Element.name t.format) t.batch t.m t.n t.k t.a.Operand.batch
     t.a.Operand.outer t.a.Operand.k t.b.Operand.batch t.b.Operand.outer
     t.b.Operand.k t.c.Output.batch t.c.Output.row t.c.Output.col
@@ -211,6 +245,9 @@ let name t =
     (match t.epilogue with
     | Epilogue.Identity -> ""
     | (Epilogue.Bias_col _ | Epilogue.Bias_row _) as e -> "." ^ Epilogue.name e)
+    (match t.c_format with
+    | C_format.Accumulator -> ""
+    | C_format.Bf16 -> "." ^ c_format_field)
 
 let of_name s =
   let int_of tag field =
@@ -232,19 +269,27 @@ let of_name s =
           | _ -> None)
       | _ -> None
   in
+  (* the optional fields after the numerics: an epilogue, then C's format *)
+  let tail = function
+    | [] -> Some (Epilogue.Identity, C_format.Accumulator)
+    | [ f ] when f = c_format_field -> Some (Epilogue.Identity, C_format.Bf16)
+    | [ e ] ->
+        Option.map (fun e -> (e, C_format.Accumulator)) (Epilogue.of_name e)
+    | [ e; f ] when f = c_format_field ->
+        Option.map (fun e -> (e, C_format.Bf16)) (Epilogue.of_name e)
+    | _ -> None
+  in
   let fields =
     match String.split_on_char '.' s with
-    | [ "contract"; format; b; m; n; k; a; bb; c; seed; numerics ] ->
-        Some
-          ( [ format; b; m; n; k; a; bb; c; seed; numerics ],
-            Some Epilogue.Identity )
-    | [ "contract"; format; b; m; n; k; a; bb; c; seed; numerics; e ] ->
-        Some
-          ([ format; b; m; n; k; a; bb; c; seed; numerics ], Epilogue.of_name e)
+    | "contract" :: format :: b :: m :: n :: k :: a :: bb :: c :: seed
+      :: numerics :: rest ->
+        Some ([ format; b; m; n; k; a; bb; c; seed; numerics ], tail rest)
     | _ -> None
   in
   match fields with
-  | Some ([ format; b; m; n; k; a; bb; c; seed; numerics ], Some epilogue) -> (
+  | Some
+      ( [ format; b; m; n; k; a; bb; c; seed; numerics ],
+        Some (epilogue, c_format) ) -> (
       match
         ( List.find_opt (fun x -> Element.name x = format) Element.all,
           int_of 'b' b,
@@ -271,11 +316,11 @@ let of_name s =
           Some numerics ) ->
           Result.to_option
             (Err.payload
-               (make ~batch ~m ~n ~k
+               (validate ~batch ~m ~n ~k
                   ~a:{ Operand.batch = a0; outer = a1; k = a2 }
                   ~b:{ Operand.batch = b0; outer = b1; k = b2 }
                   ~c:{ Output.batch = c0; row = c1; col = c2 }
-                  ~format ~seed ~numerics ~epilogue))
+                  ~format ~c_format ~seed ~numerics ~epilogue))
       | _ -> None)
   | _ -> None
 
@@ -304,6 +349,17 @@ let transpose t =
 let macs t = Int64.mul (Int64.mul t.batch t.m) (Int64.mul t.n t.k)
 let round32 = F32_math.round32
 
+(* The bfloat16 a result stores as, widened: rounded to binary32 first, then
+   to nearest even on the high half of its bit pattern, a NaN the canonical
+   quiet [0x7FC0]. On [int32], so the same under js_of_ocaml. *)
+let round_bf16 x =
+  if Float.is_nan x then Int32.float_of_bits 0x7FC0_0000l
+  else
+    let bits = Int32.bits_of_float (round32 x) in
+    let lsb = Int32.logand (Int32.shift_right_logical bits 16) 1l in
+    Int32.float_of_bits
+      (Int32.logand (Int32.add bits (Int32.add 0x7FFFl lsb)) 0xFFFF_0000l)
+
 let eval ?bias t ~a ~b ~c ~write =
   let bias =
     match (t.epilogue, bias) with
@@ -326,6 +382,11 @@ let eval ?bias t ~a ~b ~c ~write =
                  (Int64.add
                     (Int64.mul bb e.Bias.batch)
                     (Int64.mul i e.Bias.stride)))
+  in
+  let store =
+    match t.c_format with
+    | C_format.Accumulator -> Fun.id
+    | C_format.Bf16 -> round_bf16
   in
   let ( + ) = Int64.add and ( * ) = Int64.mul in
   let rec each lo hi f =
@@ -407,7 +468,7 @@ let eval ?bias t ~a ~b ~c ~write =
                   steps (Int64.add kk step))
               in
               steps 0L;
-              write at (bias bb i j !acc))))
+              write at (store (bias bb i j !acc)))))
 
 module Select = struct
   module Engine = struct
@@ -453,6 +514,7 @@ module Select = struct
     | Engine.Rvv -> c.vector && d.numerics <> Numerics.Paired
     | Engine.Zvt ->
         c.matrix
+        && d.c_format = C_format.Accumulator
         && (d.numerics = Numerics.Paired
            || Element.integer d.format
            || (d.format = Element.F32 && d.numerics = Numerics.Ordered))

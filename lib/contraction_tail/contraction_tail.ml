@@ -25,6 +25,7 @@ type t = { core : C.t; steps : Step.t list }
 module Invalid = struct
   type t =
     | Clamp_bounds of { lo : float; hi : float }
+    | Core_c_format of C.C_format.t
     | Core_epilogue
     | Duplicate_tap of string
     | Integer_core of C.Element.t
@@ -79,6 +80,11 @@ let make core steps =
     | C.Epilogue.Bias_col _ | C.Epilogue.Bias_row _ ->
         fail Invalid.Core_epilogue
   in
+  let* () =
+    match core.C.c_format with
+    | C.C_format.Accumulator -> Err.return ()
+    | C.C_format.Bf16 as f -> fail (Invalid.Core_c_format f)
+  in
   let* () = steps_ok [] steps in
   Err.return { core; steps }
 
@@ -100,6 +106,9 @@ let pp_error ppf (`Invalid_contraction_tail i) =
   match i with
   | Invalid.Clamp_bounds { lo; hi } ->
       Fmt.pf ppf "contraction tail clamp bounds %h, %h" lo hi
+  | Invalid.Core_c_format f ->
+      Fmt.pf ppf "contraction tail over a core storing a %s C"
+        (C.C_format.name f)
   | Invalid.Core_epilogue ->
       Fmt.pf ppf "contraction tail over a core with an epilogue"
   | Invalid.Duplicate_tap n -> Fmt.pf ppf "contraction tail tap %s twice" n

@@ -191,8 +191,9 @@ let check_buffers ctx block (op : Ssa_op.t) =
           check_access ctx block x ~family:Ssa_format.Family.F32 ~writes:false
             ~flat:true)
         bias;
-      check_access ctx block c ~family:Ssa_format.Family.F32 ~writes:true
-        ~flat:true;
+      check_access ctx block c
+        ~family:(Ssa_op.contract_output desc)
+        ~writes:true ~flat:true;
       if List.exists (Ssa_id.Buffer.equal c) ([ a; b ] @ Option.to_list bias)
       then fail ctx block (Buffer_aliased c);
       if
@@ -209,8 +210,9 @@ let check_buffers ctx block (op : Ssa_op.t) =
         (fun id -> check_access ctx block id ~family ~writes:false ~flat:true)
         (Ssa_view_call.reads v);
       let c = Ssa_view_call.writes v in
-      check_access ctx block c ~family:Ssa_format.Family.F32 ~writes:true
-        ~flat:true;
+      check_access ctx block c
+        ~family:(Ssa_op.contract_output v.Ssa_view_call.desc)
+        ~writes:true ~flat:true;
       if List.exists (Ssa_id.Buffer.equal c) (Ssa_view_call.reads v) then
         fail ctx block (Buffer_aliased c)
   | Ssa_op.Check_gather _ | Ssa_op.Check_local _ | Ssa_op.Check_scan _

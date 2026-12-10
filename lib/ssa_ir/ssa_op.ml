@@ -203,8 +203,9 @@ type t =
       (** The matrix product [desc] reading A and B (and the bias) and writing
           C, element offsets from each buffer's first cell
           ({!Contraction.eval}); A and B of [desc]'s format
-          ({!contract_operands}), C binary32. C is disjoint from A, B and the
-          bias. Only a pass that recognized the loops it replaces introduces one
+          ({!contract_operands}), C of its C format ({!contract_output}). C is
+          read too under a [Tensor] seed. C is disjoint from A, B and the bias.
+          Only a pass that recognized the loops it replaces introduces one
           ({!Ssa_contract}). *)
   | Convert of Convert.t * Ssa_value.t
   | Float_binary of Expr.Value.binary_op * Ssa_value.t * Ssa_value.t
@@ -635,9 +636,28 @@ let attend_operands (d : Attention_block.t) =
   | Contraction.Element.F32 -> Ssa_format.Family.F32
   | Contraction.Element.I8 _ -> invalid_arg "Ssa_op.attend_operands: an integer"
 
-(* The format family a contraction's A and B are read as; C is binary32. *)
+(* The format family a contraction's A and B are read as. *)
 let contract_operands (d : Contraction.t) =
   match d.Contraction.format with
   | Contraction.Element.Bf16 -> Ssa_format.Family.Bf16
   | Contraction.Element.F32 -> Ssa_format.Family.F32
   | Contraction.Element.I8 _ -> Ssa_format.Family.I8
+
+(* The format family a contraction's C is written (and, seeded, read) as. *)
+let contract_output (d : Contraction.t) =
+  match (d.Contraction.c_format, d.Contraction.format) with
+  | Contraction.C_format.Bf16, _ -> Ssa_format.Family.Bf16
+  | ( Contraction.C_format.Accumulator,
+      (Contraction.Element.Bf16 | Contraction.Element.F32) ) ->
+      Ssa_format.Family.F32
+  | Contraction.C_format.Accumulator, Contraction.Element.I8 _ ->
+      Ssa_format.Family.I32
+
+(* How a contraction's C cells decode to the binary32 values the evaluator
+   reads (a seed) and encode from the ones it writes: a bfloat16 C widened
+   exactly and narrowed by {!Encode.Bf16_round}, which gives the evaluator's
+   own narrowing back bit for bit. *)
+let contract_c_codec (d : Contraction.t) =
+  match d.Contraction.c_format with
+  | Contraction.C_format.Accumulator -> (Decode.F32_exact, Encode.F32_exact)
+  | Contraction.C_format.Bf16 -> (Decode.Bf16_to_f32, Encode.Bf16_round)

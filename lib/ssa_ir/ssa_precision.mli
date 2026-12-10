@@ -17,6 +17,9 @@
     A program that already holds vectors is refused: precision is chosen first,
     then the planner vectorizes at that precision. *)
 
+val vectorized : Ssa_program.t -> bool
+(** Whether the program holds a vector operation: the ones {!to_f32} refuses. *)
+
 val to_f32 : ?exact:bool -> Ssa_program.t -> Ssa_program.t
 (** The program must verify and hold no vector operation, and
     {!Ssa_numerics.admit} must accept it; [Invalid_argument] otherwise.

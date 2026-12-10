@@ -121,7 +121,7 @@ module Ilp32f = struct
     in
     let* p = prepared l size in
     let region = String.init dim (fun i -> Bigarray.Array1.get io i) in
-    let* { H.status; outputs } =
+    let* { H.status; outputs; _ } =
       H.run p ~bound:(fun k ->
           let k = (k : Core.Table_slot.t :> int) in
           if k = 0 then Some region else None)

@@ -141,30 +141,10 @@ let executor (c : Config.t) =
     ~traced:(List.exists (String.starts_with ~prefix:"--trace") c.Config.flags)
     ~dir:c.Config.dir c.Config.configuration
 
-(* An approved form in Machine IR's vocabulary. *)
-let mir_form : Coral_bf16_approval.Form.t -> Machine_ir.Mir_bf16.Form.t =
-  function
-  | Coral_bf16_approval.Form.Flh -> Machine_ir.Mir_bf16.Form.Flh
-  | Coral_bf16_approval.Form.Narrow_v -> Machine_ir.Mir_bf16.Form.Narrow_v
-  | Coral_bf16_approval.Form.Narrow_v_nan_fixup ->
-      Machine_ir.Mir_bf16.Form.Narrow_v_nan_fixup
-  | Coral_bf16_approval.Form.Scalar_narrow ->
-      Machine_ir.Mir_bf16.Form.Scalar_narrow
-  | Coral_bf16_approval.Form.Scalar_widen ->
-      Machine_ir.Mir_bf16.Form.Scalar_widen
-  | Coral_bf16_approval.Form.Widen_v -> Machine_ir.Mir_bf16.Form.Widen_v
-  | Coral_bf16_approval.Form.Wmacc_vf -> Machine_ir.Mir_bf16.Form.Wmacc_vf
-  | Coral_bf16_approval.Form.Wmacc_vv -> Machine_ir.Mir_bf16.Form.Wmacc_vv
-
 (* The forms the executor is approved for: none for a binary the table does
    not know, whatever extensions its manifest lists. *)
 let approved_forms profile =
-  Machine_ir.Mir_bf16.Forms.of_list
-    (List.map
-       (fun (a : Coral_bf16_approval.Approval.t) ->
-         mir_form a.Coral_bf16_approval.Approval.form)
-       (Coral_bf16_approval.approvals
-          (Coral_bf16_approval.Identity.of_profile profile)))
+  Q.approved_forms (Coral_bf16_approval.Identity.of_profile profile)
 
 (* Every bfloat16 form the artifact's code uses must be approved for the
    executor: checked against its approvals, never its extensions. *)
@@ -190,16 +170,25 @@ let finalize ?(engine = true) ?(prove = false) ?(stage = false) c p =
       (* a core with neither engine has no helper to call: each contraction
          the expansion can realize becomes the loops of its reference, so
          recognition does not make a scalar configuration refuse *)
-      let p =
+      let* p =
         if
           capabilities.Contraction.Select.Capabilities.matrix
           || capabilities.Contraction.Select.Capabilities.vector
           || not (Ssa_ir.Ssa_contract_plan.has_contract p)
-        then p
+        then Ok p
+        else if Ssa_ir.Ssa_precision.vectorized p then
+          (* the expansion is narrowed again, which a plan with vectors
+             cannot be: precision is chosen before vectorizing *)
+          Error
+            (Fmt.str
+               "configuration %s has no vector or matrix unit: a contraction \
+                expands only from a plan without vectors"
+               profile.Coral_profile.name)
         else
           (* the expansion is binary64 arithmetic until narrowed again *)
-          Ssa_ir.Ssa_precision.to_f32 ~exact:true
-            (Ssa_ir.Ssa_expand_contract.program p)
+          Ok
+            (Ssa_ir.Ssa_precision.to_f32 ~exact:true
+               (Ssa_ir.Ssa_expand_contract.program p))
       in
       let* p =
         Result.map_error
@@ -739,26 +728,28 @@ let route ?mutation ?kernel_mutation ?route_mutation ?registers ?engine ?prove
       Route.Custom.plan = finalize ?engine ?prove ?stage c;
       bf16;
       in_place =
-        (* the RVV helper and the scalar expansion add an epilogue, the Zvt
-           helper does not, so a configuration with the matrix engine keeps a
-           biased product's scratch; a rule of one's own or the DMA may stream
-           A by blocks of rows *)
-        Some
-          {
-            Ssa_ir.Ssa_contract.Capability.epilogue =
-              (match
-                 Err.payload
-                   (Coral_profile.load ~dir:c.Config.dir c.configuration)
-               with
-              | Ok profile ->
-                  not
-                    (capabilities
-                       ~engine:(Option.value engine ~default:true)
-                       profile)
-                      .Contraction.Select.Capabilities.matrix
-              | Error _ -> false);
-            may_stream_a = Option.is_some transfer || dma = Some Dma.Allowed;
-          };
+        (* the RVV helper and the scalar expansion add an epilogue and write a
+           bfloat16 C, the Zvt helper does neither, so a configuration with the
+           matrix engine keeps a biased or narrowed product's scratch; a rule
+           of one's own or the DMA may stream A by blocks of rows *)
+        (let no_matrix =
+           match
+             Err.payload (Coral_profile.load ~dir:c.Config.dir c.configuration)
+           with
+           | Ok profile ->
+               not
+                 (capabilities
+                    ~engine:(Option.value engine ~default:true)
+                    profile)
+                   .Contraction.Select.Capabilities.matrix
+           | Error _ -> false
+         in
+         Some
+           {
+             Ssa_ir.Ssa_contract.Capability.bf16_c = no_matrix;
+             epilogue = no_matrix;
+             may_stream_a = Option.is_some transfer || dma = Some Dma.Allowed;
+           });
       Route.Custom.name = "riscv32 coral " ^ c.Config.configuration;
       exec =
         (fun ~sites g ->

@@ -6,6 +6,7 @@ type t =
   | Bfloat16_rounding
   | Binary32_erf
   | Binary64_fma
+  | Contraction_c_format
   | Contraction_extent_past_31_bits
   | Contraction_format
   | Contraction_paired
@@ -21,6 +22,8 @@ let pp ppf = function
   | Bfloat16_rounding -> Fmt.string ppf "a bfloat16 rounding as an operation"
   | Binary32_erf -> Fmt.string ppf "a binary32 erf"
   | Binary64_fma -> Fmt.string ppf "a binary64 fused multiply-add"
+  | Contraction_c_format ->
+      Fmt.string ppf "a contraction storing other than a binary32 C"
   | Contraction_extent_past_31_bits ->
       Fmt.string ppf "a contraction extent past 31 bits"
   | Contraction_format ->

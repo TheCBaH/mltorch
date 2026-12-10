@@ -1,5 +1,6 @@
 type t =
   | Assembler of string
+  | Bf16_c
   | Bf16_ordered
   | Block_keys_unsupported
   | C_columns_not_contiguous
@@ -39,6 +40,7 @@ type t =
 
 let pp fmt = function
   | Assembler what -> Fmt.string fmt what
+  | Bf16_c -> Fmt.string fmt "a bfloat16 C, which this kernel does not store"
   | Bf16_ordered ->
       Fmt.string fmt "bfloat16 ordered: the engine sums two k steps first"
   | Block_keys_unsupported ->

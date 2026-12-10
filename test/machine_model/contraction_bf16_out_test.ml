@@ -1,8 +1,8 @@
-(* Products stored as bfloat16:
-   the narrowing folds into the product, whose C becomes bfloat16. No helper
-   writes a bfloat16 C, so the recognizer keeps a binary32 scratch buffer and
-   the kept loops narrow it: a contraction still, one invocation shorter, and
-   bitwise on every route. *)
+(* Products stored as bfloat16: the narrowing folds into the product, whose C
+   becomes bfloat16. Where the route's helpers write a bfloat16 C the
+   contraction writes it in place; where they do not, the recognizer keeps a
+   binary32 scratch buffer and the kept loops narrow it. Either way a
+   contraction still, one invocation shorter, and bitwise on every route. *)
 
 open Model_test
 module F = Native_test.Graph_fixtures
@@ -39,12 +39,17 @@ let fixtures =
     ("bmm bf16 3x7x29 k63 ->bf16", bmm ~batch:3 ~m:7 ~n:29 ~k:63);
   ]
 
-(* The planned program's contractions and scratch buffers, in place asked. *)
-let placement (inv : Loop_ir.Loop_bundle.invocation) =
+(* The planned program's contractions and scratch buffers, in place asked,
+   the helpers writing a bfloat16 C or not. *)
+let placement ~bf16_c (inv : Loop_ir.Loop_bundle.invocation) =
   match
     Ssa_backends.plan ~contractions:true
       ~in_place:
-        { Ssa_ir.Ssa_contract.Capability.epilogue = true; may_stream_a = false }
+        {
+          Ssa_ir.Ssa_contract.Capability.bf16_c;
+          epilogue = true;
+          may_stream_a = false;
+        }
       ~numerics:Ssa_ir.Ssa_numerics.Fp32_ordered
       ~target:Ssa_ir.Ssa_target.scalar inv
   with
@@ -81,7 +86,8 @@ let placement (inv : Loop_ir.Loop_bundle.invocation) =
               Ssa_ir.Ssa_contract.program ~numerics:Contraction.Numerics.Ordered
                 ~capability:
                   {
-                    Ssa_ir.Ssa_contract.Capability.epilogue = true;
+                    Ssa_ir.Ssa_contract.Capability.bf16_c;
+                    epilogue = true;
                     may_stream_a = false;
                   }
                 (Ssa_ir.Ssa_plan.binary32_scalar exact)
@@ -97,22 +103,28 @@ let placement (inv : Loop_ir.Loop_bundle.invocation) =
         (contracts p.Ssa_ir.Ssa_program.entry)
         scratch reasons
 
-let%expect_test "a bfloat16 product keeps its helper and a scratch C" =
+let%expect_test "a bfloat16 product writes C in place or keeps a scratch C" =
   List.iter
     (fun (name, g) ->
       let g = g () in
       let b = bundle g in
-      Fmt.pr "%s: %d fold(s), %d invocation(s): %s@." name
-        (List.length (Fold_narrowing_copy.folds g))
-        (List.length b.Loop_ir.Loop_bundle.invocations)
-        (String.concat "; "
-           (List.map placement b.Loop_ir.Loop_bundle.invocations)))
+      List.iter
+        (fun bf16_c ->
+          Fmt.pr "%s, bf16_c %b: %d fold(s), %d invocation(s): %s@." name bf16_c
+            (List.length (Fold_narrowing_copy.folds g))
+            (List.length b.Loop_ir.Loop_bundle.invocations)
+            (String.concat "; "
+               (List.map (placement ~bf16_c) b.Loop_ir.Loop_bundle.invocations)))
+        [ true; false ])
     fixtures;
   [%expect
     {|
-    linear 9x32 k64 bias ->bf16: 1 fold(s), 1 invocation(s): 1 contract, 1 scratch (scratch output_format)
-    linear bf16 7x29 k63 bias ->bf16: 1 fold(s), 1 invocation(s): 1 contract, 1 scratch (scratch output_format)
-    bmm bf16 3x7x29 k63 ->bf16: 1 fold(s), 1 invocation(s): 1 contract, 1 scratch (scratch output_format) |}]
+    linear 9x32 k64 bias ->bf16, bf16_c true: 1 fold(s), 1 invocation(s): 1 contract, 0 scratch (in_place)
+    linear 9x32 k64 bias ->bf16, bf16_c false: 1 fold(s), 1 invocation(s): 1 contract, 1 scratch (scratch output_format)
+    linear bf16 7x29 k63 bias ->bf16, bf16_c true: 1 fold(s), 1 invocation(s): 1 contract, 0 scratch (in_place)
+    linear bf16 7x29 k63 bias ->bf16, bf16_c false: 1 fold(s), 1 invocation(s): 1 contract, 1 scratch (scratch output_format)
+    bmm bf16 3x7x29 k63 ->bf16, bf16_c true: 1 fold(s), 1 invocation(s): 1 contract, 0 scratch (in_place)
+    bmm bf16 3x7x29 k63 ->bf16, bf16_c false: 1 fold(s), 1 invocation(s): 1 contract, 1 scratch (scratch output_format) |}]
 
 let%expect_test "a bfloat16 product is bitwise on every pipeline and route" =
   List.iter
@@ -121,7 +133,8 @@ let%expect_test "a bfloat16 product is bitwise on every pipeline and route" =
         (fun (pname, pipeline, oracle) ->
           List.iter
             (fun (rname, route) ->
-              check ?route ~pipeline ~oracle ~input:adversarial_input
+              check ?route ~contractions:true ~pipeline ~oracle
+                ~input:adversarial_input
                 ~constant:(fun sg -> adversarial ~salt:3 sg)
                 (Fmt.str "%s, %s, %s" name pname rname)
                 g)
@@ -171,3 +184,38 @@ let%expect_test "a bfloat16 product is bitwise on every pipeline and route" =
     bmm bf16 3x7x29 k63 ->bf16, fp32 neon128, generic (1 invocations): bitwise, bitwise
     bmm bf16 3x7x29 k63 ->bf16, fp32 neon128, aarch64 (1 invocations): bitwise, bitwise
     bmm bf16 3x7x29 k63 ->bf16, fp32 neon128, riscv32 (1 invocations): bitwise, bitwise |}]
+
+(* Prepacked weights under a bfloat16 C: packing rebuilds the descriptor with
+   B's strides only, so C keeps its format and the bias its epilogue. Bitwise
+   call after call. *)
+let%expect_test "a prepacked bfloat16 product keeps its C" =
+  List.iter
+    (fun (name, g) ->
+      List.iter
+        (fun (rname, route) ->
+          check ?route ~contractions:true ~prepack:true
+            ~pipeline:
+              (Ssa_backends.Pipeline.Planned
+                 {
+                   numerics = Ssa_ir.Ssa_numerics.Fp32_contracted;
+                   target = Ssa_ir.Ssa_target.zve32f128;
+                 })
+            ~oracle:Fp32_contracted ~same:same_portable ~input:adversarial_input
+            ~constant:(fun sg -> adversarial ~salt:3 sg)
+            ~calls:2
+            (Fmt.str "%s, %s" name rname)
+            g)
+        [
+          ("generic", None);
+          ( "riscv32 scanned",
+            Some
+              (Machine_model.Mir_model.Route.Riscv32
+                 Machine_model.Mir_model.Stage.Scanned) );
+        ])
+    (List.filter (fun (n, _) -> String.starts_with ~prefix:"linear" n) fixtures);
+  [%expect
+    {|
+    linear 9x32 k64 bias ->bf16, generic (1 invocations, 1 packed): bitwise, bitwise
+    linear 9x32 k64 bias ->bf16, riscv32 scanned (1 invocations, 1 packed): bitwise, bitwise
+    linear bf16 7x29 k63 bias ->bf16, generic (1 invocations, 1 packed): bitwise, bitwise
+    linear bf16 7x29 k63 bias ->bf16, riscv32 scanned (1 invocations, 1 packed): bitwise, bitwise |}]

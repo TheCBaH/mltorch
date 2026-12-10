@@ -194,6 +194,110 @@ let bf16_forms artifact =
            f.Mir_phys.Func.blocks)
        phys.Mir_phys.Program.funcs)
 
+(* An approved form in Machine IR's vocabulary. *)
+let mir_form : Coral_bf16_approval.Form.t -> Mir_bf16.Form.t = function
+  | Coral_bf16_approval.Form.Flh -> Mir_bf16.Form.Flh
+  | Coral_bf16_approval.Form.Narrow_v -> Mir_bf16.Form.Narrow_v
+  | Coral_bf16_approval.Form.Narrow_v_nan_fixup ->
+      Mir_bf16.Form.Narrow_v_nan_fixup
+  | Coral_bf16_approval.Form.Scalar_narrow -> Mir_bf16.Form.Scalar_narrow
+  | Coral_bf16_approval.Form.Scalar_widen -> Mir_bf16.Form.Scalar_widen
+  | Coral_bf16_approval.Form.Widen_v -> Mir_bf16.Form.Widen_v
+  | Coral_bf16_approval.Form.Wmacc_vf -> Mir_bf16.Form.Wmacc_vf
+  | Coral_bf16_approval.Form.Wmacc_vv -> Mir_bf16.Form.Wmacc_vv
+
+(* The forms an identity is approved for: none for a binary the table does
+   not know, whatever extensions it declares. *)
+let approved_forms identity =
+  Mir_bf16.Forms.of_list
+    (List.map
+       (fun (a : Coral_bf16_approval.Approval.t) ->
+         mir_form a.Coral_bf16_approval.Approval.form)
+       (Coral_bf16_approval.approvals identity))
+
+(* The qemu a route runs on, resolved once when the route is built: the
+   executable's path, digest and version, and the exact [-cpu]. The offered
+   forms and admission both read it, and every run launches its path. *)
+module Executor = struct
+  type t = {
+    qemu : Machine_rivet_riscv32.Rv32_process.Executable.t;
+    cpu : string option;
+  }
+
+  let resolve ?cpu () =
+    Result.map
+      (fun qemu -> { qemu; cpu })
+      (Machine_rivet_riscv32.Rv32_process.Executable.resolve ())
+
+  (* No identity without a [-cpu]: the launch then takes the profile's, which
+     depends on the forms the identity would choose. *)
+  let identity t =
+    Option.map
+      (fun cpu ->
+        Coral_bf16_approval.Identity.Qemu
+          {
+            executable_sha256 =
+              t.qemu.Machine_rivet_riscv32.Rv32_process.Executable.sha256;
+            version =
+              t.qemu.Machine_rivet_riscv32.Rv32_process.Executable.version;
+            cpu;
+          })
+      t.cpu
+
+  let approved t =
+    match identity t with
+    | Some identity -> approved_forms identity
+    | None -> Mir_bf16.Forms.empty
+end
+
+(* Where a route's bfloat16 forms come from. *)
+module Approvals = struct
+  type t =
+    | Executor  (** the executor's rows in the approval table *)
+    | Synthetic of Mir_bf16.Forms.t
+        (** a set given in place of any row: an override, not evidence *)
+
+  let forms t (executor : (Executor.t, string) result) =
+    match (t, executor) with
+    | Executor, Ok e -> Executor.approved e
+    | Executor, Error _ -> Mir_bf16.Forms.empty
+    | Synthetic forms, _ -> forms
+end
+
+(* Every bfloat16 form the code uses must be among the executor's approved
+   forms: checked against its approvals, never its extensions. *)
+let admit_bf16 ~approved forms =
+  match List.find_opt (fun f -> not (Mir_bf16.Forms.mem f approved)) forms with
+  | None -> Ok ()
+  | Some f -> Error (Fmt.str "bf16 form not approved: %a" Mir_bf16.Form.pp f)
+
+(* The bfloat16 forms a generated function's text uses, read from its
+   mnemonics: what the helper emitted, checked against what its variant
+   predicted. A narrowing is [Narrow_v] (a helper has no NaN fixup). *)
+let emitted_bf16
+    (m :
+      Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_)
+    =
+  Mir_bf16.Forms.of_list
+    (List.filter_map
+       (function
+         | Rivet_asm_core.Normalized_ast.Instruction { insn; _ } -> (
+             let text = Fmt.str "%a" Rivet_riscv32_encode.Instruction.pp insn in
+             match String.index_opt text ' ' with
+             | Some n -> (
+                 match String.sub text 0 n with
+                 | "fcvt.bf16.s" -> Some Mir_bf16.Form.Scalar_narrow
+                 | "fcvt.s.bf16" -> Some Mir_bf16.Form.Scalar_widen
+                 | "flh" -> Some Mir_bf16.Form.Flh
+                 | "vfncvtbf16.f.f.w" -> Some Mir_bf16.Form.Narrow_v
+                 | "vfwcvtbf16.f.f.v" -> Some Mir_bf16.Form.Widen_v
+                 | "vfwmaccbf16.vf" -> Some Mir_bf16.Form.Wmacc_vf
+                 | "vfwmaccbf16.vv" -> Some Mir_bf16.Form.Wmacc_vv
+                 | _ -> None)
+             | None -> None)
+         | _ -> None)
+       m.Rivet_asm_core.Normalized_ast.items)
+
 (* The RVV function, its refusal rendered for this route's text errors. *)
 let rvv_module ?mutation ?plan ?mac d =
   Result.map_error Coralnpu_kernels.Kernel_refusal.to_string
@@ -234,14 +338,24 @@ let helpers ?kernel_mutation ?(bf16 = Mir_bf16.Forms.empty)
         ?plan d
     in
     let* m = rvv_module ?mutation:kernel_mutation ?plan ~mac d in
-    Ok
-      ( m,
-        match mac with
+    let predicted =
+      Mir_bf16.Forms.of_list
+        (match mac with
         | Coralnpu_kernels.Rvv_contraction.Mac.Widened -> []
         | Coralnpu_kernels.Rvv_contraction.Mac.Wmacc_vf ->
             [ Mir_bf16.Form.Wmacc_vf ]
         | Coralnpu_kernels.Rvv_contraction.Mac.Wmacc_vf_flh ->
-            [ Mir_bf16.Form.Flh; Mir_bf16.Form.Wmacc_vf ] )
+            [ Mir_bf16.Form.Flh; Mir_bf16.Form.Wmacc_vf ])
+    in
+    (* the forms admission and the encoder profile are chosen from must be
+       the ones the text holds *)
+    let emitted = emitted_bf16 m in
+    if emitted = predicted then Ok (m, predicted)
+    else
+      Error
+        (Fmt.str
+           "the function emits bfloat16 forms %a, its variant predicted %a"
+           Mir_bf16.Forms.pp emitted Mir_bf16.Forms.pp predicted)
   in
   let without m = Result.map (fun m -> (m, [])) m in
   let* contracted =
@@ -285,14 +399,18 @@ let image_profile artifact (h : _ Helpers.t) =
   else profile artifact
 
 (* The artifact as a process image: its module and the harness, planned
-   under its profile. *)
-let prepare ?mutation ?kernel_mutation ?bf16 { artifact; record } =
+   under its profile, once every bfloat16 form its code and its helpers use
+   is admitted against [bf16], the executor's approved forms. *)
+let prepare ?mutation ?kernel_mutation ?(bf16 = Mir_bf16.Forms.empty)
+    { artifact; record } =
+  let* () = admit_bf16 ~approved:bf16 (bf16_forms artifact) in
   let* m =
     Result.map_error
       (Fmt.str "%a" Rv32_mir_form.Refusal.pp)
       (Err.payload (Rv32_mir_module.of_artifact ?mutation artifact))
   in
-  let* h = helpers ?kernel_mutation ?bf16 artifact in
+  let* h = helpers ?kernel_mutation ~bf16 artifact in
+  let* () = admit_bf16 ~approved:bf16 h.Helpers.bf16 in
   let* slots = harness_slots ~record artifact in
   H.prepare ~profile:(image_profile artifact h) ~entry:Table.entry
     ~kernel:(m :: h.Helpers.modules) slots
@@ -326,8 +444,11 @@ let region_bytes memory binding (region : Mir_id.Region.t)
               | None -> '\000') )
 
 (* One run of a prepared image over a context's memory: its bound regions
-   in, the process, its bound regions and record out. *)
-let run_once ?cpu (prepared : H.prepared) ~published memory binding =
+   in, the process (the executor's qemu, by its resolved path, on its [-cpu]),
+   its bound regions and record out. [on_run] sees the process's outcome,
+   which names the executable and the [-cpu] it ran on. *)
+let run_once ~(executor : Executor.t) ?(on_run = fun _ -> ())
+    (prepared : H.prepared) ~published memory binding =
   let slots = Rv32_mir_module.slots published.artifact in
   let* bound =
     List.fold_left
@@ -344,7 +465,14 @@ let run_once ?cpu (prepared : H.prepared) ~published memory binding =
       (Ok []) slots
   in
   let bound = Array.of_list (List.rev bound) in
-  let* outcome = H.run ?cpu prepared ~bound:(fun k -> bound.((k :> int))) in
+  let* outcome =
+    H.run
+      ~executable:
+        executor.Executor.qemu
+          .Machine_rivet_riscv32.Rv32_process.Executable.path
+      ?cpu:executor.Executor.cpu prepared ~bound:(fun k -> bound.((k :> int)))
+  in
+  on_run outcome;
   let* () =
     List.fold_left
       (fun acc (k, bytes) ->
@@ -363,7 +491,7 @@ let run_once ?cpu (prepared : H.prepared) ~published memory binding =
   Ok outcome.H.status
 
 let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?bf16
-    ?registers ?cpu ~allocation ~sites (g : Mir_verify.Generic.t) =
+    ?registers ~executor ?on_run ~allocation ~sites (g : Mir_verify.Generic.t) =
   let* published =
     publish ?select_mutation ?scan_mutation ?bf16 ?registers ~allocation ~sites
       g
@@ -371,7 +499,10 @@ let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?bf16
   let* prepared = prepare ?mutation ?kernel_mutation ?bf16 published in
   let phys = Art.program published.artifact in
   let run ?fuel:_ memory binding ~invocation:_ =
-    match run_once ?cpu prepared ~published memory binding with
+    match
+      Result.bind executor (fun executor ->
+          run_once ~executor ?on_run prepared ~published memory binding)
+    with
     | Error e -> Mir_observation.Status.Unsupported e
     | Ok status ->
         Mir_record.of_outcome memory binding ~sites ~record:published.record
@@ -393,17 +524,24 @@ let exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation ?bf16
     }
 
 let route ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
-    ?(bf16 = Mir_bf16.Forms.empty) ?registers ?cpu
+    ?(approvals = Approvals.Executor) ?registers ?cpu ?on_run
     ?(allocation = Allocation.Scanned) () =
+  (* the executor, resolved once: its approvals are the forms offered to the
+     lowering and to selection and the ones admission checks, and every run
+     launches it; none when it cannot be resolved, which a run then reports *)
+  let executor = Executor.resolve ?cpu () in
+  let bf16 = Approvals.forms approvals executor in
   Route.Route.Custom
     {
       Route.Custom.plan = Result.ok;
       bf16;
       in_place =
-        (* the RVV helper adds an epilogue, and is never streamed here *)
+        (* the RVV helper adds an epilogue and writes a bfloat16 C, and is
+           never streamed here *)
         Some
           {
-            Ssa_ir.Ssa_contract.Capability.epilogue = true;
+            Ssa_ir.Ssa_contract.Capability.bf16_c = true;
+            epilogue = true;
             may_stream_a = false;
           };
       Route.Custom.name =
@@ -416,5 +554,5 @@ let route ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
       exec =
         (fun ~sites g ->
           exec_of ?mutation ?kernel_mutation ?select_mutation ?scan_mutation
-            ~bf16 ?registers ?cpu ~allocation ~sites g);
+            ~bf16 ?registers ~executor ?on_run ~allocation ~sites g);
     }

@@ -505,14 +505,14 @@ lib/machine_rivet_riscv32/rv32_harness.ml	wire	val map_out : int
 lib/machine_rivet_riscv32/rv32_harness.ml	wire	val vlen : int end
 lib/machine_rivet_riscv32/rv32_harness.ml	wire	val syscall : int -> Machine_rivet_riscv32.Rv32_asm.E.Instruction.t Machine_rivet_riscv32.Rv32_asm.N.item list
 lib/machine_rivet_riscv32/rv32_harness.ml	wire	val map : path:string -> len:U.Byte_size.t -> flags:int -> prot:int -> into:string -> open_code:int -> map_code:int -> name:string -> Machine_rivet_riscv32.Rv32_asm.E.Instruction.t Machine_rivet_riscv32.Rv32_asm.N.item list
-lib/machine_rivet_riscv32/rv32_harness.ml	budget	val run : ?timeout:int -> ?cpu:string -> prepared -> bound:(Core.Table_slot.t -> string option) -> (outcome, string) result
+lib/machine_rivet_riscv32/rv32_harness.ml	budget	val run : ?timeout:int -> ?executable:string -> ?cpu:string -> prepared -> bound:(Core.Table_slot.t -> string option) -> (outcome, string) result
 lib/machine_rivet_riscv32/rv32_kernel_insn.ml	as-written	val load_imm : Gpr.t -> int -> (t list, [> `Constant_range of Constant_range.t ]) Err.t
 lib/machine_rivet_riscv32/rv32_kernel_item.ml	wire	type t = Machine_rivet_riscv32_module.Rv32_kernel_item.t = Align of int | Bss | Export of { name : string; label : Machine_rivet_riscv32_module.Rv32_kernel_label.t; } | Insn of Machine_rivet_riscv32_module.Rv32_kernel_insn.t | Label of Machine_rivet_riscv32_module.Rv32_kernel_label.t | Note of string option | Text | Zero of int
 lib/machine_rivet_riscv32/rv32_kernel_item.ml	wire	val align : int -> t
 lib/machine_rivet_riscv32/rv32_kernel_item.ml	wire	val zero : int -> t
 lib/machine_rivet_riscv32/rv32_kernel_label.ml	hash	val compare : t -> t -> int
 lib/machine_rivet_riscv32/rv32_process.ml	wire	type outcome = { exit_code : int; stdout : string; }
-lib/machine_rivet_riscv32/rv32_process.ml	budget	val execute : ?timeout:int -> ?cpu:string -> ?args:string list -> string -> (outcome, string) result
+lib/machine_rivet_riscv32/rv32_process.ml	budget	val execute : ?timeout:int -> ?executable:string -> ?cpu:string -> ?args:string list -> string -> (outcome, string) result
 lib/machine_rivet_riscv32_mir/rv32_mir_form.ml	cell	val nth : env -> string -> 'a list -> int -> 'a
 lib/machine_rivet_riscv32_mir/rv32_mir_outline.ml	tally	type candidate = Machine_rivet_riscv32_mir_module.Rv32_mir_outline.candidate = { first : Position.t; last : Position.t; size : Item.Size.t; depth : int; }
 lib/machine_rivet_riscv32_mir_module/rv32_mir_census.ml	tally	type t = { instructions : int; vector : (string * int) list; configurations : int; grouped : int; spills : int; reloads : int; remats : int; frame_bytes : int64; helper_calls : int; }

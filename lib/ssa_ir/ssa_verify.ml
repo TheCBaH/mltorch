@@ -270,7 +270,9 @@ let instr ctx scope ~live (i : Ssa_instr.t) =
           check_vector_access ctx scope x ~family:Ssa_format.Family.F32
             ~writes:false)
         bias;
-      check_vector_access ctx scope c ~family:Ssa_format.Family.F32 ~writes:true;
+      check_vector_access ctx scope c
+        ~family:(Ssa_op.contract_output desc)
+        ~writes:true;
       if List.exists (Ssa_id.Buffer.equal c) ([ a; b ] @ Option.to_list bias)
       then fail ctx scope (Buffer_aliased c);
       (* a bias exactly when the epilogue reads one *)
@@ -293,7 +295,9 @@ let instr ctx scope ~live (i : Ssa_instr.t) =
         (fun id -> check_vector_access ctx scope id ~family ~writes:false)
         (Ssa_view_call.reads v);
       let c = Ssa_view_call.writes v in
-      check_vector_access ctx scope c ~family:Ssa_format.Family.F32 ~writes:true;
+      check_vector_access ctx scope c
+        ~family:(Ssa_op.contract_output v.Ssa_view_call.desc)
+        ~writes:true;
       if List.exists (Ssa_id.Buffer.equal c) (Ssa_view_call.reads v) then
         fail ctx scope (Buffer_aliased c)
   | Ssa_op.Check_gather _ | Ssa_op.Check_local _ | Ssa_op.Check_scan _

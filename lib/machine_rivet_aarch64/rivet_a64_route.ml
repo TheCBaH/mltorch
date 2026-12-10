@@ -265,10 +265,12 @@ let route ?mutation ?check ?(allocation = Allocation.Reference)
       Route.Custom.plan = Result.ok;
       bf16 = Machine_ir.Mir_bf16.Forms.empty;
       in_place =
-        (* the AArch64 helper adds no epilogue ([Contraction_epilogue]) *)
+        (* the AArch64 helper adds no epilogue ([Contraction_epilogue]) and
+           writes a binary32 C only ([Contraction_c_format]) *)
         Some
           {
-            Ssa_ir.Ssa_contract.Capability.epilogue = false;
+            Ssa_ir.Ssa_contract.Capability.bf16_c = false;
+            epilogue = false;
             may_stream_a = false;
           };
       Route.Custom.name =

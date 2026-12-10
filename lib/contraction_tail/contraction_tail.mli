@@ -49,6 +49,9 @@ module Invalid : sig
   type t =
     | Clamp_bounds of { lo : float; hi : float }
         (** a NaN bound, or [lo] above [hi] *)
+    | Core_c_format of Contraction.C_format.t
+        (** a core storing C other than as its binary32 sum: the steps read the
+            tile's sum back *)
     | Core_epilogue
         (** a core with its own epilogue: the tail's tiles store the bare sum *)
     | Duplicate_tap of string

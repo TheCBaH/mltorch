@@ -255,12 +255,26 @@ let prepare ?(profile = Rv32_profile.default) ?abi ~entry ~kernel slots =
       | Error e -> Error e
       | Ok elf -> Ok { elf; lay; profile })
 
-type outcome = { status : int32; outputs : (Core.Table_slot.t * string) list }
+type outcome = {
+  status : int32;
+  outputs : (Core.Table_slot.t * string) list;
+  cpu : string option;
+      (** the [-cpu] qemu was given, [None] for its default: what the run
+          executed on *)
+  executable : string;
+      (** the qemu launched: a resolved path
+          ({!Rv32_process.Executable.resolve}), or the name PATH resolves at the
+          launch *)
+}
 
 (* One run: [bound k] is slot [k]'s initial bytes. The result holds every
-   [Out] slot's bytes by index. [cpu] replaces the profile's qemu CPU (another
-   VLEN, another tail policy). *)
-let run ?timeout ?cpu (p : prepared) ~bound =
+   [Out] slot's bytes by index. [cpu] is the executor's [-cpu], passed as
+   given; only without one is it the profile's ({!Rv32_profile.qemu_cpu}),
+   whose vector CPU is VLEN 128. The profile says what the encoder admits, not
+   which core a run was approved and selected for. [executable] is the qemu
+   to launch, the resolved path an approval names (default: the name, found
+   on PATH at the launch). *)
+let run ?timeout ?(executable = Rv32_process.qemu) ?cpu (p : prepared) ~bound =
   let tmp suffix = Filename.temp_file "mltorch_rv32_" suffix in
   let in_path = tmp ".in" and out_path = tmp ".out" in
   Fun.protect
@@ -288,12 +302,11 @@ let run ?timeout ?cpu (p : prepared) ~bound =
           output_string oc (fill p.lay.in_size (fun s -> s.placement = In)));
       Out_channel.with_open_bin out_path (fun oc ->
           output_string oc (fill p.lay.out_size (fun s -> s.placement = Out)));
+      let cpu =
+        match cpu with Some _ -> cpu | None -> Rv32_profile.qemu_cpu p.profile
+      in
       let* r =
-        Rv32_process.execute ?timeout
-          ?cpu:
-            (match cpu with
-            | Some _ -> cpu
-            | None -> Rv32_profile.qemu_cpu p.profile)
+        Rv32_process.execute ?timeout ~executable ?cpu
           ~args:[ in_path; out_path ] p.elf
       in
       let* () =
@@ -323,4 +336,6 @@ let run ?timeout ?cpu (p : prepared) ~bound =
                        ]
                      else [])
                    p.lay.slots);
+            cpu;
+            executable;
           })

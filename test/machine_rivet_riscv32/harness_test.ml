@@ -82,7 +82,7 @@ let run ?profile ?(precision = Precision.binary32) ~negate () =
                 if k = 0 then Some (input p) else None)
           with
           | Error e -> Fmt.pr "run: %s@." e
-          | Ok { H.status; outputs } ->
+          | Ok { H.status; outputs; _ } ->
               Fmt.pr "status %ld@." status;
               List.iter
                 (fun ((k : Core.Table_slot.t), bytes) ->

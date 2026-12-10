@@ -1709,11 +1709,26 @@ A NaN is the expression contract's `0x7FC0`. The fold applies when:
 - the producer is one of the listed operations (add, bmm, tanh GELU, linear,
   mul, RMS norm), each with a fixture.
 
-A contraction producer's C becomes bfloat16. No contraction helper writes a
-bfloat16 C yet, so `Ssa_contract` keeps a binary32 scratch buffer for a
-store that is not a binary32 cell (reason `output_format`), and the kept
-loops narrow it. The helper still runs, the result is bitwise, and the bundle
-is one invocation shorter (`test/machine_model/contraction_bf16_out_test.ml`).
+A contraction producer's C becomes bfloat16. Where the route's helpers
+write a bfloat16 C (`Ssa_contract.Capability.bf16_c`), the contraction
+writes it in place, its descriptor's `c_format` `Bf16`. Each result is
+rounded to binary32 first, then to bfloat16, with a NaN `0x7FC0`, which is
+the boundary above. Elsewhere `Ssa_contract` keeps a binary32 scratch buffer
+(reason `output_format`) and the kept loops narrow it. The supported tuples:
+
+| engine | operands | numerics | seed | bfloat16 C |
+|---|---|---|---|---|
+| RVV helper | binary32, bfloat16 | ordered, fused | zero, or C's own (widened) | yes |
+| Zvt (matrix engine) | any | any | any | no: the scratch and the narrowing stay |
+| loops (expansion) | binary32 | ordered, fused | either | yes: the store narrows, the seed widens |
+| loops (expansion) | bfloat16 | ordered | either | yes |
+| loops (expansion) | bfloat16 | fused | - | not expandable (as before) |
+| integer operands | - | - | - | no (`Invalid.C_format`) |
+
+A Coral configuration with the matrix engine keeps the scratch whatever the
+engine, as it does for a bias, and the AArch64 helper writes binary32 only.
+In every case the result is bitwise and the bundle is one invocation shorter
+(`test/machine_model/contraction_bf16_out_test.ml`).
 
 It is a direct rewrite applied inside `Loop_bundle.build` (the native
 dialect), not a `Pass` in the canonical pipeline. A recipe mints fresh node

@@ -184,7 +184,8 @@ next lever.
 `lib/contraction` describes a matrix product as data: batch, M, N, K
 (`int64`), each operand's element strides from its first cell (A: batch,
 row, k; B: batch, column, k; C: batch, row, column), the element format
-(binary32 only so far), the seed (`Zero` or the output's own value) and the
+(binary32 only so far), C's element format (the accumulator's, or bfloat16:
+see below), the seed (`Zero` or the output's own value) and the
 numerical requirement: `Ordered` (product and sum each rounded, k ascending)
 or `Fused_sequential` (`fmaf` per step, k ascending). `Contraction.eval` is the
 reference for both; it has no SSA, Rivet or tensor dependency.
@@ -524,10 +525,39 @@ extensions. A form missing there refuses the image ("bf16 form not approved:
 narrow_v"). An artifact built for one binary is therefore refused on another
 with the same configuration name and extensions but another artifact digest.
 
+The qemu route has an executor of the same kind (`Rv32_mir_route.Executor`),
+resolved once when the route is built: the first `qemu-riscv32` on PATH by its
+real path, that file's SHA-256 and `--version` line
+(`Rv32_process.Executable`, which the probe uses too), and the exact `-cpu`.
+That is the table's `Qemu` key; without a `-cpu` there is no identity, since
+the launch would then take the profile's, which the chosen forms decide. The
+route offers the identity's approvals by default (`Approvals.Executor`),
+`prepare` admits the artifact's and the helpers' forms against them, and every
+run launches the resolved path, which the harness's outcome records beside the
+`-cpu`. Only the table's `-cpu` (the BF16 vector profile's, VLEN 128) has rows,
+so suites that pass `rvv_ta_all_1s`, VLEN 1024 or no `-cpu` are offered nothing,
+as before. Tests of forms no row approves (VLEN 1024, widening) pass
+`Approvals.Synthetic forms`, an override that names itself as one. The digest
+is kept per file (real path, device, inode, size, modification time): hashing
+qemu costs a noticeable fraction of a second, and suites build hundreds of
+routes. Evidence: `qemu_approval_test.ml`. The devcontainer's qemu at the
+table's `-cpu` gets its row's forms and runs a native narrowing bitwise,
+launching the hashed path; the same version and `-cpu` with another digest,
+the same binary at VLEN 1024, and no `-cpu` get none, and an artifact with
+`narrow_v` is refused on the first two. Approving by version and `-cpu` alone
+admits the other digest; ignoring the `-cpu` offers Zvfbfwma forms to suites
+whose `-cpu` lacks the extension, which then trap; launching by name records
+`qemu-riscv32` instead of the hashed path.
+
 The encoder profile is derived from the same forms: the Zvfbfwma profile only
 when a selected form needs Zvfbfmin. An approved form at a shape no native
 form takes (a single register's lanes, a tail) stays expanded, records
-nothing, and leaves the profile alone. Widening is approved nowhere, so loads
+nothing, and leaves the profile alone. The profile is for encoding only: the
+qemu route launches on the executor's exact `-cpu` as given, never the
+profile's (`Rv32_profile.qemu_cpu`, VLEN 128), and the harness records the
+`-cpu` each process ran on (`qemu_cpu_test.ml`: at VLEN 1024, with and
+without a native form; deriving it from the profile turns both into VLEN 128).
+Widening is approved nowhere, so loads
 stay expanded; the RVV and VME RTL and MPACT m3/m4 approve `narrow_v`.
 Approvals name a binary, so each host's archive needs its own rows: the RTL
 cores and qemu give the same probe golden on aarch64 and x86-64 and have rows
@@ -558,7 +588,11 @@ Evidence: `bf16_admission_test.ml` covers each configuration's offered forms,
 an unqualified binary's empty set and refusal, and a native narrowing through
 the standard image path under the derived profile on adversarial inputs,
 bitwise. The mutation that admits by extensions instead of approvals lets the
-unqualified binary through.
+unqualified binary through. Under qemu, `bf16_lanes_test.ml` stores every lane
+of the m8 (32) and m4 (16) narrowing, and a 33-element output (a group and an
+expanded tail), through the route's emission into a buffer flanked by sentinel
+halfwords; the `Bf16_short_vl` mutation (the m8 store at VL 31) leaves lane
+31's sentinel.
 
 ### Zvfbfwma's multiply-add, by approval (2026-12-06)
 
@@ -578,16 +612,21 @@ The three store the same bytes: a bfloat16 product is exact in binary32 and
 each is added to the accumulator with one rounding, so the fused widened step
 and the Zvfbfwma one are the same operation; every NaN they produce is the
 canonical 0x7FC00000, and a product of no k steps moves C's words bit for bit
-(a payload NaN, a signaling NaN, -0).
+(a payload NaN, a signaling NaN, -0). So does the interpreters' model of a
+helper (`Mir_contract_model`) for a binary32 C seeded by itself with no
+epilogue: it copies the words rather than reading them through a host float,
+which quiets a signaling NaN (`test/machine_view_call/contract_model_k0_test.ml`).
 
 The choice is made where the helpers are generated
 (`Rv32_mir_route.helpers`), from the executor's approved forms, not recorded
 in the descriptor: helpers are regenerated for each image, so a product
 replayed on an unapproved executor gets the widened function rather than a
 refusal. The forms a helper uses are returned beside the modules
-(`Helpers.bf16`), admitted against the approvals with the artifact's own
-(`admit_bf16`), and select the encoder profile (`image_profile`: the
-Zvfbfwma one when any is used). The figures below were taken before the
+(`Helpers.bf16`), once the function's text is checked to hold exactly the
+forms its variant predicts (`emitted_bf16`, read from the mnemonics). They
+are admitted against the approvals with the artifact's own (`admit_bf16`)
+and select the encoder profile (`image_profile`: the Zvfbfwma one when any
+is used). The figures below were taken before the
 traced builds had rows, so they are `mcycle` across the call.
 
 Measured on the RVV RTL core (bmm, `Fp32_contracted`, `mcycle` across the
@@ -610,6 +649,59 @@ NaN rows; K = 0 seeds; the unboxed-scalar mutation caught, and `flw` in place
 of `flh` fails every product) and
 `test/machine_rivet_riscv32_coral/wmacc_route_test.ml` (the forms and profile
 per configuration and policy, bitwise on MPACT m3 and the RTL).
+
+### A bfloat16 C (2026-12-08)
+
+A descriptor whose `c_format` is `Bf16` (a Linear or bmm whose narrowing
+copy was folded into it) has the RVV function write C's halfwords directly.
+C's strides stay in elements and every byte offset takes `Contraction.c_bytes`
+(two): the rows and columns, the batch advance, the ring's C blocks and
+`Transfer_plan.c_row_bytes`, which the DMA beat checks read. A seed loads at
+EEW 16 into the upper half of its accumulator's group (`vle16.v`, or
+`vlse16.v` at a column stride) and widens into the group (`vzext.vf2`,
+`vsll.vi` by 16), as B's bfloat16 rows do. Before each store, after the
+epilogue, the accumulator narrows by integer operations alone, so any Zve32f
+core runs it and no approval is needed:
+
+1. `vmfne.vv` marks its NaN lanes in v0, at e32 m8;
+2. at e16 m4 (the same VL), `vnsrl.wi` takes the high halves into v4, `vand.vi`
+   keeps their last bits, and `vadd.vx` adds 0x7FFF;
+3. `vwaddu.wv` adds those to the whole words, and `vnsrl.wi` takes the high
+   halves again: round to nearest even;
+4. `vmerge.vxm` puts 0x7FC0 in the NaN lanes;
+5. `vse16.v` (or `vsse16.v`) stores them, and e32 m8 is restored.
+
+B's group (v0-v7) is free once the steps are done, and the constants live in
+t1 and t2, free past the epilogue. The fixup matters only for a NaN the core
+did not compute: arithmetic gives the canonical binary32 NaN, whose rounded
+high half is already 0x7FC0, while an untouched seed's payload NaN may round
+into another value (0x7FFFFFFF would give -0). The matrix engine's functions
+refuse a bfloat16 C (`Kernel_refusal.Bf16_c`), `Select.supports` refuses it
+for Zvt, and `Rv32_mir_coral.route` offers `bf16_c` only on a configuration
+without the matrix engine, as it does the epilogue. On the scalar core the
+expansion writes C, rounded to binary32 and then to bfloat16. A fused
+bfloat16 product has no expansion there, so it is refused as before. The
+expansion is narrowed to binary32 again afterwards, which a plan holding
+vectors cannot be (precision is chosen before vectorizing), so such a plan on
+the scalar core is refused (`Ssa_precision.vectorized`), not raised.
+
+Evidence: `test/machine_rivet_riscv32_mir/bf16_c_test.ml` (qemu, raw
+halfwords with sentinels: both operand formats, both numerics, zero and
+widened seeds, padded rows, columns two apart, batches, a bias by column and
+by row, a one-row pair and paired tiles, `k = 0` with a payload NaN seed, and
+the linear and bmm bundles in place) catches C's rows in four-byte elements,
+the batch advance in four-byte elements, a seed not widened, a truncating
+narrowing and a missing NaN fixup.
+`test/machine_rivet_riscv32_coral/bf16_c_route_test.ml` runs the same bundles
+on the vector, matrix and scalar cores, bitwise, and the scalar core's
+fused-versus-ordered discriminator. Writing C in place rather than through a
+binary32 scratch and a narrowing loop (RTL cycles, the route's capability
+switched off to measure the scratch path): on rvv-core-mini-highmem-axi,
+fused 10,551 -> 8,757 (binary32 linear 9x32 with bias), 11,444 -> 7,618
+(bfloat16 linear 7x29 with bias), 18,634 -> 8,792 (bfloat16 bmm 3x7x29);
+ordered 14,965 -> 13,187, 14,801 -> 10,973, 31,563 -> 21,736. On the scalar
+core, about 1% less (8,680,101 -> 8,633,515 for the ordered bmm). The matrix
+core is unchanged.
 
 ## A whole model on the RTL (stage 7)
 
