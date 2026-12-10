@@ -963,7 +963,12 @@ invocations); with it, executed register moves fall from 591M to 291M over the
 whole of `test_convnext2` and from 778M to 328M over `mobilenetv2_050`'s first
 60 invocations, while frame stores rise there from 43M to 60M (the result
 holds the operand's register longer) and fall here from 125M to 103M — a
-tenth and a sixth less executed work. The register free longest wins (preferring the value's
+tenth and a sixth less executed work. An untied result passed along an edge
+to a block parameter that its instruction reads for the last time takes that
+parameter's register on the same terms (a loop's accumulator, `acc' = acc +
+x` carried back as `acc`), so the back edge moves nothing; every allocator
+census in the suites moved fewer registers with it and none more (AArch64's
+four-row tile 229 executed register moves to 69). The register free longest wins (preferring the value's
 previous one); with none, the occupant whose next use is farthest — weighted
 tenfold per natural loop around it — is evicted, or the current piece is
 spilled when its own next use is farther still. A value with no use ahead

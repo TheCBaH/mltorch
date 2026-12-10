@@ -649,7 +649,7 @@ let%expect_test "Machine IR: every target and stage" =
     machine_ir:allocated         emits 185 lines
     machine_ir:generic           emits 84 lines
     machine_ir                   emits 152 lines
-    machine_ir:scanned           emits 94 lines
+    machine_ir:scanned           emits 92 lines
     machine_ir:selected          emits 65 lines |}]
 
 let%expect_test "Machine IR: realized x86-64 head and notes; typed refusals" =
@@ -926,7 +926,7 @@ let%expect_test "Coral: a contraction has a plan and two kernels" =
     load_dtcm 200
     store_dtcm 200
     contract contract.f32.b1.m5.n40.k7.a0_7_1.b0_7_1.c200_40_1.zero.ordered (dtcm dtcm dtcm) x1
-    estimated cycles: 3425
+    estimated cycles: 3429
     note: every buffer assumed in dtcm
     == coral:transfer_plan
     [coral_plan, 2 lines]

@@ -1384,9 +1384,12 @@ instructions an element), one `vfredusum.vs` whose order the hardware picks,
 a `vfmadd.vv` in the normalizing pass (its formula is Gemma's `x * r * (1 +
 w)`, not ours), and strip-mined tails where ours are scalar loops. Its sum
 also depends on VLEN. What is left of ours that the numerics do not fix is
-the three accumulator moves a trip at 2x160 (65 cycles: the allocator steers
-a result into an operand's register only for a tied operand, and
-`vfadd.vv` ties none) and the scalar tails.
+the three accumulator moves a trip at 2x160 (65 cycles: the allocator steered
+a result into an operand's register only for a tied operand, and `vfadd.vv`
+ties none; a result carried back to the parameter it last read now takes
+that parameter's register, 2x160 1,271 -> 1,239, 2,063 in all, 1.39x, with
+fourteen group moves left where an accumulator's register is taken when its
+result is written) and the scalar tails.
 
 The bfloat16 fixtures run under register groups too. Sixteen bfloat16 lanes
 are 32 bytes, half a group, which `Mir_vsplit` refused; a narrow integer

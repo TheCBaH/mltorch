@@ -138,16 +138,16 @@ let%expect_test "the combine's share of a relaxed RMS norm" =
     mlt_mark_0               kernel                             1377       1       144       11       561   25.7%
     rms_2x160_m4 sums: scheduled
     rms_2x160_m4 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1517       2       156       18      1271   12.3%
+    mlt_mark_0               kernel                             1517       2       156       18      1239   12.6%
     rms_2x160_m8 sums: scheduled
     rms_2x160_m8 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1501       2       288       22      1244   23.2%
+    mlt_mark_0               kernel                             1501       2       288       22      1282   22.5%
     rms_1x640_m4 sums: scheduled
     rms_1x640_m4 (1 invocations): bitwise
     mlt_mark_0               kernel                             1774       1        78        9      1731    4.5%
     rms_1x640_m8 sums: scheduled
     rms_1x640_m8 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1806       1       144       11      2065    7.0% |}]
+    mlt_mark_0               kernel                             1806       1       144       11      1960    7.3% |}]
 
 (* The markers are symbols only: with them and without, the same text bytes,
    the same function symbols (value and size) and the same per-function
@@ -212,6 +212,6 @@ let%expect_test "markers change no code" =
     function profile: equal
     markers without: 0, with: 2
     function                  count  cycles  share     d->r
-    _start                     1121    2175  56.6%     5.38
-    kernel                      405    1244  32.4%    32.66
-    mir_entry                    10      21   0.5%     7.20 |}]
+    _start                     1121    2175  56.1%     5.38
+    kernel                      417    1282  33.0%    33.29
+    mir_entry                    10      21   0.5%     7.00 |}]
