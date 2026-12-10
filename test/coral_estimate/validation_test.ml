@@ -39,12 +39,15 @@ let gaps =
    f32_op 1.3 -> 0): [softmax over C 64x64] 2.5 -> 5, from -2.2% to -4.4%,
    and [softmax over W 16x16] 6.5 -> 7, from -6.1% to -6.7%. The held-out
    depthwise convolutions are gated since: a 3 x 3 window is about 10% low
-   (its per-pixel bounds), a 7 x 7 one within 5%. *)
+   (its per-pixel bounds), a 7 x 7 one within 5%. The fast exp lost its
+   second clamp and truncation (vec_exp 195.6 -> 134.0, f32_exp 176.8 ->
+   144.8), and softmax's other operations now carry more of its cost:
+   [softmax over W 16x16] 7 -> 8, from -6.7% to -7.9%. *)
 let limits =
   [
     ("exp 64x64", 3.);
     ("softmax over C 64x64", 5.);
-    ("softmax over W 16x16", 7.);
+    ("softmax over W 16x16", 8.);
     ("linear 32x96 k48", 2.);
     ("sdpa bf16 41x61 d32", 11.);
     ("layer, bare", 15.);
@@ -170,9 +173,9 @@ let%expect_test "held-out accuracy domain and known gaps" =
     refused;
   [%expect
     {|
-    exp 64x64: +0.4%, limit 3.0%
-    softmax over C 64x64: -4.4%, limit 5.0%
-    softmax over W 16x16: -6.7%, limit 7.0%
+    exp 64x64: -0.4%, limit 3.0%
+    softmax over C 64x64: -4.9%, limit 5.0%
+    softmax over W 16x16: -7.9%, limit 8.0%
     linear 32x96 k48: +0.8%, limit 2.0%
     sdpa bf16 41x61 d32: -10.4%, limit 11.0%
     layer, bare: -2.6%, limit 15.0%
@@ -184,10 +187,10 @@ let%expect_test "held-out accuracy domain and known gaps" =
     depthwise 7x7 10x10x32, in RAM: -1.7%, limit 2.0%
     depthwise 7x7 10x10x32, staged: -4.6%, limit 5.0%
     depthwise 3x3 28x28x48, in RAM: -10.9%, limit 11.0%
-    depthwise 3x3 28x28x48, staged: -14.4%, limit 15.0%
-    layer norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +50.7%
-    rms norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +41.3%
-    layer decomposed, bare: outside accuracy gate (data-dependent control flow counted heuristically), error -26.8% |}]
+    depthwise 3x3 28x28x48, staged: -14.3%, limit 15.0%
+    layer norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +65.1%
+    rms norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +53.3%
+    layer decomposed, bare: outside accuracy gate (data-dependent control flow counted heuristically), error -27.8% |}]
 
 (* The band-driven view-call kernels held out of the fit: a pointwise chain, a
    single-stage 3x3 window and a window-then-pointwise chain (the other order

@@ -927,7 +927,7 @@ let%expect_test "Coral: a contraction has a plan and two kernels" =
     load_dtcm 200
     store_dtcm 200
     contract contract.f32.b1.m5.n40.k7.a0_7_1.b0_7_1.c200_40_1.zero.ordered (dtcm dtcm dtcm) x1
-    estimated cycles: 3415
+    estimated cycles: 3416
     note: every buffer assumed in dtcm
     == coral:transfer_plan
     [coral_plan, 2 lines]

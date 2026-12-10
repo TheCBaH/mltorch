@@ -1065,6 +1065,24 @@ most of the kernel. Machine IR now lowers only that form, so the GELU rows of
 later loop work. Scalar softmax over H, W=32 went from 474,689 to 213,975
 cycles with it. MPACT m3 runs the same fixtures bitwise in `coral_test.ml`.
 
+Profiled by instruction at LMUL 4 (2x160, 13,391 kernel cycles, twenty
+sixteen-lane trips), the GELU trip spent its cycles on: `vfdiv` 1,140; spills
+and reloads of groups to the frame 2,088; select masks materialized as integer
+vectors 1,380 (`Vfcmp` writes `vmv.v.i` + `vmerge.vim` and `Vmerge` re-tests
+with `vmsne.vi`, so each select is five instructions where `vmflt` +
+`vmerge.vvm` would do); and two guarded truncations of about 50 cycles a trip
+each (`vfcvt` there and back, the sign restored, the `|x| < 2^23` guard). Two
+exact rewrites of the fast `exp` removed the second clamp and the second
+truncation (see the binary32 SIMD design record): 18,493 to 16,363 kernel
+cycles over the three shapes (13,391 / 3,449 / 1,653 to 11,851 / 3,045 /
+1,467), bitwise everywhere; on the VME core generated `exp` 16x16 went from
+12,757 to 8,901 cycles and softmax over C 16x16 from 70,076 to 58,028
+(`vme_test.ml`). That is under the 15% the GELU trims were to reach, so
+the rest is recorded rather than done: a guard-free `trunc_small` form (about
+700 cycles at 2x160, 5.9%) needs a Machine IR operation every target lowers,
+and fusing a comparison into its one select (660 cycles, 5.6%) is selection
+work for every exact sequence, not a trim of this one.
+
 Residual add 2x160 at LMUL 4 after the addressing and loop work: 612 cycles
 at the start; carrying pointers in one-loop kernels and folding their start
 (`Mir_offsets`), 593; one 320-element loop (`Ssa_opt_collapse`), 568;

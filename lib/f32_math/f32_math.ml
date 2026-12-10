@@ -161,17 +161,23 @@ struct
     let f = go one a [ 64.; 32.; 16.; 8.; 4.; 2.; 1. ] in
     select_lt n zero (div one f) f
 
-  (* With the fast pieces, [k] is taken from a second clamp that sends a NaN
-     to [lo] and is [xc] for every other [x] (the bounds compare the other way
-     round), so both pieces only ever see their contracts: [t] is in
-     [-150.05, 128.4], so [|t +- 0.5| < 151 < 2^23] and [k] is an integer in
-     [-150, 128]; [k1 = trunc (k / 2)] and [k2 = k - k1] are integers in
-     [-75, 64], inside [pow2_int]'s [|n| <= 126]. A NaN [x] still reaches the
-     result through [xc], [r] and [y], times two finite powers. A zero [k]
-     may come back as [-0] where [trunc] gives [+0], only for an argument in
-     (-1, 0), so [t < 0] and [xc] is nonzero: [xc - (+-0) c] is [xc] either
-     way, and [k1], [k2] are zeros of either sign, whose power is 1. So the
-     result has the reference's bits for every [x]. *)
+  (* With the fast pieces, for every non-NaN [x], [t] is in [-150.05, 128.4],
+     so [|t +- 0.5| < 151 < 2^23] and [k] is an integer in [-150, 128]. [k1]
+     is [k / 2] rounded to an integer by adding and subtracting [1.5 * 2^23]
+     (to nearest, where [trunc] goes toward zero) and [k2 = k - k1]: both are
+     integers in [-75, 64], inside [pow2_int]'s [|n| <= 126], and so is the
+     reference's split. [y] is in [0.7, 1.42], so [y * 2^k1] is normal and
+     exact under either split, and the last product is the one rounding of
+     the same [y * 2^k]. A NaN [x] reaches the result through [xc], [r] and
+     [y] whatever the pieces return for its NaN [t] (a NaN times anything is a
+     NaN), so no second clamp keeps them in contract. A zero [k] may come back
+     as [-0] where [trunc] gives [+0], only for an argument in (-1, 0), so
+     [t < 0] and [xc] is nonzero: [xc - (+-0) c] is [xc] either way, and
+     [k1], [k2] are zeros of either sign, whose power is 1. So the result has
+     the reference's bits for every [x] ([test/f32_math/exhaustive_c.ml] runs
+     all 2^32). Rounding [t] to [k] the same way is not: where [t] is an
+     integer and a half it picks the even neighbour, the reference the one
+     away from zero, and ten inputs differ. *)
   let exp x =
     let x = share x in
     let lo = c (-104.) and hi = c 89. in
@@ -181,12 +187,10 @@ struct
       let t = share (mul xk (c 1.44269504088896341)) in
       share (trunc (add t (select_lt t zero (c (-0.5)) half)))
     in
-    let trunc, pow2, k =
+    let pow2, k =
       match Fast.fast with
-      | None -> (trunc, pow2, k_of trunc xc)
-      | Some (module F) ->
-          let xk = share (select_lt lo x (select_lt x hi x hi) lo) in
-          (F.trunc_small, F.pow2_int, k_of F.trunc_small xk)
+      | None -> (pow2, k_of trunc xc)
+      | Some (module F) -> (F.pow2_int, k_of F.trunc_small xc)
     in
     let r =
       share (sub (sub xc (mul k (c 0.693359375))) (mul k (c (-2.12194440e-4))))
@@ -206,7 +210,13 @@ struct
     in
     let y = share (add (add (mul p z) r) one) in
     (* two factors keep each one finite: k reaches 129 and -150 *)
-    let k1 = share (trunc (mul k half)) in
+    let k1 =
+      match Fast.fast with
+      | None -> share (trunc (mul k half))
+      | Some _ ->
+          let m = c 12582912. in
+          share (sub (add (mul k half) m) m)
+    in
     let k2 = share (sub k k1) in
     mul (mul y (pow2 k1)) (pow2 k2)
 

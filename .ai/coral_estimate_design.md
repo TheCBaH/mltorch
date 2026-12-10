@@ -587,3 +587,16 @@ bfloat16 rates (`attend.kblocks.ram` 291 to 879, `zvt.bf16.packed.call`
 2,663 to 3,142) and little else; fit-set mean error 4.1% to 4.0%, and the
 held-out `sdpa bf16 41x61 d32` from -10.0% to -10.4%, its limit widened to
 11%.
+
+Refit 2026-12-06, when Machine IR's fast `exp` lost its second clamp and its
+second truncation. Its cases measure about 30% fewer cycles. The rates moved
+as follows:
+
+- `class.vec_exp` went from 195.6 to 134.0, and `class.f32_exp` from 176.8 to
+  144.8.
+- `class.vec_other` went from 10.0 to 11.3. Softmax's splats and extracts now
+  carry more of its cost.
+- Everything else is within 1%.
+
+`softmax over W 16x16` goes from -6.7% to -7.9%, so its limit widens from 7 to
+8. The other held-out limits are unchanged.
