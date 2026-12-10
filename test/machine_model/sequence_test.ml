@@ -129,15 +129,15 @@ let%expect_test "binary32 sequences: Machine IR is the binary32 oracle" =
     tanh gelu mul bf16 1x33, scalar, generic (2 invocations): bitwise
     tanh gelu mul bf16 1x33, scalar, aarch64 scanned (2 invocations): bitwise
     tanh gelu mul bf16 1x33, scalar, x86_64 scanned (2 invocations): bitwise
-    tanh gelu mul bf16->bf16 2x160, scalar, generic (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 2x160, scalar, aarch64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 2x160, scalar, x86_64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x67, scalar, generic (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x67, scalar, aarch64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x67, scalar, x86_64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x33, scalar, generic (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x33, scalar, aarch64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x33, scalar, x86_64 scanned (3 invocations): bitwise
+    tanh gelu mul bf16->bf16 2x160, scalar, generic (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 2x160, scalar, aarch64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 2x160, scalar, x86_64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x67, scalar, generic (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x67, scalar, aarch64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x67, scalar, x86_64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x33, scalar, generic (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x33, scalar, aarch64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x33, scalar, x86_64 scanned (2 invocations): bitwise
     exp, neon128, generic (1 invocations): bitwise
     exp, neon128, aarch64 scanned (1 invocations): bitwise
     exp, neon128, x86_64 scanned (1 invocations): bitwise
@@ -171,15 +171,15 @@ let%expect_test "binary32 sequences: Machine IR is the binary32 oracle" =
     tanh gelu mul bf16 1x33, neon128, generic (2 invocations): bitwise
     tanh gelu mul bf16 1x33, neon128, aarch64 scanned (2 invocations): bitwise
     tanh gelu mul bf16 1x33, neon128, x86_64 scanned (2 invocations): bitwise
-    tanh gelu mul bf16->bf16 2x160, neon128, generic (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 2x160, neon128, aarch64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 2x160, neon128, x86_64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x67, neon128, generic (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x67, neon128, aarch64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x67, neon128, x86_64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x33, neon128, generic (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x33, neon128, aarch64 scanned (3 invocations): bitwise
-    tanh gelu mul bf16->bf16 1x33, neon128, x86_64 scanned (3 invocations): bitwise |}]
+    tanh gelu mul bf16->bf16 2x160, neon128, generic (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 2x160, neon128, aarch64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 2x160, neon128, x86_64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x67, neon128, generic (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x67, neon128, aarch64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x67, neon128, x86_64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x33, neon128, generic (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x33, neon128, aarch64 scanned (2 invocations): bitwise
+    tanh gelu mul bf16->bf16 1x33, neon128, x86_64 scanned (2 invocations): bitwise |}]
 
 (* The route suites' share: [exp] (and around each [k] step), [erf] and both
    GELUs, a tail shape and a bfloat16 one. *)

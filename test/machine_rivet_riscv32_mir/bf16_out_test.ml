@@ -25,15 +25,15 @@ let%expect_test "bfloat16 results under qemu, scalar" =
     Machine_model_test.Transformer_fixtures.bf16_out;
   [%expect
     {|
-    residual add bf16->bf16 2x160 (2 invocations): bitwise, bitwise
-    residual add bf16->bf16 1x67 (2 invocations): bitwise, bitwise
-    residual add bf16->bf16 1x33 (2 invocations): bitwise, bitwise
-    rms norm bf16->bf16 2x160 (2 invocations): bitwise, bitwise
-    rms norm bf16->bf16 1x67 (2 invocations): bitwise, bitwise
-    rms norm bf16->bf16 1x33 (2 invocations): bitwise, bitwise
-    tanh gelu mul bf16->bf16 2x160 (3 invocations): bitwise, bitwise
-    tanh gelu mul bf16->bf16 1x67 (3 invocations): bitwise, bitwise
-    tanh gelu mul bf16->bf16 1x33 (3 invocations): bitwise, bitwise |}]
+    residual add bf16->bf16 2x160 (1 invocations): bitwise, bitwise
+    residual add bf16->bf16 1x67 (1 invocations): bitwise, bitwise
+    residual add bf16->bf16 1x33 (1 invocations): bitwise, bitwise
+    rms norm bf16->bf16 2x160 (1 invocations): bitwise, bitwise
+    rms norm bf16->bf16 1x67 (1 invocations): bitwise, bitwise
+    rms norm bf16->bf16 1x33 (1 invocations): bitwise, bitwise
+    tanh gelu mul bf16->bf16 2x160 (2 invocations): bitwise, bitwise
+    tanh gelu mul bf16->bf16 1x67 (2 invocations): bitwise, bitwise
+    tanh gelu mul bf16->bf16 1x33 (2 invocations): bitwise, bitwise |}]
 
 let%expect_test "bfloat16 results under register groups" =
   List.iter
@@ -50,21 +50,21 @@ let%expect_test "bfloat16 results under register groups" =
     [ 128; 1024 ];
   [%expect
     {|
-    vlen 128, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    vlen 128, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    vlen 128, residual add bf16->bf16 1x33 (2 invocations): bitwise
-    vlen 128, rms norm bf16->bf16 2x160 (2 invocations): bitwise
-    vlen 128, rms norm bf16->bf16 1x67 (2 invocations): bitwise
-    vlen 128, rms norm bf16->bf16 1x33 (2 invocations): bitwise
-    vlen 128, tanh gelu mul bf16->bf16 2x160 (3 invocations): bitwise
-    vlen 128, tanh gelu mul bf16->bf16 1x67 (3 invocations): bitwise
-    vlen 128, tanh gelu mul bf16->bf16 1x33 (3 invocations): bitwise
-    vlen 1024, residual add bf16->bf16 2x160 (2 invocations): bitwise
-    vlen 1024, residual add bf16->bf16 1x67 (2 invocations): bitwise
-    vlen 1024, residual add bf16->bf16 1x33 (2 invocations): bitwise
-    vlen 1024, rms norm bf16->bf16 2x160 (2 invocations): bitwise
-    vlen 1024, rms norm bf16->bf16 1x67 (2 invocations): bitwise
-    vlen 1024, rms norm bf16->bf16 1x33 (2 invocations): bitwise
-    vlen 1024, tanh gelu mul bf16->bf16 2x160 (3 invocations): bitwise
-    vlen 1024, tanh gelu mul bf16->bf16 1x67 (3 invocations): bitwise
-    vlen 1024, tanh gelu mul bf16->bf16 1x33 (3 invocations): bitwise |}]
+    vlen 128, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    vlen 128, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    vlen 128, residual add bf16->bf16 1x33 (1 invocations): bitwise
+    vlen 128, rms norm bf16->bf16 2x160 (1 invocations): bitwise
+    vlen 128, rms norm bf16->bf16 1x67 (1 invocations): bitwise
+    vlen 128, rms norm bf16->bf16 1x33 (1 invocations): bitwise
+    vlen 128, tanh gelu mul bf16->bf16 2x160 (2 invocations): bitwise
+    vlen 128, tanh gelu mul bf16->bf16 1x67 (2 invocations): bitwise
+    vlen 128, tanh gelu mul bf16->bf16 1x33 (2 invocations): bitwise
+    vlen 1024, residual add bf16->bf16 2x160 (1 invocations): bitwise
+    vlen 1024, residual add bf16->bf16 1x67 (1 invocations): bitwise
+    vlen 1024, residual add bf16->bf16 1x33 (1 invocations): bitwise
+    vlen 1024, rms norm bf16->bf16 2x160 (1 invocations): bitwise
+    vlen 1024, rms norm bf16->bf16 1x67 (1 invocations): bitwise
+    vlen 1024, rms norm bf16->bf16 1x33 (1 invocations): bitwise
+    vlen 1024, tanh gelu mul bf16->bf16 2x160 (2 invocations): bitwise
+    vlen 1024, tanh gelu mul bf16->bf16 1x67 (2 invocations): bitwise
+    vlen 1024, tanh gelu mul bf16->bf16 1x33 (2 invocations): bitwise |}]

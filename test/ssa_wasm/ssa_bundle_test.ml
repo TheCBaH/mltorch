@@ -313,4 +313,4 @@ let%expect_test "a bfloat16 result through planned binary32 vectors" =
   Fmt.pr "identical: %b (%d invocations)@."
     (List.for_all (fun (t, r) -> bits t = bits r) ssa)
     st.Loop_bundle_wasm.invocations;
-  [%expect {| identical: true (2 invocations) |}]
+  [%expect {| identical: true (1 invocations) |}]

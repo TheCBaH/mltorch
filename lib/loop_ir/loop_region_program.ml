@@ -37,7 +37,14 @@ let tensor_sig_of_binding ~id (Tensor.Tensor t) =
   Tensor_sig.create ~id ~name:"loop_js region source" ~shape:t.Tensor.shape
     ~fmt:(Payload.Fmt t.Tensor.payload.Payload.fmt) ?quant ()
 
-let plan_sigs ~limits ~out_shape ~sigs program =
+(* A value's store conversion from its declared format: bfloat16 rounds at the
+   store, as [Kernel_adapt] decides for a stage. *)
+let result_of = function
+  | Payload.Fmt Payload.BF16 -> Kernel.Result_conversion.Round_bf16
+  | _ -> Kernel.Result_conversion.Round_f32
+
+let plan_sigs ?(out_fmt = Payload.Fmt Payload.F32) ~limits ~out_shape ~sigs
+    program =
   let open Err.Syntax in
   let sources = Region_program.Fold.sources program in
   let source_ids =
@@ -57,14 +64,14 @@ let plan_sigs ~limits ~out_shape ~sigs program =
   let value_id = fresh_id ~disjoint_from:source_ids in
   let sg =
     Tensor_sig.create ~id:value_id ~name:"loop_js region target"
-      ~shape:out_shape ~fmt:(Payload.Fmt Payload.F32) ()
+      ~shape:out_shape ~fmt:out_fmt ()
   in
   let value =
     {
       Kernel.Value.id = value_id;
       sg;
       computation = Region_group.Ref.Solo program;
-      result = Kernel.Result_conversion.Round_f32;
+      result = result_of out_fmt;
     }
   in
   let+ kernel =

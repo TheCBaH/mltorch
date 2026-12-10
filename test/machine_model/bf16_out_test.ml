@@ -39,39 +39,39 @@ let%expect_test "bfloat16 results: vector loops, the binary32 oracle" =
     Transformer_fixtures.bf16_out;
   [%expect
     {|
-    residual add bf16->bf16 2x160: 2 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
+    residual add bf16->bf16 2x160: 1 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
+      generic (1 invocations): bitwise, bitwise
+      aarch64 scanned (1 invocations): bitwise, bitwise
+      x86_64 scanned (1 invocations): bitwise, bitwise
+    residual add bf16->bf16 1x67: 1 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
+      generic (1 invocations): bitwise, bitwise
+      aarch64 scanned (1 invocations): bitwise, bitwise
+      x86_64 scanned (1 invocations): bitwise, bitwise
+    residual add bf16->bf16 1x33: 1 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
+      generic (1 invocations): bitwise, bitwise
+      aarch64 scanned (1 invocations): bitwise, bitwise
+      x86_64 scanned (1 invocations): bitwise, bitwise
+    rms norm bf16->bf16 2x160: 1 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
+      generic (1 invocations): bitwise, bitwise
+      aarch64 scanned (1 invocations): bitwise, bitwise
+      x86_64 scanned (1 invocations): bitwise, bitwise
+    rms norm bf16->bf16 1x67: 1 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
+      generic (1 invocations): bitwise, bitwise
+      aarch64 scanned (1 invocations): bitwise, bitwise
+      x86_64 scanned (1 invocations): bitwise, bitwise
+    rms norm bf16->bf16 1x33: 1 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
+      generic (1 invocations): bitwise, bitwise
+      aarch64 scanned (1 invocations): bitwise, bitwise
+      x86_64 scanned (1 invocations): bitwise, bitwise
+    tanh gelu mul bf16->bf16 2x160: 2 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
       generic (2 invocations): bitwise, bitwise
       aarch64 scanned (2 invocations): bitwise, bitwise
       x86_64 scanned (2 invocations): bitwise, bitwise
-    residual add bf16->bf16 1x67: 2 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
+    tanh gelu mul bf16->bf16 1x67: 2 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
       generic (2 invocations): bitwise, bitwise
       aarch64 scanned (2 invocations): bitwise, bitwise
       x86_64 scanned (2 invocations): bitwise, bitwise
-    residual add bf16->bf16 1x33: 2 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
+    tanh gelu mul bf16->bf16 1x33: 2 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
       generic (2 invocations): bitwise, bitwise
       aarch64 scanned (2 invocations): bitwise, bitwise
-      x86_64 scanned (2 invocations): bitwise, bitwise
-    rms norm bf16->bf16 2x160: 2 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
-      generic (2 invocations): bitwise, bitwise
-      aarch64 scanned (2 invocations): bitwise, bitwise
-      x86_64 scanned (2 invocations): bitwise, bitwise
-    rms norm bf16->bf16 1x67: 2 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
-      generic (2 invocations): bitwise, bitwise
-      aarch64 scanned (2 invocations): bitwise, bitwise
-      x86_64 scanned (2 invocations): bitwise, bitwise
-    rms norm bf16->bf16 1x33: 2 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
-      generic (2 invocations): bitwise, bitwise
-      aarch64 scanned (2 invocations): bitwise, bitwise
-      x86_64 scanned (2 invocations): bitwise, bitwise
-    tanh gelu mul bf16->bf16 2x160: 3 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
-      generic (3 invocations): bitwise, bitwise
-      aarch64 scanned (3 invocations): bitwise, bitwise
-      x86_64 scanned (3 invocations): bitwise, bitwise
-    tanh gelu mul bf16->bf16 1x67: 3 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
-      generic (3 invocations): bitwise, bitwise
-      aarch64 scanned (3 invocations): bitwise, bitwise
-      x86_64 scanned (3 invocations): bitwise, bitwise
-    tanh gelu mul bf16->bf16 1x33: 3 vector loops; binary64 arithmetic 0, conversion 0, helper_call 0, memory_move 0
-      generic (3 invocations): bitwise, bitwise
-      aarch64 scanned (3 invocations): bitwise, bitwise
-      x86_64 scanned (3 invocations): bitwise, bitwise |}]
+      x86_64 scanned (2 invocations): bitwise, bitwise |}]

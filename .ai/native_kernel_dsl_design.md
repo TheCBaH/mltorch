@@ -227,7 +227,8 @@ consumer sees it, and it is stored as canonical Bool bytes. `Kernel.create`
 requires the conversion to match the declared format (`Round_f32` with f32,
 `Nonzero_bool` with Bool), because the two disagree on inputs like a subnormal.
 A filled Bool input and `Stage_program.ground` follow the same storage rule.
-`Round_bf16` is the BF16 boundary (a `To_copy` to `Bfloat16`): the binary32
+`Round_bf16` is the BF16 boundary (a `To_copy` to `Bfloat16`, or a producer
+the bundle folded such a copy into, which stores the same bits): the binary32
 value rounded to nearest even on the high half of its bits, every NaN the
 canonical quiet `0x7FC0`, `Expr.Value.round_bf16` (a `unary_op`, so
 `Expr.Value.bf16_value` is the one definition). Under the binary64 reference

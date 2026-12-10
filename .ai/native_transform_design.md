@@ -1690,6 +1690,44 @@ invocations themselves lower and fit (vit-base on `subsystem-matrix-highmem`;
 the 8 KiB-ITCM subsystem needs 10,528 bytes for its binary32 layer, which has
 no attention function to move out as an overlay).
 
+### 12k. Folding a bfloat16 narrowing copy into its producer (not a pass)
+
+`Fold_narrowing_copy` removes a `To_copy { target = Bfloat16; x }` and
+declares its producer's output bfloat16 instead. The producer stores exactly
+what the copy would have: a value's store conversion follows its declared
+format (`Kernel_adapt`, `Loop_region_program.plan_sigs ~out_fmt`), and
+`Round_bf16` rounds through binary32 first (`Expr.Value.bf16_value`). So the
+binary32 boundary the unfused route has, where the producer rounds to binary32
+and the copy then rounds to bfloat16, holds for a binary64 computation too.
+A NaN is the expression contract's `0x7FC0`. The fold applies when:
+
+- the operand has the copy as its one consumer, so no other reader sees the
+  rounded value;
+- the operand is not a graph output and is declared binary32 without
+  quantization;
+- the operand is its producer's only output;
+- the producer is one of the listed operations (add, tanh GELU, mul, RMS
+  norm), each with a fixture.
+
+A contraction producer would make C bfloat16 and is excluded until the
+contraction routes take it.
+
+It is a direct rewrite applied inside `Loop_bundle.build` (the native
+dialect), not a `Pass` in the canonical pipeline. A recipe mints fresh node
+and tensor ids. Here, instead, the producer keeps its node id and the copy's
+output keeps its tensor id, so graph outputs, granted node ids and callers'
+bindings are unchanged. The reference evaluators (`Eval_direct`) keep the
+unfolded graph, since they do not apply a declared bfloat16 format to an
+arbitrary operation's result. A folded bundle is therefore compared against
+an independent reference. `test/loop_ir/fold_narrowing_test.ml` covers:
+
+- which copies fold, and the cases that don't: a second consumer, a graph
+  output, an integer producer, an uncovered operation;
+- byte equality of folded and unfolded bundles at binary32 and binary64.
+  Its rows: `1 + 2^-8 + 2^-25` gives `0x3f80` (direct rounding gives
+  `0x3f81`), the midpoint `1 + 2^-7 + 2^-8` gives `0x3f82` (truncation gives
+  `0x3f81`), and a negative NaN gives `0x7fc0`.
+
 ## 13. Tests
 
 `test/native/` is `ppx_expect` inline tests in the `native_test` library. New tests

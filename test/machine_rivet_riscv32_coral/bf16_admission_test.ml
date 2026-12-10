@@ -98,6 +98,5 @@ let%expect_test "a native narrowing through the standard image path" =
     Machine_model_test.Transformer_fixtures.bf16_out;
   [%expect
     {|
-    [] rv32imf_zve32f-ilp32f
     [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
-    residual add bf16->bf16 2x160 (2 invocations): bitwise |}]
+    residual add bf16->bf16 2x160 (1 invocations): bitwise |}]
