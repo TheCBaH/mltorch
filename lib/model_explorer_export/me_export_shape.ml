@@ -501,10 +501,13 @@ let lowered_shape ~limits ~label ~source ~source_id ~source_view ~pt2_graph
     if verify_symbolic = None then C.Not_requested
     else C.Available (C.Pass_audit_status (Me_verify.audit_status t.audits))
   in
-  (* One canonical operator owns one expression graph.  Its canonical node and
-     every projected Stage/Kernel value use that one graph as a native Model
-     Explorer subgraph, so no selection has to replace the live document. *)
-  let* details =
+  (* One expression graph per distinct computation. An operator's graph names
+     its operands by slot and carries no id of its own, so operators computing
+     the same thing render the same graph; it is installed once, under a
+     content-derived id, and every such operator's canonical node and projected
+     Stage/Kernel values link it as a native Model Explorer subgraph, so no
+     selection has to replace the live document. *)
+  let* rendered =
     Err.List.map
       (fun (node : Graph_ir.node) ->
         let* key =
@@ -553,31 +556,59 @@ let lowered_shape ~limits ~label ~source ~source_id ~source_view ~pt2_graph
         let* graph =
           wrap
             (fun e -> `Value_graph e)
-            (Me_detail.of_operator ~limits ~key ~outputs ())
+            (Me_detail.of_operator ~limits ~id:""
+               ~operands:(Graph_ir.operands node.Graph_ir.Node.op)
+               ~outputs ())
         in
-        Err.return
-          ( key,
-            {
-              Me_detail.Delta.schema_version = 1;
-              collection = label;
-              graph;
-              view =
-                {
-                  Me_session.View.id = Me_request.Detail_key.id key;
-                  label = "expression";
-                  kind =
-                    Me_session.View.Detail
-                      {
-                        parent_graph = Me_request.Detail_key.parent_graph key;
-                        parent_node = Me_request.Detail_key.session_node key;
-                      };
-                  collection = label;
-                  graph = Me_request.Detail_key.id key;
-                };
-              node_data = [];
-              diagnostics = [];
-            } ))
+        let* content =
+          encode_bounded ~max_bytes:Me_limits.Hard.max_response_document_bytes
+            Model_explorer.Graph.jsont graph
+        in
+        let+ id =
+          wrap (fun e -> `Identifier e) (Me_ids.shared_detail ~limits content)
+        in
+        (key, { graph with Model_explorer.Graph.id }))
       t.graph.Graph_ir.Graph.nodes
+  in
+  (* Grouped by id in order of first occurrence, keys in operator order. *)
+  let module Ids = Map.Make (String) in
+  let order, groups =
+    List.fold_left
+      (fun (order, groups) (key, (graph : Model_explorer.Graph.t)) ->
+        let id = graph.Model_explorer.Graph.id in
+        match Ids.find_opt id groups with
+        | Some (keys, g) -> (order, Ids.add id (key :: keys, g) groups)
+        | None -> (id :: order, Ids.add id ([ key ], graph) groups))
+      ([], Ids.empty) rendered
+  in
+  let details =
+    List.rev_map
+      (fun id ->
+        let keys, graph = Ids.find id groups in
+        let keys = List.rev keys in
+        let first = List.hd keys in
+        ( keys,
+          {
+            Me_detail.Delta.schema_version = 1;
+            collection = label;
+            graph;
+            view =
+              {
+                Me_session.View.id;
+                label = "expression";
+                kind =
+                  Me_session.View.Detail
+                    {
+                      parent_graph = Me_request.Detail_key.parent_graph first;
+                      parent_node = Me_request.Detail_key.session_node first;
+                    };
+                collection = label;
+                graph = id;
+              };
+            node_data = [];
+            diagnostics = [];
+          } ))
+      order
   in
   Err.return
     {

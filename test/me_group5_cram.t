@@ -10,7 +10,7 @@ these three targets reach Model Explorer at all.
 
   $ ./cram_probe.exe fixture group5
 
-  $ ../bin/native_graph.exe visualize --model group5.json --output session.json
+  $ ../bin/native_graph.exe visualize --node-info inline --model group5.json --output session.json
 
 The complete capability vector: every stage available, Native4D included --
 none of the three ops names an axis or carries a shape, so nothing here needs a

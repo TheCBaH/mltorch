@@ -358,6 +358,19 @@ A `(modes js)` executable links ordinary bytecode libraries, so most of `js/jsoo
 mirrors nothing — it copies the entry module and links `probes_pure` directly. The
 exception, described next, is the closure that reaches `Expr`.
 
+## Model-sized lists and the stdlib's non-tail-recursive functions
+
+On OCaml 4.14, `@`, `List.map`, `List.concat` and their kin recurse once per element of
+the list they walk (`@` walks its left operand). Native's stack absorbs that for any model
+in the catalogue — the native exporter finishes `ghostnetv3_050` under a 256 KiB stack —
+but node's default stack held about 9,400 frames of `@`, and the session worker
+overflowed there: `Rewrite`'s live-tensor set was built by appending every node's outputs
+and operands into one list (9,459 entries) and only then converting it. In a
+JS-reachable library, a list whose length grows with the model is folded into its
+destination (a set, a map, an accumulator) rather than appended or mapped into an
+intermediate list. `web/test/session-worker.test.mjs` drives the built worker over that
+model, so a regression comes back as a protocol failure, not a native-only pass.
+
 ## The Expr tail-call mirrors: eleven jsoo libraries, two Melange ones
 
 The expression evaluator's tail-call conversion (`expr_tailcall_design.md` and its

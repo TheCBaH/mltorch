@@ -66,9 +66,13 @@ export class Coordinator {
    * terminating the worker (the memo is lost; a pane request that was posted
    * is posted again to the fresh one). */
   #summary = null;
+  /* The node pane's one live request, on the same worker: a stage node's
+   * pane-only metadata, which the session no longer carries. The worker memoizes
+   * the whole table, so only the first selection on a model is slow. */
+  #nodeInfo = null;
 
-  constructor({ workerFactory, bridge, render, onStatus = () => {}, onError = () => {}, onSession = () => {}, onDetail = () => {}, onLowering = () => {}, onSummary = () => {}, onSummaryProgress = () => {}, onSummaryError = () => {}, loweringWorkerFactory = null, hard }) {
-    Object.assign(this, { workerFactory, bridge, render, onStatus, onError, onSession, onDetail, onLowering, onSummary, onSummaryProgress, onSummaryError, loweringWorkerFactory, hard });
+  constructor({ workerFactory, bridge, render, onStatus = () => {}, onError = () => {}, onSession = () => {}, onDetail = () => {}, onLowering = () => {}, onSummary = () => {}, onSummaryProgress = () => {}, onSummaryError = () => {}, onNodeInfo = () => {}, onNodeInfoError = () => {}, loweringWorkerFactory = null, hard }) {
+    Object.assign(this, { workerFactory, bridge, render, onStatus, onError, onSession, onDetail, onLowering, onSummary, onSummaryProgress, onSummaryError, onNodeInfo, onNodeInfoError, loweringWorkerFactory, hard });
   }
 
   get session() { return this.#session; }
@@ -158,6 +162,7 @@ export class Coordinator {
     if (this.#pending) throw new Error('a request is already in flight');
     const epoch = ++this.#epoch;
     this.#lowering = null;                              // about a model that is being replaced
+    this.#nodeInfo = null;
     this.#dropSummary();
     const id = `${crypto.randomUUID()}-0`;
     const requestSource = {
@@ -254,6 +259,7 @@ export class Coordinator {
     this.#cancelRenderer();
     this.#lowering = null;
     this.#summary = null;
+    this.#nodeInfo = null;
     this.#retireLoweringWorker();
     if (first) this.onError(reloadText(reason));        // exactly one, ever
   }
@@ -505,14 +511,45 @@ export class Coordinator {
     this.#summary = null;
     if (!summary?.posted) return;
     const redo = this.#lowering?.posted ? this.#lowering : null;
+    const redoInfo = this.#nodeInfo?.posted ? this.#nodeInfo : null;
     this.#retireLoweringWorker();
     if (redo) {
       this.openLowering(redo.node, { dialect: redo.key.dialect, variant: redo.key.variant })
         .catch((error) => this.onError(text(error)));
     }
+    if (redoInfo) {
+      this.openNodeInfo(redoInfo.key).catch((error) => this.onNodeInfoError({ ...redoInfo.key, message: text(error) }));
+    }
   }
 
   cancelLoweringSummary() { this.#dropSummary(); }
+
+  /* One stage node's pane-only metadata: `key` is `{ graph, node }`, the
+   * session's own ids. The answer reaches `onNodeInfo({ graph, node, attrs,
+   * outputs })`, a refusal `onNodeInfoError({ graph, node, message })`; a newer
+   * request silences this one. Resolves once the request is posted. */
+  async openNodeInfo(key) {
+    if (this.#poisoned) throw new Error(POISONED);
+    if (!this.#session || !this.#source || !this.#options) throw new Error('no model is loaded');
+    const source = this.#source;
+    const id = `${crypto.randomUUID()}-0`;
+    const info = { id, key: { graph: key.graph, node: key.node }, posted: false };
+    this.#nodeInfo = info;
+    const requestSource = {
+      name: source.name, bytes: source.bytes.toString(), kind: source.kind,
+      ...(source.catalog ? { catalog: source.catalog } : {}),
+    };
+    const built = this.bridge.request.buildNodeInfo({ id, source: requestSource, options: this.#options, nodeInfo: info.key });
+    if (!built.ok) {
+      if (this.#nodeInfo === info) this.#nodeInfo = null;
+      throw new Error(built.error || 'node-info request construction failed');
+    }
+    const bytes = await source.readBytes();
+    if (this.#nodeInfo !== info || this.#poisoned) return;
+    const worker = this.#spawnLoweringWorker();
+    info.posted = true;
+    worker.postMessage({ request: built.request, bytes }, [built.request, bytes]);
+  }
 
   /* One metric of every node of the retained model, in a dialect. Progress
    * reaches `onSummaryProgress({ dialect, metric, phase, done, total })`, the
@@ -552,8 +589,11 @@ export class Coordinator {
     this.#lowering = null;
     const summary = this.#summary;
     this.#summary = null;
+    const info = this.#nodeInfo;
+    this.#nodeInfo = null;
     if (current && !this.#poisoned) this.onError(message);
     if (summary && !this.#poisoned) this.onSummaryError({ ...summary.key, message });
+    if (info && !this.#poisoned) this.onNodeInfoError({ ...info.key, message });
   }
 
   #loweringMessage(worker, event) {
@@ -564,7 +604,8 @@ export class Coordinator {
   #loweringHandle(worker, event) {
     const current = this.#lowering;
     const summary = this.#summary;
-    if ((!current && !summary) || this.#poisoned || this.#loweringWorker !== worker) return;
+    const info = this.#nodeInfo;
+    if ((!current && !summary && !info) || this.#poisoned || this.#loweringWorker !== worker) return;
     const frame = event.data;
     if (!frame || typeof frame.meta !== 'string' || new TextEncoder().encode(frame.meta).byteLength > this.hard.maxResponseMetaBytes) {
       return this.#loweringFailed(worker, 'malformed worker metadata');
@@ -572,6 +613,7 @@ export class Coordinator {
     let meta;
     try { meta = JSON.parse(frame.meta); } catch { return this.#loweringFailed(worker, 'malformed worker metadata'); }
     if (summary && (meta.id === summary.id || (!meta.id && !current))) return this.#summaryHandle(worker, summary, meta, frame);
+    if (info && (meta.id === info.id || (!meta.id && !current))) return this.#nodeInfoHandle(worker, info, meta, frame);
     if (!current) return;
     // The worker answers in order, so a reply to an older request is neither an
     // error nor ours to show.
@@ -589,6 +631,28 @@ export class Coordinator {
     this.#lowering = null;
     this.onLowering({ node: current.node, key: current.key, artifact });
     this.onStatus('Lowering shown');
+  }
+
+  #nodeInfoHandle(worker, info, meta, frame) {
+    if (meta.kind === 'progress') return;
+    if (meta.kind === 'failed') {
+      this.#nodeInfo = null;
+      return this.onNodeInfoError({ ...info.key, message: meta.error?.message || 'node details failed' });
+    }
+    if (meta.kind !== 'node_info') return this.#loweringFailed(worker, 'unexpected worker response');
+    if (!(frame.payload instanceof ArrayBuffer) || frame.payload.byteLength !== meta.bytes
+        || frame.payload.byteLength > this.hard.maxResponseDocumentBytes) {
+      return this.#loweringFailed(worker, 'invalid node-info payload');
+    }
+    let doc;
+    try { doc = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(frame.payload)); }
+    catch { return this.#loweringFailed(worker, 'node-info payload is not UTF-8 JSON'); }
+    if (doc?.graph !== info.key.graph || doc?.node !== info.key.node
+        || !Array.isArray(doc.attrs) || !Array.isArray(doc.outputs)) {
+      return this.#loweringFailed(worker, 'invalid node info');
+    }
+    this.#nodeInfo = null;
+    this.onNodeInfo({ graph: doc.graph, node: doc.node, attrs: doc.attrs, outputs: doc.outputs });
   }
 
   #summaryHandle(worker, summary, meta, frame) {

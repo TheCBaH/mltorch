@@ -33,6 +33,7 @@ async function main() {
     hardMaxQuarantined: bridge.hard.maxQuarantinedElements,
     onFlowSelect: (selection) => {
       flowSelection = selection;
+      requestNodeInfo();
       renderFlowChrome();
     },
   });
@@ -52,6 +53,22 @@ async function main() {
   /* The flow node the user last selected, or null. Browser-only state: it is not
    * part of any presentation, so it never reaches the URL. */
   let flowSelection = null;
+  /* The node pane: the last stage node asked about and its answer, or null.
+   * Its key is the selection's, so a late answer for an older node is not
+   * shown. */
+  let nodeInfo = null;
+  const requestNodeInfo = () => {
+    const selection = asView(coordinator.presentation) ? flowSelection : null;
+    if (!panels.isStageSelection(index, selection)) return;
+    if (nodeInfo?.graph === selection.graphId && nodeInfo?.node === selection.nodeId) return;
+    const key = { graph: selection.graphId, node: selection.nodeId };
+    nodeInfo = { ...key, state: 'loading' };
+    coordinator.openNodeInfo(key).catch((e) => {
+      if (nodeInfo?.graph !== key.graph || nodeInfo?.node !== key.node) return;
+      nodeInfo = { ...key, state: 'error', message: e.message };
+      renderFlowChrome();
+    });
+  };
 
   /* The lowering pane. `lowerState` is the destination -- `{ node, left, right }`
    * with spellings in the bridge's own grammar -- or null while the pane is
@@ -154,6 +171,11 @@ async function main() {
     if (!index) return;
     panels.renderLoweringAction($('lowering-action'), index,
       asView(coordinator.presentation) ? flowSelection : null, (node, dialect) => openLowering(node, dialect));
+    panels.renderComputationAction($('computation-action'), index,
+      asView(coordinator.presentation) ? flowSelection : null,
+      (key) => coordinator.openDetail(key).catch((e) => showError(e.message)));
+    panels.renderNodeInfo($('node-info'), index,
+      asView(coordinator.presentation) ? flowSelection : null, nodeInfo);
     const active = asFlow(coordinator.presentation) !== null;
     panels.renderFlowControl(flowButton, $('flow-note'), index, active);
     panels.renderFlowLegend($('flow-legend'), index, active);
@@ -212,8 +234,19 @@ async function main() {
      * index, the controls, the URL -- is built here and nowhere else, because
      * `load()` returns as soon as the worker has been posted to and cannot say
      * whether the model was ever shown. */
+    onNodeInfo: ({ graph, node, attrs, outputs }) => {
+      if (nodeInfo?.graph !== graph || nodeInfo?.node !== node) return;
+      nodeInfo = { graph, node, state: 'ready', attrs, outputs };
+      renderFlowChrome();
+    },
+    onNodeInfoError: ({ graph, node, message }) => {
+      if (nodeInfo?.graph !== graph || nodeInfo?.node !== node) return;
+      nodeInfo = { graph, node, state: 'error', message };
+      renderFlowChrome();
+    },
     onSession: ({ sessionText, effectiveOptions, viewId }) => {
       index = P.buildIndex(sessionText);
+      nodeInfo = null;
       loadedModel = pending?.model ?? null;
       // A new document: nothing lowered before it says anything about it.
       lowerCache.clear(); lowerFailed.clear(); lowerInflight = null;

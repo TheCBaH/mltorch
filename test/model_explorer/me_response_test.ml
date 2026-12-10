@@ -248,6 +248,7 @@ let%expect_test "a handler's outcomes are four, and the shell's are five" =
         | Rsp.Final.Session _ -> "session"
         | Rsp.Final.Delta _ -> "delta"
         | Rsp.Final.Failed _ -> "failed"
+        | Rsp.Final.Node_info _ -> "node_info"
         | Rsp.Final.Protocol_failure _ -> "protocol_failure"
         | Rsp.Final.Summary _ -> "summary"))
     [

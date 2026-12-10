@@ -460,3 +460,74 @@ export function renderLoweringAction(container, index, selection, onAction) {
   button.addEventListener('click', () => onAction(selection.nodeId, dialect));
   container.append(button);
 }
+
+/* The selected stage node's pane-only metadata, which the session no longer
+ * carries: `state` is `{ graph, node, state: 'loading'|'ready'|'error', attrs,
+ * outputs, message }` for the node last asked about, or null. Hidden unless the
+ * selection is a node of a stage view. */
+export function isStageSelection(index, selection) {
+  const view = selection ? index?.viewByGraph?.get(selection.graphId) : null;
+  return typeof view?.kind === 'string' && view.kind.startsWith('stage:');
+}
+
+const attrText = (value) => (typeof value === 'string' ? value : JSON.stringify(value));
+
+export function renderNodeInfo(container, index, selection, state) {
+  container.replaceChildren();
+  if (!isStageSelection(index, selection)) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  container.append(el('p', `Node details: ${selection.nodeId}`, 'note'));
+  const mine = state && state.graph === selection.graphId && state.node === selection.nodeId ? state : null;
+  if (!mine || mine.state === 'loading') {
+    container.append(el('p', 'Loading node details…', 'note'));
+    return;
+  }
+  if (mine.state === 'error') {
+    container.append(el('p', `Node details unavailable: ${mine.message}`, 'note'));
+    return;
+  }
+  const rows = [
+    ...mine.attrs.map((a) => [a.key, attrText(a.value)]),
+    ...mine.outputs.flatMap((m) => m.attrs.map((a) => [`output ${m.id}: ${a.key}`, a.value])),
+  ];
+  if (rows.length === 0) {
+    container.append(el('p', 'No further details.', 'note'));
+    return;
+  }
+  const list = el('dl', null, 'node-info');
+  for (const [key, value] of rows) {
+    list.append(el('dt', key));
+    const dd = el('dd');
+    dd.append(el('pre', value));
+    list.append(dd);
+  }
+  container.append(list);
+}
+
+/* The selected node's computation. A linked one is entered through the node's
+ * own subgraph; one the session left out (an over-limit diagnostic says how
+ * many) is requested here, which installs it and opens it. */
+export function renderComputationAction(container, index, selection, onShow) {
+  container.replaceChildren();
+  const entry = selection && isStageSelection(index, selection)
+    ? index.computationByNode?.get(`${selection.graphId}\u0000${selection.nodeId}`) : null;
+  if (!entry || !index.canonicalGraph) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  if (entry.linked) {
+    container.append(el('p', `Computation of ${entry.operator}: open the node's subgraph`, 'note'));
+    return;
+  }
+  container.append(el('p', `The computation of ${entry.operator} was left out of this session.`, 'note'));
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'flow-action';
+  button.textContent = 'Show computation';
+  button.addEventListener('click', () => onShow({ parentGraph: index.canonicalGraph, node: Number(entry.operator.slice(1)) }));
+  container.append(button);
+}

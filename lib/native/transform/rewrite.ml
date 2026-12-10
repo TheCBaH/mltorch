@@ -574,12 +574,18 @@ module Make (S : Side.S) = struct
         @ List.map fst new_deferred)
     in
     let outputs = dedup_ids (List.map sub old_g.Graph.outputs) in
+    (* Folded into the set, not appended into one list first: a graph's every
+       tensor reference is a list long enough to exhaust the JS stack inside
+       the non-tail-recursive [@] (ghostnetv3_050: 9459). *)
     let referenced =
-      List.concat_map
-        (fun (n : node) -> n.Node.outputs @ S.Dialect.operands n.Node.op)
+      List.fold_left
+        (fun acc (n : node) ->
+          List.fold_left
+            (fun acc id -> Tensor_id.Set.add id acc)
+            acc
+            (n.Node.outputs @ S.Dialect.operands n.Node.op))
+        (Tensor_id.Set.of_list outputs)
         nodes
-      @ outputs
-      |> Tensor_id.Set.of_list
     in
     (* A constant nobody reads is gone; a user input is kept even if unused,
        because the graph's signature is externally meaningful. *)

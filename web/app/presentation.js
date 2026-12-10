@@ -253,6 +253,31 @@ function indexFlow(raw, { flowView, viewById, comparisonById }) {
  * re-validates: a missing or malformed field becomes absent, never a throw,
  * because a panel that cannot render is not a reason to lose the graph.
  */
+/* Each stage node's expression graph, as the session links it: `{ linked,
+ * operator }` keyed by `graph + '\u0000' + node`. `operator` is the canonical
+ * Native node id it computes (`n<k>`): a canonical node's own id, or a Stage or
+ * Kernel value's `canonical_native_node`; `linked` is whether an expression
+ * graph is installed for it. A node with neither is absent. */
+function indexComputations(session, views) {
+  const stageGraphs = new Set(views.map((v) => v.graph));
+  const canonical = views.find((v) => v.kind === 'stage:canonical')?.graph ?? null;
+  const out = new Map();
+  for (const c of Array.isArray(session?.graphCollections) ? session.graphCollections : []) {
+    for (const g of Array.isArray(c?.graphs) ? c.graphs : []) {
+      if (!stageGraphs.has(g?.id)) continue;
+      for (const n of Array.isArray(g.nodes) ? g.nodes : []) {
+        const origin = (n.attrs || []).find((a) => a?.key === 'canonical_native_node')?.value;
+        const operator = g.id === canonical && /^n\d+$/.test(n.id) ? n.id
+          : typeof origin === 'string' && /^n\d+$/.test(origin) ? origin : null;
+        if (!operator) continue;
+        const linked = (n.subgraphIds || []).some((id) => typeof id === 'string' && id.startsWith('expr/'));
+        out.set(`${g.id}\u0000${n.id}`, { linked, operator });
+      }
+    }
+  }
+  return { canonicalGraph: canonical, computationByNode: out };
+}
+
 export function buildIndex(sessionText) {
   const session = typeof sessionText === 'string' ? JSON.parse(sessionText) : sessionText;
   const capabilities = Array.isArray(session?.capabilities) ? session.capabilities : [];
@@ -274,6 +299,7 @@ export function buildIndex(sessionText) {
   const flowView = flowViews.length === 1 ? flowViews[0] : null;
   const { flow, stateById, transitionById } =
     indexFlow(session?.flow, { flowView, viewById, comparisonById });
+  const { canonicalGraph, computationByNode } = indexComputations(session, views);
   return {
     model: session?.model ?? null,
     defaultView: typeof session?.defaultView === 'string' ? session.defaultView : null,
@@ -291,6 +317,8 @@ export function buildIndex(sessionText) {
      * derivation -- no graph id is ever built from a stage name. First
      * declaration wins; a graph no view names falls back to its own id. */
     viewByGraph: new Map(views.map((v) => [v.graph, v]).reverse()),
+    canonicalGraph,
+    computationByNode,
     capabilities,
     capabilityByKey,
     diagnostics: Array.isArray(session?.diagnostics) ? session.diagnostics : [],

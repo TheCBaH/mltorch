@@ -452,7 +452,46 @@ let%expect_test "a summary request on the wire, and its malformed forms" =
     ok
     REJECTED Unexpected loweringMetric enum string value: vector_loop.
     REJECTED Unexpected loweringDialect enum string value: cuda. Must be native or
-    REJECTED a request names one of a detail key, a lowering key and a summary key |}]
+    REJECTED a request names one of a detail key, a lowering key, a node-info key and a summary key |}]
+
+(* A node-info request names a stage node by the session's own ids. Its ids are
+   bounded under the request's own profile, and it names one key, never two. *)
+let%expect_test "a node-info request on the wire, and its malformed forms" =
+  let source = Err.or_raise ~pp_error:MR.Request.pp_error (src ()) in
+  let req =
+    Err.or_raise ~pp_error:MR.Request.pp_error
+      (MR.Request.build_node_info ~id ~source ~options ~limits:wire
+         ~node_info:{ MR.Node_info_key.graph = "g/native/001"; node = "n3" })
+  in
+  let text = Result.get_ok (encode req) in
+  Format.printf "%a@." pp_wire (Ok text);
+  let swap a b =
+    let rec find i =
+      if String.equal (String.sub text i (String.length a)) a then i
+      else find (i + 1)
+    in
+    let i = find 0 in
+    String.sub text 0 i ^ b
+    ^ String.sub text
+        (i + String.length a)
+        (String.length text - i - String.length a)
+  in
+  List.iter
+    (fun t ->
+      Format.printf "%a@." pp_wire (Result.map (fun _ -> "ok") (decode t)))
+    [
+      text;
+      swap {|"node":"n3"|}
+        (Printf.sprintf {|"node":"%s"|} (String.make 2000 'n'));
+      swap {|"nodeInfo":|}
+        {|"summary":{"dialect":"native","metric":"vector_loops"},"nodeInfo":|};
+    ];
+  [%expect
+    {|
+    {"id":"0f8fad5b-d9cb-469f-a165-70867728950e-7","limits":{},"nodeInfo":{"graph":"g/native/001","node":"n3"},"options":{"fold":false,"namespace":"structural","stages":["canonical"]},"source":{"name":"resnet18","bytes":"1024","format":"model_json"}}
+    ok
+    REJECTED node-info key is too long
+    REJECTED a request names one of a detail key, a lowering key, a node-info key and a summary key |}]
 
 (* A lowering request names its key as three members, the variant in
    [Lowering_key]'s one spelling. Everything malformed is a decode failure at

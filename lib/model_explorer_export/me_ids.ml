@@ -166,3 +166,10 @@ let detail ~limits ~parent_graph ~parent_node k =
      the result would no longer name the graph it is derived from. *)
   check_id ~max:limits.Me_limits.Limits.max_id_bytes
     (Printf.sprintf "expr/%s/%s/t%d" parent_graph parent_node k)
+
+(* MD5, not a cryptographic choice: the id names content this exporter itself
+   produced, so it only has to separate distinct graphs of one session, and
+   [Digest] is the one hash js_of_ocaml provides without a dependency. *)
+let shared_detail ~limits content =
+  check_id ~max:limits.Me_limits.Limits.max_id_bytes
+    ("expr/s/" ^ Digest.to_hex (Digest.string content))

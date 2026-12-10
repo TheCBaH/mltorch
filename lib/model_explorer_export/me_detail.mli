@@ -56,13 +56,21 @@ val display_of_i64_stage : Stage_program.Stage_i64.t -> Kernel.Value.t
 
 val of_operator :
   limits:Me_limits.Limits.t ->
-  key:Me_request.Detail_key.t ->
+  id:string ->
+  operands:Graph_ir.Tensor_id.t list ->
   outputs:Kernel.Value.t list ->
   unit ->
   (Model_explorer.Graph.t, [> Me_limits.over_limit_error ]) Err.t
-(** One graph for every ordered output of a canonical Native operator. The
-    caller derives [outputs] from the rebuilt node; this function only projects
-    the already-authoritative Region computations. *)
+(** One graph, named [id], for every ordered output of a canonical Native
+    operator. The caller derives [outputs] from the rebuilt node; this function
+    only projects the already-authoritative Region computations.
+
+    The graph carries no tensor or operator id that the computation does not
+    need: a source among [operands] (the operator's ordered input edges) prints
+    as the operand slot [in<k>], the [k]th incoming edge of the parent node, and
+    the roots are unnumbered. Equal computations over different tensors are
+    therefore equal graphs, which is what lets one graph serve every operator
+    that computes it. A source outside [operands] keeps its [t<n>]. *)
 
 (** {1 The delta} *)
 
@@ -70,8 +78,9 @@ module Delta : sig
   type t = {
     schema_version : int;
     collection : string;
-    graph : Model_explorer.Graph.t;  (** id must equal [Detail_key.id key] *)
-    view : Me_session.View.t;  (** id must equal [Detail_key.id key] *)
+    graph : Model_explorer.Graph.t;
+        (** id must equal [Detail_key.id key], or the shared id *)
+    view : Me_session.View.t;  (** id must equal the graph's *)
     node_data : Me_session.Node_data_set.t list;
     diagnostics : Me_limits.Diagnostic.t list;
   }
@@ -108,3 +117,17 @@ val apply :
     together. An operator detail also links every Stage or Kernel value with its
     exact canonical-origin attribute, so those values are alternate entry points
     to the same graph rather than eager copies of it. *)
+
+val apply_shared :
+  keys:Me_request.Detail_key.t list ->
+  id:string ->
+  limits:Me_limits.Limits.t ->
+  Me_session.Session.t ->
+  Delta.t ->
+  (Me_session.Session.t, [> error ]) Err.t
+(** {!apply} for one graph shared by several operators:
+    [graph.id = view.id = id] and [keys] is non-empty, else
+    [`Key_disagrees_with_ids]; every key must name a node in its parent graph;
+    and every key's node, with every value of its canonical origin, links the
+    one graph. The view's [Detail] parent is one of them, as a view has one
+    parent; navigation returns to whichever graph the user entered from. *)

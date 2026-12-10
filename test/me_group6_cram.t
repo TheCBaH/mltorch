@@ -9,7 +9,7 @@ target reaches Model Explorer at all.
 
   $ ./cram_probe.exe fixture group6
 
-  $ ../bin/native_graph.exe visualize --model group6.json --output session.json
+  $ ../bin/native_graph.exe visualize --node-info inline --model group6.json --output session.json
 
 The complete capability vector: every stage available, Native4D included. Both
 ops name axes, and on a rank-4 input the used axes are the innermost four --
@@ -83,7 +83,7 @@ refuses it BY NAME -- the actionable diagnostic, rather than a consequence like
 
   $ ./cram_probe.exe fixture outside6
 
-  $ ../bin/native_graph.exe visualize --model outside.json --output outside.session.json
+  $ ../bin/native_graph.exe visualize --node-info inline --model outside.json --output outside.session.json
 
   $ caps outside.session.json | grep -E 'stage:(source|initial_native|native4d)|diagnostic'
   stage:source                 available graph
@@ -99,7 +99,7 @@ still has a Native graph to show, and a shape with no Native form does not.
 
   $ ./cram_probe.exe fixture empty-pad
 
-  $ ../bin/native_graph.exe visualize --model empty.json --output empty.session.json
+  $ ../bin/native_graph.exe visualize --node-info inline --model empty.json --output empty.session.json
   native_graph: pad of axis W by (-1, -2) over extent 2 leaves -1 elements; the engine has no empty extent
   [123]
 
@@ -108,6 +108,6 @@ are shown refusing for one reason rather than two.
 
   $ ./cram_probe.exe fixture empty-slice
 
-  $ ../bin/native_graph.exe visualize --model empty-slice.json --output empty-slice.session.json
+  $ ../bin/native_graph.exe visualize --node-info inline --model empty-slice.json --output empty-slice.session.json
   native_graph: slice of axis C [2, 2) step 1 over extent 4 selects 0 elements; the engine has no empty extent
   [123]

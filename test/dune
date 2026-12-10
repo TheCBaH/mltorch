@@ -448,7 +448,8 @@
  (deps
   %{exe:cram_probe.exe}
   %{exe:../bin/native_graph.exe}
-  mobilenetv1_100_model.json))
+  mobilenetv1_100_model.json
+  mobilenetv2_050_model.json))
 
 ; The frozen corpus comparison compares the same frozen Native4D corpus graph through its committed
 ; payload-free source and its release archive, then evaluates its materialized

@@ -15,7 +15,7 @@ a 839-node graph.
 
   $ ./cram_probe.exe fixture group7
 
-  $ ../bin/native_graph.exe visualize --model group7.json --output session.json
+  $ ../bin/native_graph.exe visualize --node-info inline --model group7.json --output session.json
 
 The complete capability vector: every stage available, Native4D included. A
 rank-3 input right-aligns onto `H, W, C`, so the single normalized axis is `C`
@@ -94,7 +94,7 @@ refuses it BY NAME, the actionable diagnostic rather than a consequence like
 
   $ ./cram_probe.exe fixture outside7
 
-  $ ../bin/native_graph.exe visualize --model outside.json --output outside.session.json
+  $ ../bin/native_graph.exe visualize --node-info inline --model outside.json --output outside.session.json
 
   $ caps outside.session.json | grep -E 'stage:(source|initial_native|native4d)|diagnostic'
   stage:source                 available graph

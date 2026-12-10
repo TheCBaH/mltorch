@@ -852,18 +852,66 @@ async function selectCanonicalNode(page: Page, nodeId: string) {
 const paneText = (page: Page, side = 'left') => page.locator(`#code-pane .code-column[data-side="${side}"] .code-text`);
 const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key);
 
+test('the node pane shows on selection what the session leaves out', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await expect(page.locator('#node-info')).toBeHidden();
+  // An operator's params and its output's tensor id are not in the session;
+  // the pane asks the worker for them when the node is selected.
+  await selectCanonicalNode(page, 'n0');
+  await expect(page.locator('#node-info')).toContainText('params', { timeout: 120_000 });
+  await expect(page.locator('#node-info')).toContainText('output 0: tensor_id');
+  // A second node is answered from the worker's memo.
+  await selectCanonicalNode(page, 'n415');
+  await expect(page.locator('#node-info')).toContainText('Node details: n415');
+  await expect(page.locator('#node-info dl')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#error')).toBeHidden();
+});
+
+test('an operator whose computation the session left out can still open it', async ({ page }) => {
+  test.setTimeout(300_000);
+  // nf_regnet_b0's expression graphs outgrow the session: n7's is linked,
+  // n361's is one of the 49 left out (the over-limit diagnostic counts them).
+  await page.goto('/index.html?model=nf_regnet_b0&view=v/canonical');
+  // Without it in the assembled catalogue the page reports an unknown model and
+  // the status never leaves "Starting…"; say so now, not after the load timeout.
+  await expect(page.locator('#catalogue option[value="nf_regnet_b0"]')).toHaveCount(1);
+  await expect(page.locator('#status')).toHaveText('Model loaded', { timeout: 180_000 });
+  await selectCanonicalNode(page, 'n7');
+  await expect(page.locator('#computation-action')).toContainText("open the node's subgraph");
+  await expect(page.locator('#computation-action .flow-action')).toHaveCount(0);
+
+  await selectCanonicalNode(page, 'n361');
+  const action = page.locator('#computation-action .flow-action');
+  await expect(action).toHaveText('Show computation');
+  await action.click();
+  await expect(page.locator('#status')).toHaveText('Symbolic computation opened', { timeout: 180_000 });
+  await expect(page.locator('#error')).toBeHidden();
+
+  // Installed and linked: back on the canonical view, n361 enters it through
+  // its own subgraph like any other operator.
+  await page.goBack();
+  await expect(page.locator('#status')).not.toHaveText('Symbolic computation opened', { timeout: 60_000 });
+  await selectCanonicalNode(page, 'n361');
+  await expect(page.locator('#computation-action')).toContainText("open the node's subgraph", { timeout: 60_000 });
+  await expect(page.locator('#error')).toBeHidden();
+});
+
 test('the lowering pane: select, open, switch family, compare, reload, history', async ({ page }) => {
   test.setTimeout(240_000);
   await page.addInitScript(COUNT_LOWERING_WORKERS);
   await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
   await loaded(page);
   await expect(page.locator('#code-pane')).toBeHidden();
-  expect(await loweringWorkers(page), 'no lowering worker before the pane opens').toBe(0);
+  expect(await loweringWorkers(page), 'no lowering worker before a selection').toBe(0);
 
-  // Selecting offers the action and starts nothing.
+  // Selecting offers the action and opens no pane. It does start the lowering
+  // worker: the node pane's metadata is answered there, from its memo.
   await selectCanonicalNode(page, 'n0');
   await expect(page.locator('#lowering-action .flow-action')).toHaveText('Show lowering');
-  expect(await loweringWorkers(page), 'selection alone spawned the worker').toBe(0);
+  await expect(page.locator('#code-pane')).toBeHidden();
+  expect(await loweringWorkers(page), 'selection spawned more than the one worker').toBe(1);
   expect(param(page, 'lower')).toBeNull();
 
   await page.locator('#lowering-action .flow-action').click();

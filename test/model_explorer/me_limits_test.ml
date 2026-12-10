@@ -334,7 +334,7 @@ let%expect_test "the derived field is stored, not recomputed" =
     (peak Me_limits.Limits.trusted);
   [%expect
     {|
-    untrusted 434110464
+    untrusted 849346560
     small     70778880
     large     991952896
     trusted   991952896

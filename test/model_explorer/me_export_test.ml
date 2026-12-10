@@ -144,8 +144,8 @@ let%expect_test "a model the lowerer handles" =
   [%expect
     {|
     phases: decode encode
-    session payload=14384 bytes
-    {"kind":"session","id":"0f8fad5b-d9cb-469f-a165-70867728950e-1","limits":{},"bytes":14384} |}]
+    session payload=14145 bytes
+    {"kind":"session","id":"0f8fad5b-d9cb-469f-a165-70867728950e-1","limits":{},"bytes":14145} |}]
 
 let%expect_test "a model the lowerer does NOT handle is still a session" =
   (* The one row that makes this a capability protocol rather than an error
@@ -310,8 +310,8 @@ let%expect_test "an operator detail derives its canonical outputs" =
   [%expect
     {|
     phases:
-    delta payload=7565 bytes
-    {"kind":"delta","id":"0f8fad5b-d9cb-469f-a165-70867728950e-1","key":{"kind":"operator","parentGraph":"g/native/001","node":0},"bytes":7565} |}]
+    delta payload=7530 bytes
+    {"kind":"delta","id":"0f8fad5b-d9cb-469f-a165-70867728950e-1","key":{"kind":"operator","parentGraph":"g/native/001","node":0},"bytes":7530} |}]
 
 let%expect_test "a detail request for a value the model does not produce" =
   (* A valid request about something ABSENT, which is a different fact from a
@@ -334,6 +334,130 @@ let%expect_test "a detail request for a value the model does not produce" =
     phases:
     failed payload=none
     {"kind":"failed","id":"0f8fad5b-d9cb-469f-a165-70867728950e-1","key":{"kind":"value","parentGraph":"g/kernel/000","value":9999},"error":{"code":"unsupported_detail_key","message":"the key names no value this model produces","truncated":false}} |}]
+
+let export_options bytes : Me_export.Options.t =
+  {
+    stages = [ Me_session.Capability.Canonical ];
+    fold = false;
+    verify_symbolic = None;
+    name = "tiny";
+    source_bytes = Int64.of_int (String.length bytes);
+    source_sha256 = None;
+  }
+
+let node_info_request ~graph ~node bytes =
+  Err.or_raise ~pp_error:MR.Request.pp_error
+    (MR.Request.build_node_info ~id ~source:(source bytes) ~options ~limits:wire
+       ~node_info:{ MR.Node_info_key.graph; node })
+
+let%expect_test "a node-info request answers what the session left out" =
+  (* The canonical operator's [params] and its output's [tensor_id] are
+     pane-only: the session's node lacks them, the node-info answer has them. *)
+  let bytes = model () in
+  let result =
+    Me_export.handle
+      ~emit:(fun _ -> ())
+      (node_info_request ~graph:"g/native/001" ~node:"n0" bytes)
+      ~bytes
+  in
+  show (result, []);
+  (match result with
+  | Rsp.Handle_result.Node_info n -> print_endline n.Rsp.Node_info.json
+  | _ -> print_endline "not a node-info answer");
+  let session =
+    Err.or_raise ~pp_error:Me_export.pp_error
+      (Me_export.session ~limits ~options:(export_options bytes) ~bytes)
+  in
+  List.iter
+    (fun (c : Model_explorer.GraphCollection.t) ->
+      List.iter
+        (fun (g : Model_explorer.Graph.t) ->
+          List.iter
+            (fun (n : Model_explorer.GraphNode.t) ->
+              if g.Model_explorer.Graph.id = "g/native/001" && n.id = "n0" then
+                Printf.printf "session n0 attrs=[%s] outputs=[%s]\n"
+                  (String.concat " "
+                     (List.map
+                        (fun (a : Model_explorer.NodeAttribute.t) -> a.key)
+                        (Option.value n.attrs ~default:[])))
+                  (String.concat " "
+                     (List.concat_map
+                        (fun (m : Model_explorer.MetadataItem.t) ->
+                          List.map
+                            (fun (kv : Model_explorer.KeyValue.t) -> kv.key)
+                            m.attrs)
+                        (Option.value n.outputsMetadata ~default:[]))))
+            g.Model_explorer.Graph.nodes)
+        c.Model_explorer.GraphCollection.graphs)
+    session.Me_session.Session.graph_collections;
+  [%expect
+    {|
+    phases:
+    node_info payload=149 bytes
+    {"kind":"node_info","id":"0f8fad5b-d9cb-469f-a165-70867728950e-1","nodeInfo":{"graph":"g/native/001","node":"n0"},"bytes":149}
+    {"graph":"g/native/001","node":"n0","attrs":[{"key":"params","value":"relu x=t0"}],"outputs":[{"id":"0","attrs":[{"key":"tensor_id","value":"t1"}]}]}
+    session n0 attrs=[] outputs=[shape] |}]
+
+let%expect_test "a node-info request for a node no stage graph has" =
+  let bytes = model () in
+  show
+    ( Me_export.handle
+        ~emit:(fun _ -> ())
+        (node_info_request ~graph:"g/native/001" ~node:"n9999" bytes)
+        ~bytes,
+      [] );
+  [%expect
+    {|
+    phases:
+    failed payload=none
+    {"kind":"failed","id":"0f8fad5b-d9cb-469f-a165-70867728950e-1","error":{"code":"unsupported_detail_key","message":"the key names no node of a stage graph","truncated":false}} |}]
+
+let%expect_test "inline undoes split" =
+  (* The CLI's [--node-info inline] document is a superset of the session: what
+     [split] took is appended back, and splitting that again gives the same
+     session and the same table. *)
+  let bytes = model () in
+  let session, table =
+    Err.or_raise ~pp_error:Me_export.pp_error
+      (Me_export.session_and_node_info ~limits ~options:(export_options bytes)
+         ~bytes)
+  in
+  let graphs =
+    List.concat_map
+      (fun (c : Model_explorer.GraphCollection.t) -> c.graphs)
+      session.Me_session.Session.graph_collections
+  in
+  let stage =
+    List.filter_map
+      (fun (v : Me_session.View.t) ->
+        match v.kind with Me_session.View.Stage _ -> Some v.graph | _ -> None)
+      session.Me_session.Session.views
+  in
+  let again, table' =
+    Me_node_info.split ~graphs:stage (Me_node_info.inline table graphs)
+  in
+  let enc gs =
+    Result.get_ok
+      (Jsont_bytesrw.encode_string (Jsont.list Model_explorer.Graph.jsont) gs)
+  in
+  let info t =
+    List.concat_map
+      (fun (g : Model_explorer.Graph.t) ->
+        List.filter_map
+          (fun (n : Model_explorer.GraphNode.t) ->
+            Option.map
+              (fun i ->
+                Result.get_ok
+                  (Jsont_bytesrw.encode_string Me_node_info.Info.jsont i))
+              (Me_node_info.Table.find t ~graph:g.id ~node:n.id))
+          g.nodes)
+      graphs
+  in
+  Printf.printf "graphs equal=%b tables equal=%b entries=%d\n"
+    (enc graphs = enc again)
+    (info table = info table')
+    (List.length (info table));
+  [%expect {| graphs equal=true tables equal=true entries=9 |}]
 
 let%expect_test "an encoded delta over max_detail_bytes is refused" =
   (* Same producer-side proof as the session case, for the other encoder:
@@ -439,16 +563,6 @@ let lowering_request bytes =
   Err.or_raise ~pp_error:MR.Request.pp_error
     (MR.Request.build_lowering ~id ~source:(source bytes) ~options ~limits:wire
        ~lowering:lowering_key)
-
-let export_options bytes : Me_export.Options.t =
-  {
-    stages = [ Me_session.Capability.Canonical ];
-    fold = false;
-    verify_symbolic = None;
-    name = "tiny";
-    source_bytes = Int64.of_int (String.length bytes);
-    source_sha256 = None;
-  }
 
 let%expect_test "canonical_bundle takes detail's path to the canonical graph" =
   (* One import pipeline: the bundle's graph is the one a detail request reads

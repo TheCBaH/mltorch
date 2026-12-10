@@ -162,6 +162,46 @@ async function run() {
     note('initialUiStateAccepted', r7);
   }
 
+  /* Q8: one expression graph shared by several parents, in two graphs.
+   *
+   * Shared detail graphs name one graph from every operator with the same
+   * computation. The renderer's breadcrumb is a per-pane stack that records
+   * the graph the user came FROM (`openSubgraph`), so returning should not
+   * depend on which parent linked it; this checks the element accepts the
+   * shared links and enters the one graph from each parent, then returns. */
+  const shared = structuredClone(collections);
+  const sharedDetail = structuredClone(detail[0].graphs[0]);
+  shared[0].graphs.push(sharedDetail);
+  const parents = [['g/native/000', 'n3'], ['g/native/000', 'n1'], ['g/native/003', 'm1']];
+  for (const [g, n] of parents) {
+    shared[0].graphs.find((x) => x.id === g).nodes.find((x) => x.id === n)
+      .subgraphIds = [sharedDetail.id];
+  }
+  const awaitGraph = (el, id, ms) => new Promise((resolve) => {
+    const t = setTimeout(() => { el.removeEventListener('modelGraphProcessed', on); resolve(false); }, ms);
+    const on = (ev) => {
+      if (ev?.detail?.modelGraph?.id !== id) return;
+      clearTimeout(t);
+      el.removeEventListener('modelGraphProcessed', on);
+      resolve(true);
+    };
+    el.addEventListener('modelGraphProcessed', on);
+  });
+  const sharedEl = makeElement(shared, { defaultGraphId: 'g/native/000' });
+  const sp = awaitProcessed(sharedEl, 15000);
+  replaceChild.call(MOUNT, sharedEl, MOUNT.firstElementChild);
+  const installed = await sp;
+  const entries = [];
+  for (const [g, n] of parents) {
+    const back = awaitGraph(sharedEl, g, 15000);
+    sharedEl.selectNode(n, g, 'mltorch:spike');
+    const inParent = await back;
+    const enter = awaitGraph(sharedEl, sharedDetail.id, 15000);
+    sharedEl.selectNode(sharedDetail.nodes[0].id, sharedDetail.id, 'mltorch:spike');
+    entries.push({ parent: `${g}/${n}`, inParent, entered: await enter });
+  }
+  note('sharedSubgraph', { installed: installed.fired, entries });
+
   window.__spike.done = true;
 }
 

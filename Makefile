@@ -2359,9 +2359,15 @@ webapp.runtest:
 # executable.
 webapp.bridge-runtest: webapp.build
 	opam exec -- dune build bin/native_graph.exe
-	node --test web/test/bridge-unit.test.mjs web/test/lowering-worker.test.mjs
+	node --test web/test/bridge-unit.test.mjs web/test/lowering-worker.test.mjs web/test/session-worker.test.mjs
 
+# nf_regnet_b0 is in the gate's catalogue because its expression graphs outgrow
+# the session, so the page's request for an omitted one has a real case. The
+# recipe assembles that catalogue itself: a target-specific MODELS would reach
+# `webapp.build` only when this target is the first to need it, and in CI's
+# `make webapp.bridge-runtest webapp.browser-runtest` it is not.
 webapp.browser-runtest: webapp.build
+	MODELS="mobilenetv2_050 nf_regnet_b0" node web/scripts/build-webapp.mjs
 	cd web && PLAYWRIGHT_BROWSERS_PATH="$(abspath web/.playwright-browsers)" npm run webapp
 
 check: build format runtest melange.build melange.runtest

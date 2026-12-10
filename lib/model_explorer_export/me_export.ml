@@ -105,8 +105,74 @@ let split_at n xs =
   in
   go n [] xs
 
-let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
-    ~bytes =
+(* The encoded length of [v], or [None] once it passes [max_bytes]. *)
+let encoded_length ~max_bytes jsont v =
+  match encode_bounded ~max_bytes jsont v with
+  | Ok json -> Some (String.length json)
+  | Error _ -> None
+
+(* What installing [d] adds to a session, short of the [subGraphIds] links
+   [Me_detail.apply] writes onto existing nodes: its graph, view, node data and
+   diagnostics, each with the separator a list entry carries. An estimate, not
+   a bound — [fit_details] verifies against the real encoding. *)
+let detail_bytes ~max_bytes (d : Me_detail.Delta.t) =
+  let entry jsont v = Option.map succ (encoded_length ~max_bytes jsont v) in
+  List.fold_left
+    (fun acc n ->
+      match (acc, n) with Some a, Some b -> Some (a + b) | _ -> None)
+    (Some 0)
+    (entry Model_explorer.Graph.jsont d.Me_detail.Delta.graph
+     :: entry Me_session.View.jsont d.Me_detail.Delta.view
+     :: List.map
+          (entry Me_session.Node_data_set.jsont)
+          d.Me_detail.Delta.node_data
+    @ List.map (entry Me_limits.Diagnostic.jsont) d.Me_detail.Delta.diagnostics
+    )
+
+(* The eager details are bounded by [max_session_bytes] as well as by the graph
+   ceilings: a session over it is refused whole at encoding, so a model whose
+   expression graphs outgrow it would otherwise have no session at all. Installs
+   the longest prefix of [candidates] whose estimated bytes fit the room the
+   detail-free session leaves, then checks the real encoding and sheds from the
+   tail until it fits. [install] builds the session from the details it is
+   given. *)
+let fit_details ~limits ~install candidates =
+  let max_bytes = limits.Me_limits.Limits.max_session_bytes in
+  let* base = install [] in
+  match encoded_length ~max_bytes Me_session.Session.jsont base with
+  | None -> Err.return base
+  | Some base_bytes ->
+      let rec take room acc = function
+        | ((_, d) as x) :: rest -> (
+            match detail_bytes ~max_bytes:room d with
+            | Some b when b <= room -> take (room - b) ((x, b) :: acc) rest
+            | _ -> List.rev acc)
+        | [] -> List.rev acc
+      in
+      (* Drops from the tail until the estimates dropped cover [over]: at
+         least one, so [settle] terminates. *)
+      let shed over fitted =
+        let rec go dropped = function
+          | (_, b) :: rest when dropped < over -> go (dropped + b) rest
+          | rest -> List.rev rest
+        in
+        go 0 (List.rev fitted)
+      in
+      let rec settle = function
+        | [] -> Err.return base
+        | fitted -> (
+            let* session = install (List.map fst fitted) in
+            match
+              encoded_length ~max_bytes:Me_limits.Hard.max_session_bytes
+                Me_session.Session.jsont session
+            with
+            | Some n when n <= max_bytes -> Err.return session
+            | Some n -> settle (shed (n - max_bytes) fitted)
+            | None -> settle [])
+      in
+      settle (take (max_bytes - base_bytes) [] candidates)
+
+let session_parts ~empty_caches ~limits ~(options : Options.t) ~bytes =
   let* () =
     let n = Int64.of_int (String.length bytes) in
     if Int64.compare n (max_bytes_for ~limits bytes) > 0 then
@@ -148,25 +214,43 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
           ~verify_symbolic:options.Options.verify_symbolic ~archive
           ~stages:options.Options.stages lowered
   in
-  let collection =
-    Model_explorer.GraphCollection.create ~label ~graphs:shape.graphs ()
+  (* The stage graphs' pane-only metadata leaves the session here, BEFORE the
+     expression graphs are fitted, so the room they are fitted into is the
+     split session's. *)
+  let graphs, node_info =
+    Me_node_info.split
+      ~graphs:
+        (List.filter_map
+           (fun (v : Me_session.View.t) ->
+             match v.Me_session.View.kind with
+             | Me_session.View.Stage _ -> Some v.Me_session.View.graph
+             | Me_session.View.Compare | Me_session.View.Detail _
+             | Me_session.View.Flow ->
+                 None)
+           shape.views)
+      shape.graphs
   in
-  (* One expression graph per canonical operator is eager, but a model with
-     more operators than the graph ceiling leaves room for would otherwise
-     fail the whole session on the graph that crosses it. Install what fits
-     and say how many were left out; [detail] serves each omitted one on
-     demand. *)
-  let details, omitted_details =
+  let collection = Model_explorer.GraphCollection.create ~label ~graphs () in
+  (* One expression graph per distinct computation is eager, but a model with
+     more of them than the graph ceilings or the session bytes leave room for
+     would otherwise fail the whole session on the graph that crosses them.
+     Install what fits and say how many operators were left without one;
+     [detail] serves each of those on demand. *)
+  let candidates, _ =
     let room =
       min limits.Me_limits.Limits.max_detail_graphs
         (limits.Me_limits.Limits.max_graphs - List.length shape.graphs)
     in
     split_at (max 0 room) shape.details
   in
+  let operators keyed =
+    List.fold_left (fun n (keys, _) -> n + List.length keys) 0 keyed
+  in
+  let total_operators = operators shape.details in
   (* A diagnostic per unavailable-with-a-reason capability. The vector already
      says WHICH rows are missing; a diagnostic is what carries the free-text
      detail, bounded, in the one type that crosses every boundary here. *)
-  let diagnostics =
+  let diagnostics ~omitted =
     List.filter_map
       (fun (c : Me_session.Capability.t) ->
         match c.Me_session.Capability.status with
@@ -179,51 +263,70 @@ let session_with_empty_caches ~empty_caches ~limits ~(options : Options.t)
       shape.capabilities
     @ shape.diagnostics
     @
-    match List.length omitted_details with
+    match omitted with
     | 0 -> []
     | n ->
         [
           Me_limits.Diagnostic.create ~limits ~graph:source_id
             Me_limits.Diagnostic.Code.Over_limit
-            (Fmt.str "%d of %d operator expression graphs were not installed" n
-               (List.length shape.details));
+            (Fmt.str "%d of %d operators have no installed expression graph" n
+               total_operators);
         ]
   in
-  let session =
-    {
-      Me_session.Session.schema_version = 1;
-      producer = { Me_session.Producer.tool = "mltorch"; session_schema = 1 };
-      model =
-        {
-          Me_session.Model_summary.name = options.Options.name;
-          (* the DETECTED kind, not a declared one: [--fold] on a
-             payload-free model.json is decided by what the bytes are *)
-          source_kind;
-          source_bytes = options.Options.source_bytes;
-          source_sha256 = options.Options.source_sha256;
-          pt2_graph_count = 1;
-          op_targets = op_targets pt2_graph;
-        };
-      graph_collections = [ collection ];
-      views = shape.views;
-      comparisons = shape.comparisons;
-      node_data_sets = shape.node_data_sets;
-      flow = shape.flow;
-      capabilities = shape.capabilities;
-      diagnostics;
-      default_view = shape.default_view;
-    }
+  let install details =
+    let diagnostics =
+      diagnostics ~omitted:(total_operators - operators details)
+    in
+    let session =
+      {
+        Me_session.Session.schema_version = 1;
+        producer = { Me_session.Producer.tool = "mltorch"; session_schema = 1 };
+        model =
+          {
+            Me_session.Model_summary.name = options.Options.name;
+            (* the DETECTED kind, not a declared one: [--fold] on a
+               payload-free model.json is decided by what the bytes are *)
+            source_kind;
+            source_bytes = options.Options.source_bytes;
+            source_sha256 = options.Options.source_sha256;
+            pt2_graph_count = 1;
+            op_targets = op_targets pt2_graph;
+          };
+        graph_collections = [ collection ];
+        views = shape.views;
+        comparisons = shape.comparisons;
+        node_data_sets = shape.node_data_sets;
+        flow = shape.flow;
+        capabilities = shape.capabilities;
+        diagnostics;
+        default_view = shape.default_view;
+      }
+    in
+    let* () =
+      wrap (fun e -> `Document e) (Me_session.Session.validate ~limits session)
+    in
+    Err.List.fold_left
+      (fun session (keys, (detail : Me_detail.Delta.t)) ->
+        wrap
+          (fun e -> `Detail e)
+          (Me_detail.apply_shared ~keys
+             ~id:detail.Me_detail.Delta.graph.Model_explorer.Graph.id ~limits
+             session detail))
+      session details
   in
-  let* () =
-    wrap (fun e -> `Document e) (Me_session.Session.validate ~limits session)
-  in
-  Err.List.fold_left
-    (fun session (key, detail) ->
-      wrap (fun e -> `Detail e) (Me_detail.apply ~key ~limits session detail))
-    session details
+  let+ session = fit_details ~limits ~install candidates in
+  (session, node_info)
+
+let session_with_empty_caches ~empty_caches ~limits ~options ~bytes =
+  let+ session, _ = session_parts ~empty_caches ~limits ~options ~bytes in
+  session
+
+let session_and_node_info ~limits ~options ~bytes =
+  session_parts ~empty_caches:None ~limits ~options ~bytes
 
 let session ~limits ~options ~bytes =
-  session_with_empty_caches ~empty_caches:None ~limits ~options ~bytes
+  let+ session, _ = session_and_node_info ~limits ~options ~bytes in
+  session
 
 (* --- one value's expression ---------------------------------------------- *)
 
@@ -360,7 +463,10 @@ let detail ~limits ~(options : Options.t) ~key ~bytes =
             let* graph =
               wrap
                 (fun e -> `Value_graph e)
-                (Me_detail.of_operator ~limits ~key ~outputs:values ())
+                (Me_detail.of_operator ~limits
+                   ~id:(Me_request.Detail_key.id key)
+                   ~operands:(Graph_ir.operands node.Graph_ir.Node.op)
+                   ~outputs:values ())
             in
             let graph =
               if kernel_available then graph
@@ -424,7 +530,12 @@ let declared_format_disagrees (source : Me_request.Source.t)
   in
   detected <> source.Me_request.Source.format
 
-let handle ?lower ?summary ?(bundle = canonical_bundle) ~emit request ~bytes =
+let node_info_table ~limits ~options ~bytes =
+  let+ _, table = session_and_node_info ~limits ~options ~bytes in
+  table
+
+let handle ?lower ?summary ?(bundle = canonical_bundle)
+    ?(node_info = node_info_table) ~emit request ~bytes =
   let id = Me_request.Request.id request in
   let key = Me_request.Request.key request in
   let limits =
@@ -457,106 +568,129 @@ let handle ?lower ?summary ?(bundle = canonical_bundle) ~emit request ~bytes =
       source_sha256 = Me_request.Source.verified_sha256 source;
     }
   in
-  match
-    ( Me_request.Request.lowering request,
-      Me_request.Request.summary request,
-      key )
-  with
-  | Some lowering, _, _ -> (
-      match lower with
-      | None -> failed `Lowering_not_provided
-      | Some lower -> (
-          match
-            bundle ~dialect:lowering.Lowering_key.dialect ~limits ~options
-              ~bytes
-          with
+  match Me_request.Request.node_info request with
+  | Some k -> (
+      match
+        let open Err.Syntax in
+        let* table = node_info ~limits ~options ~bytes in
+        let* info =
+          Err.of_option `Unknown_node
+            (Me_node_info.Table.find table
+               ~graph:k.Me_request.Node_info_key.graph
+               ~node:k.Me_request.Node_info_key.node)
+        in
+        progress Me_response.Phase.Encode 0L None;
+        encode_bounded ~max_bytes:limits.Me_limits.Limits.max_detail_bytes
+          Me_node_info.Info.jsont info
+      with
+      | Error e -> failed (Err.Error.kind e)
+      | Ok json ->
+          Me_response.Handle_result.Node_info
+            { Me_response.Node_info.id; key = k; json })
+  | None -> (
+      match
+        ( Me_request.Request.lowering request,
+          Me_request.Request.summary request,
+          key )
+      with
+      | Some lowering, _, _ -> (
+          match lower with
+          | None -> failed `Lowering_not_provided
+          | Some lower -> (
+              match
+                bundle ~dialect:lowering.Lowering_key.dialect ~limits ~options
+                  ~bytes
+              with
+              | Error e -> failed (Err.Error.kind e)
+              | Ok bundle -> (
+                  progress Me_response.Phase.Encode 0L None;
+                  match
+                    encode_bounded
+                      ~max_bytes:Me_limits.Hard.max_response_document_bytes
+                      Me_artifact.jsont
+                      (lower ~limits lowering bundle)
+                  with
+                  | Error e -> failed (Err.Error.kind e)
+                  | Ok json ->
+                      Me_response.Handle_result.Artifact
+                        { Me_response.Artifact.id; key = lowering; json })))
+      | None, Some summary_key, _ -> (
+          match summary with
+          | None -> failed `Lowering_not_provided
+          | Some summary -> (
+              let { Me_request.Summary_wire.dialect; metric } = summary_key in
+              match bundle ~dialect ~limits ~options ~bytes with
+              | Error e -> failed (Err.Error.kind e)
+              | Ok bundle -> (
+                  let invocations = bundle.Loop_ir.Loop_bundle.invocations in
+                  let total = List.length invocations in
+                  match
+                    let open Err.Syntax in
+                    (* The count is bounded BEFORE the walk that is linear in it,
+                   and the walk reports its position: a metric costs seconds
+                   on a large model, and the page can show it is alive. *)
+                    let* () =
+                      wrap
+                        (fun e -> `Summary e)
+                        (Me_summary.check_count ~limits total)
+                    in
+                    let values =
+                      List.mapi
+                        (fun i (inv : Loop_ir.Loop_bundle.invocation) ->
+                          if i land 15 = 0 then
+                            progress Me_response.Phase.Lower (Int64.of_int i)
+                              (Some (Int64.of_int total));
+                          ( inv.Loop_ir.Loop_bundle.node,
+                            summary ~dialect metric inv ))
+                        invocations
+                    in
+                    progress Me_response.Phase.Encode 0L None;
+                    let* values =
+                      wrap
+                        (fun e -> `Summary e)
+                        (Me_summary.create ~limits ~metric values)
+                    in
+                    encode_bounded
+                      ~max_bytes:Me_limits.Hard.max_response_document_bytes
+                      Me_summary.jsont values
+                  with
+                  | Error e -> failed (Err.Error.kind e)
+                  | Ok json ->
+                      Me_response.Handle_result.Summary
+                        { Me_response.Summary.id; key = summary_key; json })))
+      | None, None, Some key -> (
+          match detail ~limits ~options ~key ~bytes with
           | Error e -> failed (Err.Error.kind e)
-          | Ok bundle -> (
+          | Ok d -> (
+              match
+                encode_bounded
+                  ~max_bytes:limits.Me_limits.Limits.max_detail_bytes
+                  Me_detail.Delta.jsont d
+              with
+              | Error e -> failed (Err.Error.kind e)
+              | Ok json ->
+                  Me_response.Handle_result.Delta
+                    { Me_response.Delta.id; key; json }))
+      | None, None, None -> (
+          match session ~limits ~options ~bytes with
+          | Error e -> failed (Err.Error.kind e)
+          | Ok s when declared_format_disagrees source s ->
+              (* The request DECLARED a format; the bytes are content-validated
+         regardless, and a disagreement is a fact about the source rather than
+         about the model. *)
+              failed `Declared_format_disagrees
+          | Ok s -> (
               progress Me_response.Phase.Encode 0L None;
               match
                 encode_bounded
-                  ~max_bytes:Me_limits.Hard.max_response_document_bytes
-                  Me_artifact.jsont
-                  (lower ~limits lowering bundle)
+                  ~max_bytes:limits.Me_limits.Limits.max_session_bytes
+                  Me_session.Session.jsont s
               with
               | Error e -> failed (Err.Error.kind e)
               | Ok json ->
-                  Me_response.Handle_result.Artifact
-                    { Me_response.Artifact.id; key = lowering; json })))
-  | None, Some summary_key, _ -> (
-      match summary with
-      | None -> failed `Lowering_not_provided
-      | Some summary -> (
-          let { Me_request.Summary_wire.dialect; metric } = summary_key in
-          match bundle ~dialect ~limits ~options ~bytes with
-          | Error e -> failed (Err.Error.kind e)
-          | Ok bundle -> (
-              let invocations = bundle.Loop_ir.Loop_bundle.invocations in
-              let total = List.length invocations in
-              match
-                let open Err.Syntax in
-                (* The count is bounded BEFORE the walk that is linear in it,
-                   and the walk reports its position: a metric costs seconds
-                   on a large model, and the page can show it is alive. *)
-                let* () =
-                  wrap
-                    (fun e -> `Summary e)
-                    (Me_summary.check_count ~limits total)
-                in
-                let values =
-                  List.mapi
-                    (fun i (inv : Loop_ir.Loop_bundle.invocation) ->
-                      if i land 15 = 0 then
-                        progress Me_response.Phase.Lower (Int64.of_int i)
-                          (Some (Int64.of_int total));
-                      (inv.Loop_ir.Loop_bundle.node, summary ~dialect metric inv))
-                    invocations
-                in
-                progress Me_response.Phase.Encode 0L None;
-                let* values =
-                  wrap
-                    (fun e -> `Summary e)
-                    (Me_summary.create ~limits ~metric values)
-                in
-                encode_bounded
-                  ~max_bytes:Me_limits.Hard.max_response_document_bytes
-                  Me_summary.jsont values
-              with
-              | Error e -> failed (Err.Error.kind e)
-              | Ok json ->
-                  Me_response.Handle_result.Summary
-                    { Me_response.Summary.id; key = summary_key; json })))
-  | None, None, Some key -> (
-      match detail ~limits ~options ~key ~bytes with
-      | Error e -> failed (Err.Error.kind e)
-      | Ok d -> (
-          match
-            encode_bounded ~max_bytes:limits.Me_limits.Limits.max_detail_bytes
-              Me_detail.Delta.jsont d
-          with
-          | Error e -> failed (Err.Error.kind e)
-          | Ok json ->
-              Me_response.Handle_result.Delta
-                { Me_response.Delta.id; key; json }))
-  | None, None, None -> (
-      match session ~limits ~options ~bytes with
-      | Error e -> failed (Err.Error.kind e)
-      | Ok s when declared_format_disagrees source s ->
-          (* The request DECLARED a format; the bytes are content-validated
-         regardless, and a disagreement is a fact about the source rather than
-         about the model. *)
-          failed `Declared_format_disagrees
-      | Ok s -> (
-          progress Me_response.Phase.Encode 0L None;
-          match
-            encode_bounded ~max_bytes:limits.Me_limits.Limits.max_session_bytes
-              Me_session.Session.jsont s
-          with
-          | Error e -> failed (Err.Error.kind e)
-          | Ok json ->
-              Me_response.Handle_result.Session
-                {
-                  Me_response.Session.id;
-                  limits = Me_request.Request.limits request;
-                  json;
-                }))
+                  Me_response.Handle_result.Session
+                    {
+                      Me_response.Session.id;
+                      limits = Me_request.Request.limits request;
+                      json;
+                    })))
