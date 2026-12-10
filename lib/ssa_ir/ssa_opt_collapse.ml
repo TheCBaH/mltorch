@@ -46,7 +46,9 @@ let accesses (op : Ssa_op.t) =
       [ (buffer, Other) ]
   | Ssa_op.Attend { q; k; v; mask; o; _ } ->
       List.map (fun b -> (b, Other)) ([ q; k; v; o ] @ Option.to_list mask)
-  | Ssa_op.Contract { a; b; c; _ } -> [ (a, Other); (b, Other); (c, Other) ]
+  | Ssa_op.Contract { a; b; c; bias; _ } ->
+      [ (a, Other); (b, Other); (c, Other) ]
+      @ List.map (fun x -> (x, Other)) (Option.to_list bias)
   | Ssa_op.View_call v ->
       List.map
         (fun b -> (b, Other))

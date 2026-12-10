@@ -20,8 +20,8 @@ let operand ~batch ~outer ~k = { Contraction.Operand.batch; outer; k }
 let desc ~batch ~m ~n ~k ~a ~b ~c ~seed ~numerics =
   Result.get_ok
     (Err.payload
-       (Contraction.make ~batch ~m ~n ~k ~a ~b ~c
-          ~format:Contraction.Element.F32 ~seed ~numerics))
+       (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch ~m ~n ~k
+          ~a ~b ~c ~format:Contraction.Element.F32 ~seed ~numerics))
 
 (* [passes] contractions into C, the second on seeing the first's cells *)
 let run ~name ~na ~nb ~nc descs =

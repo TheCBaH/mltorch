@@ -50,6 +50,9 @@ module Custom : sig
     name : string;
     plan : Ssa_ir.Ssa_program.t -> (Ssa_ir.Ssa_program.t, string) result;
         (** Final implementation decisions, before generic MIR lowering. *)
+    in_place : Ssa_ir.Ssa_contract.Capability.t option;
+        (** what its contraction helpers realize of an output written in place
+            ([None]: every product keeps its scratch buffer) *)
     exec :
       sites:Mir_failure.Site_entry.t array ->
       Mir_verify.Generic.t ->
@@ -73,6 +76,11 @@ end
 
 val finalize :
   Route.t -> Ssa_ir.Ssa_program.t -> (Ssa_ir.Ssa_program.t, string) result
+
+val in_place : Route.t -> Ssa_ir.Ssa_contract.Capability.t option
+(** What a route's contraction helpers realize of an output written in place: a
+    custom route's own, everything on the others (their helper is the model,
+    {!Machine_interp.Mir_contract_model}). *)
 
 val instantiate :
   ('a, 'b) Mir_program.t ->

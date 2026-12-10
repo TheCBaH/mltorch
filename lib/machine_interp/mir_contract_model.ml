@@ -1,7 +1,7 @@
 (* The interpreters' model of a contraction helper ({!Mir_contract}): the
    reference evaluator over the cells the three pointer arguments address, A
    and B binary32 or bfloat16 (its bits the high half of a binary32), C
-   binary32. A cell outside its object or never written is a defect of the
+   binary32, and a fourth, the epilogue's binary32 bias, when it has one. A cell outside its object or never written is a defect of the
    program, as it would be for the generated code. *)
 
 open Machine_ir
@@ -14,7 +14,14 @@ let model (h : Mir_helper.t) =
         version = h.Mir_helper.version;
         run =
           (fun memory -> function
-            | [ Mir_datum.Ptr a; Mir_datum.Ptr b; Mir_datum.Ptr c ] ->
+            | Mir_datum.Ptr a :: Mir_datum.Ptr b :: Mir_datum.Ptr c :: rest
+              when List.length rest
+                   =
+                   match d.Contraction.epilogue with
+                   | Contraction.Epilogue.Identity -> 0
+                   | Contraction.Epilogue.Bias_col _
+                   | Contraction.Epilogue.Bias_row _ ->
+                       1 ->
                 let at ~bytes p off =
                   match Mir_memory.offset_by p (Int64.mul bytes off) with
                   | Some q -> q
@@ -72,7 +79,12 @@ let model (h : Mir_helper.t) =
                       in
                       (r, r, read ~bytes:4L, Int32.bits_of_float)
                 in
-                Contraction.eval d ~a:(operand_a a) ~b:(operand_b b)
+                let bias =
+                  match rest with
+                  | [ Mir_datum.Ptr p ] -> Some (read ~bytes:4L p)
+                  | _ -> None
+                in
+                Contraction.eval ?bias d ~a:(operand_a a) ~b:(operand_b b)
                   ~c:(read_c c) ~write:(fun off x ->
                     match
                       Mir_memory.store memory (at ~bytes:4L c off) ~bytes:4L

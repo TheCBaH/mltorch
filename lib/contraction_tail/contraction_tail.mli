@@ -49,6 +49,8 @@ module Invalid : sig
   type t =
     | Clamp_bounds of { lo : float; hi : float }
         (** a NaN bound, or [lo] above [hi] *)
+    | Core_epilogue
+        (** a core with its own epilogue: the tail's tiles store the bare sum *)
     | Duplicate_tap of string
     | Integer_core of Contraction.Element.t
         (** an integer product's result is a 32-bit integer, not binary32 *)

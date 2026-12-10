@@ -7,9 +7,9 @@ open Mir_lower_core
 module B = Mir_builder
 module L = Mir_layout_map
 
-(* A call to the contraction helper of [desc] on three operand addresses,
-   declaring the helper at its first call. *)
-let contract_call st (desc : Contraction.t) pa pb pc =
+(* A call to the contraction helper of [desc] on three operand addresses (four
+   with a bias), declaring the helper at its first call. *)
+let contract_call ?pbias st (desc : Contraction.t) pa pb pc =
   let same d = String.equal (Contraction.name d) (Contraction.name desc) in
   let rec find k = function
     | [] -> None
@@ -32,7 +32,9 @@ let contract_call st (desc : Contraction.t) pa pb pc =
   in
   match
     B.op ~origin:st.origin st.bld st.cur ~signature
-      (Mir_op.Call (Mir_op.Callee.Helper h.Mir_helper.id, [ pa; pb; pc ]))
+      (Mir_op.Call
+         ( Mir_op.Callee.Helper h.Mir_helper.id,
+           [ pa; pb; pc ] @ Option.to_list pbias ))
   with
   | Ok [] -> ()
   | _ -> invalid_arg "Mir_lower: a contraction helper call"
@@ -55,12 +57,10 @@ let view_call st (call : Ssa_view_call.t) =
   let sub =
     Result.get_ok
       (Err.payload
-         (Contraction.make ~batch:d.Contraction.batch
+         (Contraction.rebuild
             ~m:(if split_m then 1L else d.Contraction.m)
             ~n:(if split_n then 1L else d.Contraction.n)
-            ~k:d.Contraction.k ~a:d.Contraction.a ~b:d.Contraction.b
-            ~c:d.Contraction.c ~format:d.Contraction.format
-            ~seed:d.Contraction.seed ~numerics:d.Contraction.numerics))
+            d))
   in
   (* The address of the cells call [row] of the split axis starts at: a
      single base moves by [stride] per row (zero rows where the axis is not

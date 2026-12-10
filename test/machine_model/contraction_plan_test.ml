@@ -15,6 +15,7 @@ let route matrix =
   R.Route.Custom
     {
       R.Custom.name = "final SSA contract on generic oracle";
+      in_place = None;
       plan = finalize matrix;
       exec = (fun ~sites:_ g -> Ok (R.generic g));
     }

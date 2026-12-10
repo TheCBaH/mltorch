@@ -104,7 +104,8 @@ let output_width (st : Stage.t) ~win =
 let desc (st : Stage.t) ~pixels ~cols ~stride ~first =
   Result.get_ok
     (Err.payload
-       (Contraction.make ~batch:1L ~m:pixels ~n:st.Stage.cout
+       (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch:1L
+          ~m:pixels ~n:st.Stage.cout
           ~k:(Int64.mul (i64 cols) st.Stage.cin)
           ~a:
             {

@@ -91,12 +91,11 @@ let virtual_desc (d : Contraction.t) =
   let n = d.Contraction.n and m = d.Contraction.m in
   Result.get_ok
     (Err.payload
-       (Contraction.make ~batch:d.Contraction.batch ~m ~n ~k:d.Contraction.k
+       (Contraction.rebuild
           ~a:{ Contraction.Operand.batch = Int64.mul m k; outer = k; k = 1L }
           ~b:{ Contraction.Operand.batch = Int64.mul n k; outer = k; k = 1L }
           ~c:{ Contraction.Output.batch = Int64.mul m n; row = n; col = 1L }
-          ~format:d.Contraction.format ~seed:d.Contraction.seed
-          ~numerics:d.Contraction.numerics))
+          d))
 
 let eval (t : t) ~base ~read ~write =
   let d = t.desc in

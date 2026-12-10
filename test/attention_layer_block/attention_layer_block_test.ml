@@ -94,7 +94,8 @@ let by_hand ~precision ~batch ~tokens ~width ~heads ~norm ~(flags : L.Flags.t)
   let project which (input : float array array) biased =
     let desc =
       ok
-        (C.make ~batch:(i64 batch) ~m:(i64 tokens) ~n:(i64 e) ~k:(i64 e)
+        (C.make ~epilogue:C.Epilogue.Identity ~batch:(i64 batch) ~m:(i64 tokens)
+           ~n:(i64 e) ~k:(i64 e)
            ~a:{ C.Operand.batch = i64 (tokens * e); outer = i64 e; k = 1L }
            ~b:{ C.Operand.batch = 0L; outer = i64 e; k = 1L }
            ~c:{ C.Output.batch = i64 (tokens * e); row = i64 e; col = 1L }

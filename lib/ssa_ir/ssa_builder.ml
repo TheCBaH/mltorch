@@ -163,9 +163,9 @@ let store_i64 b buffer at value =
 
 let mark b m = ignore (instr b (Ssa_op.Mark m))
 
-let contract ?engine bld desc ~a ~b ~c =
-  List.iter (declared bld) [ a; b; c ];
-  ignore (instr bld (Ssa_op.Contract { desc; engine; a; b; c }))
+let contract ?engine ?bias bld desc ~a ~b ~c =
+  List.iter (declared bld) ([ a; b; c ] @ Option.to_list bias);
+  ignore (instr bld (Ssa_op.Contract { desc; engine; a; b; c; bias }))
 
 let view_call bld desc ~a ~b ~c =
   let value (v : Ssa_type.index value) = (v :> Ssa_value.t) in

@@ -74,6 +74,22 @@ module Output : sig
   type t = { batch : int64; row : int64; col : int64 }
 end
 
+(** A bias's element strides: per batch, and along the axis it is indexed by
+    (C's column for [Bias_col], its row for [Bias_row]). *)
+module Bias : sig
+  type t = { batch : int64; stride : int64 }
+end
+
+(** What is applied to each sum before it is stored. *)
+module Epilogue : sig
+  type t =
+    | Bias_col of Bias.t
+        (** [C[b, i, j] = sum + bias[b, j]]: one binary32 add, rounded once,
+            after the last [k] step *)
+    | Bias_row of Bias.t  (** the same with [bias[b, i]] *)
+    | Identity  (** the sum is stored as it is *)
+end
+
 type t = private {
   batch : int64;
   m : int64;
@@ -85,11 +101,17 @@ type t = private {
   format : Element.t;
   seed : Seed.t;
   numerics : Numerics.t;
+  epilogue : Epilogue.t;
 }
 
 (** Why a descriptor is refused. *)
 module Invalid : sig
   type t =
+    | Epilogue_format of Element.t
+        (** an epilogue over integer operands, whose C is not binary32 *)
+    | Epilogue_seed
+        (** an epilogue over a [Tensor] seed: the helper would read C and add
+            the bias to it, which no lowering has *)
     | Extent of { name : string; value : int64 }
         (** a batch, row or column extent below 1, or [k] below 0 *)
     | Overflow of { k : int64 }
@@ -110,7 +132,24 @@ val make :
   format:Element.t ->
   seed:Seed.t ->
   numerics:Numerics.t ->
+  epilogue:Epilogue.t ->
   (t, [> `Invalid_contraction of Invalid.t ]) Err.t
+
+val rebuild :
+  ?batch:int64 ->
+  ?m:int64 ->
+  ?n:int64 ->
+  ?k:int64 ->
+  ?a:Operand.t ->
+  ?b:Operand.t ->
+  ?c:Output.t ->
+  ?epilogue:Epilogue.t ->
+  t ->
+  (t, [> `Invalid_contraction of Invalid.t ]) Err.t
+(** The descriptor with the named fields replaced and every other one (format,
+    seed, numerics) kept, validated as {!make} does. A site that derives one
+    descriptor from another names exactly what it changes, so a field added
+    later is carried by construction. *)
 
 val pp : t Fmt.t
 
@@ -121,7 +160,9 @@ val name : t -> string
 (** A canonical text naming every field, from which {!of_name} rebuilds the
     descriptor:
     [contract.f32.b<batch>.m<m>.n<n>.k<k>.a<batch>_<outer>_<k>.
-     b<...>.c<batch>_<row>_<col>.<seed>.<numerics>]. *)
+     b<...>.c<batch>_<row>_<col>.<seed>.<numerics>], then
+    [.ecol<batch>_<stride>] or [.erow<batch>_<stride>] for a bias epilogue (a
+    descriptor without one keeps the name it had before epilogues). *)
 
 val of_name : string -> t option
 
@@ -131,16 +172,18 @@ val symbol : t -> string
 
 val transpose : t -> t
 (** [C^T = B^T A^T]: the same products with the operands exchanged, M and N
-    exchanged and C's row and column strides exchanged, so that each output
-    writes where the original's did. A product's operands commute under every
-    numerics, so evaluating the result with A and B exchanged writes the same
-    bits at the same offsets: a contraction whose C is stored transposed (its
-    rows one element apart) is the swapped one with C's columns contiguous. *)
+    exchanged, C's row and column strides exchanged and a column bias made a row
+    bias (and back), so that each output writes where the original's did. A
+    product's operands commute under every numerics, so evaluating the result
+    with A and B exchanged writes the same bits at the same offsets: a
+    contraction whose C is stored transposed (its rows one element apart) is the
+    swapped one with C's columns contiguous. *)
 
 val macs : t -> int64
 (** [batch * m * n * k]. *)
 
 val eval :
+  ?bias:(int64 -> float) ->
   t ->
   a:(int64 -> float) ->
   b:(int64 -> float) ->
@@ -150,8 +193,9 @@ val eval :
 (** The reference: every output in batch, row, column order, each its own sum
     under [numerics]; [a], [b] read an element at an offset from their base
     (binary32 values, a bfloat16 one widened, an integer one exactly), [c] reads
-    the seed when it is [Tensor], [write] stores the result: an integer sum is
-    exact and the requirement does not apply. *)
+    the seed when it is [Tensor], [bias] reads the epilogue's bias (required
+    when there is one: [Invalid_argument] otherwise), [write] stores the result:
+    an integer sum is exact and the requirement does not apply. *)
 
 (** Which unit realizes a contraction, from the descriptor and what the core
     has. The rules, in order: the matrix engine for a [Paired] product, which

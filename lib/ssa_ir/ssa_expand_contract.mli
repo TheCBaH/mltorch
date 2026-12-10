@@ -16,6 +16,7 @@ type view =
 
 val expansion :
   ?views:(Ssa_builder.t -> view * view * view) ->
+  ?bias:Ssa_id.Buffer.t ->
   Contraction.t ->
   a:Ssa_id.Buffer.t ->
   b:Ssa_id.Buffer.t ->
@@ -25,7 +26,8 @@ val expansion :
 (** The loops of one contraction as a program over [buffers]. [views], when
     given, makes in the program how each operand (A, B, C) is placed: the
     expansion of a {!Ssa_view_call}. An axis some operand names by rows is
-    unrolled. *)
+    unrolled. [bias] is the buffer the descriptor's epilogue reads (required
+    when it has one; a view call has none). *)
 
 val expandable : Contraction.t -> bool
 (** Whether {!program} expands a contraction of this descriptor. *)

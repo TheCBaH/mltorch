@@ -145,7 +145,8 @@ let make ~batch ~tokens ~width ~heads ?norm ~flags ?rope ?mask ~scale
   let projection =
     match
       Err.payload
-        (C.make ~batch:1L ~m:rows ~n:width ~k:width
+        (C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m:rows ~n:width
+           ~k:width
            ~a:{ C.Operand.batch = 0L; outer = width; k = 1L }
            ~b:{ C.Operand.batch = 0L; outer = width; k = 1L }
            ~c:{ C.Output.batch = 0L; row = width; col = 1L }

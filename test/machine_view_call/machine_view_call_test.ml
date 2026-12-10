@@ -237,7 +237,8 @@ let three =
 let desc ~batch ~m ~k ~n =
   Result.get_ok
     (Err.payload
-       (Contraction.make ~batch:(i64 batch) ~m:(i64 m) ~n:(i64 n) ~k:(i64 k)
+       (Contraction.make ~epilogue:Contraction.Epilogue.Identity
+          ~batch:(i64 batch) ~m:(i64 m) ~n:(i64 n) ~k:(i64 k)
           ~a:{ Contraction.Operand.batch = i64 (m * k); outer = i64 k; k = 1L }
           ~b:{ Contraction.Operand.batch = i64 (k * n); outer = 1L; k = i64 n }
           ~c:{ Contraction.Output.batch = i64 (m * n); row = i64 n; col = 1L }

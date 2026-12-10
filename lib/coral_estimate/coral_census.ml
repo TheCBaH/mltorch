@@ -195,12 +195,10 @@ let view_call ~region acc w (v : Ssa_view_call.t) =
   let sub =
     Result.get_ok
       (Err.payload
-         (Contraction.make ~batch:d.Contraction.batch
+         (Contraction.rebuild
             ~m:(if split_m then 1L else d.Contraction.m)
             ~n:(if split_n then 1L else d.Contraction.n)
-            ~k:d.Contraction.k ~a:d.Contraction.a ~b:d.Contraction.b
-            ~c:d.Contraction.c ~format:d.Contraction.format
-            ~seed:d.Contraction.seed ~numerics:d.Contraction.numerics))
+            d))
   in
   let count split n = if split then Int64.to_int n else 1 in
   let moved (x : Ssa_view_call.View.t) ~row ~stride ~extra =
@@ -268,7 +266,9 @@ let instr ~region acc w (i : Ssa_instr.t) =
         bump_assoc acc.attends
           { Attend_call.desc; q = region q; kv = region k; o = region o }
           w
-  | Ssa_op.Contract { desc; engine; a; b; c } ->
+  (* a bias is one row or column of binary32: small beside the operands, and
+     not a region the estimate moves *)
+  | Ssa_op.Contract { desc; engine; a; b; c; bias = _ } ->
       acc.contracts <-
         bump_assoc acc.contracts
           {

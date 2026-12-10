@@ -564,11 +564,14 @@ let exec_op st (i : Ssa_instr.t) =
             ~write:(fun off x ->
               write_cell st o Ssa_op.Encode.F32_exact ~at:(Int64.to_int off)
                 (F x))
-      | Ssa_op.Contract { desc; a; b; c; _ } ->
+      | Ssa_op.Contract { desc; a; b; c; bias; _ } ->
           (* the reference evaluator over the cells, binary32 as they are or
-             bfloat16 widened; C is binary32 *)
+             bfloat16 widened; C and the bias are binary32 *)
           let decode id =
-            if Ssa_id.Buffer.equal id c then Ssa_op.Decode.F32_exact
+            if
+              Ssa_id.Buffer.equal id c
+              || Option.fold ~none:false ~some:(Ssa_id.Buffer.equal id) bias
+            then Ssa_op.Decode.F32_exact
             else
               match desc.Contraction.format with
               | Contraction.Element.Bf16 -> Ssa_op.Decode.Bf16_to_f32
@@ -586,8 +589,8 @@ let exec_op st (i : Ssa_instr.t) =
             | E | I _ | L _ | M _ | P _ | V _ ->
                 invalid_arg "Ssa_interp: a contraction operand"
           in
-          Contraction.eval desc ~a:(read a) ~b:(read b) ~c:(read c)
-            ~write:(fun off x ->
+          Contraction.eval desc ?bias:(Option.map read bias) ~a:(read a)
+            ~b:(read b) ~c:(read c) ~write:(fun off x ->
               write_cell st c Ssa_op.Encode.F32_exact ~at:(Int64.to_int off)
                 (F x))
       | Ssa_op.View_call v ->

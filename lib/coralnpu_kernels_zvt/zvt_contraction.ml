@@ -49,6 +49,8 @@ let items esc ?mutation (d : C.t) =
   and bytes ?size n = bytes esc ?size n
   and add_from rd rs n = add_from esc rd rs n
   and msettn n = msettn esc n in
+  if d.C.epilogue <> C.Epilogue.Identity then
+    Kernel_refusal.refuse esc Epilogue_unsupported;
   (match (d.C.numerics, d.C.format, d.C.seed) with
   | C.Numerics.Fused_sequential, _, _ ->
       Kernel_refusal.refuse esc Fused_requirement

@@ -56,7 +56,8 @@ let flat numerics =
   let d =
     Result.get_ok
       (Err.payload
-         (Contraction.make ~batch:1L ~m:1L ~n:1L ~k:8L
+         (Contraction.make ~epilogue:Contraction.Epilogue.Identity ~batch:1L
+            ~m:1L ~n:1L ~k:8L
             ~a:{ Contraction.Operand.batch = 0L; outer = 8L; k = 1L }
             ~b:{ Contraction.Operand.batch = 0L; outer = 1L; k = 1L }
             ~c:{ Contraction.Output.batch = 0L; row = 1L; col = 1L }

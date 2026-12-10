@@ -29,6 +29,8 @@
   ssa_ir)
  (inline_tests
   (deps
+   ../../scripts/coral-window.sh
+   ../../bin/coral_window.exe
    (env_var CORALNPU_DATA)
    (env_var CORALNPU_RUN_DEADLINE)))
  (preprocess

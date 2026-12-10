@@ -155,12 +155,14 @@ let rec op st (o : Ssa_op.t) =
         Ssa_id.Buffer.pp q Ssa_id.Buffer.pp k Ssa_id.Buffer.pp v
         Fmt.(option ~none:(any "none") Ssa_id.Buffer.pp)
         mask Ssa_id.Buffer.pp o
-  | Ssa_op.Contract { desc; engine; a; b; c } ->
-      Fmt.str "%a%s a=%a b=%a c=%a" Contraction.pp desc
+  | Ssa_op.Contract { desc; engine; a; b; c; bias } ->
+      Fmt.str "%a%s a=%a b=%a c=%a%a" Contraction.pp desc
         (Option.fold ~none:""
            ~some:(fun e -> " engine=" ^ Contraction.Select.Engine.name e)
            engine)
         Ssa_id.Buffer.pp a Ssa_id.Buffer.pp b Ssa_id.Buffer.pp c
+        Fmt.(option (any " bias=" ++ Ssa_id.Buffer.pp))
+        bias
   | Ssa_op.View_call { desc; a; b; c } ->
       let view (v : Ssa_view_call.View.t) =
         let at =

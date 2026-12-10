@@ -15,6 +15,8 @@ type t =
   | D_past_128  (** a head dimension past 128 *)
   | Empty_k  (** a contraction of no k steps *)
   | Encoder of string  (** the encoder or lowering failed: its text *)
+  | Epilogue_unsupported
+      (** a contraction with an epilogue this kernel does not add *)
   | Extent_past_2_16  (** an extent past 2^16 *)
   | Feature_stride_not_one  (** a feature stride other than one element *)
   | Fused_requirement

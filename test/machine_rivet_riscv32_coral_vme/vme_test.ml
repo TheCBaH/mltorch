@@ -63,19 +63,19 @@ let%expect_test "matrix products on the matrix engine and the vector unit" =
     linear 9x32 k64, contracted (vector unit) (1 invocations): bitwise
     linear 9x32 k64 bias, vector unit (1 invocations): bitwise
     linear 9x32 k64 bias, matrix engine (1 invocations): bitwise
-      cycles 13856 -> 5056 (2.74x); 2.661 -> 7.291 ops/cycle
+      cycles 12987 -> 5056 (2.57x); 2.839 -> 7.291 ops/cycle
     linear 9x32 k64 bias, contracted (vector unit) (1 invocations): bitwise
     linear 7x29 k63 bias, vector unit (1 invocations): bitwise
     linear 7x29 k63 bias, matrix engine (1 invocations): bitwise
-      cycles 11507 -> 5820 (1.98x); 2.223 -> 4.395 ops/cycle
+      cycles 9459 -> 5820 (1.63x); 2.704 -> 4.395 ops/cycle
     linear 7x29 k63 bias, contracted (vector unit) (1 invocations): bitwise
     bmm 1x9x32 k64, vector unit (1 invocations): bitwise
     bmm 1x9x32 k64, matrix engine (1 invocations): bitwise
-      cycles 8249 -> 3480 (2.37x); 4.469 -> 10.593 ops/cycle
+      cycles 7591 -> 2823 (2.69x); 4.856 -> 13.058 ops/cycle
     bmm 1x9x32 k64, contracted (vector unit) (1 invocations): bitwise
     bmm 3x7x29 k63, vector unit (1 invocations): bitwise
     bmm 3x7x29 k63, matrix engine (1 invocations): bitwise
-      cycles 22322 -> 13012 (1.72x); 3.438 -> 5.897 ops/cycle
+      cycles 17738 -> 8428 (2.10x); 4.326 -> 9.105 ops/cycle
     bmm 3x7x29 k63, contracted (vector unit) (1 invocations): bitwise
     full tn (1 invocations): DIFFERS
     swapped operands (1 invocations): DIFFERS |}]
@@ -113,11 +113,11 @@ let%expect_test "1x1 convolutions on the matrix engine" =
     conv1x1 3x5 c19 to 29, loops (1 invocations): bitwise
     conv1x1 3x5 c19 to 29, vector unit (1 invocations): bitwise
     conv1x1 3x5 c19 to 29, matrix engine (1 invocations): bitwise
-      cycles 241579 / 10543 / 6156; 0.068 / 1.568 / 2.685 ops/cycle
+      cycles 241579 / 6105 / 6156; 0.068 / 2.708 / 2.685 ops/cycle
     conv1x1 7x7 c32 to 48, loops (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, vector unit (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, matrix engine (1 invocations): bitwise
-      cycles 449730 / 62403 / 23540; 0.335 / 2.412 / 6.395 ops/cycle |}]
+      cycles 449730 / 53465 / 23540; 0.335 / 2.815 / 6.395 ops/cycle |}]
 
 (* bfloat16 products on the same core: the selection sends them to the
    vector unit (the engine's build multiplies no bfloat16), against the
@@ -164,10 +164,10 @@ let%expect_test "bfloat16 products on the vector unit" =
     {|
     bmm bf16 3x7x29 k63, ordered, loops (1 invocations): bitwise
     bmm bf16 3x7x29 k63, ordered, vector unit (1 invocations): bitwise
-      cycles 406969 -> 25868 (15.73x)
+      cycles 406969 -> 21284 (19.12x)
     bmm bf16 3x7x29 k63, contracted, loops (1 invocations): bitwise
     bmm bf16 3x7x29 k63, contracted, vector unit (1 invocations): bitwise
-      cycles 271795 -> 18251 (14.89x)
+      cycles 271795 -> 13667 (19.89x)
     linear bf16 9x32 k64, ordered, loops (1 invocations): bitwise
     linear bf16 9x32 k64, ordered, vector unit (1 invocations): bitwise
       cycles 206943 -> 15415 (13.42x)
@@ -239,7 +239,7 @@ let%expect_test "bfloat16 pairs from a model on the matrix engine" =
         let d =
           Result.get_ok
             (Err.payload
-               (K.make ~batch ~m ~n ~k
+               (K.make ~epilogue:K.Epilogue.Identity ~batch ~m ~n ~k
                   ~a:{ K.Operand.batch = Int64.mul m k; outer = k; k = 1L }
                   ~b:{ K.Operand.batch = b_batch; outer = b_outer; k = b_k }
                   ~c:{ K.Output.batch = Int64.mul m n; row = n; col = 1L }
@@ -318,9 +318,9 @@ let%expect_test "bfloat16 pairs from a model on the matrix engine" =
     linear bf16 64x64 k64, paired (1 invocations): bitwise
       cycles 28211
     bmm bf16 1x64x32 k64, paired (1 invocations): bitwise
-      cycles 14224
+      cycles 6841
     bmm bf16 3x7x29 k63, paired (1 invocations): bitwise
-      cycles 10708
+      cycles 6124
     linear bf16 9x32 k64, not granted (1 invocations): DIFFERS
       cycles 11079 |}]
 
@@ -359,9 +359,9 @@ let%expect_test "the per-op composition of Sdpa" =
   [%expect
     {|
     sdpa composition 16x16 d16 (5 invocations): bitwise
-      cycles 74004 = 1365 + 531 + 70056 + 725 + 1327
+      cycles 72584 = 654 + 531 + 70056 + 725 + 618
     sdpa composition 32x32 d32 (5 invocations): bitwise
-      cycles 293090 = 4118 + 1900 + 278420 + 2693 + 5959 |}]
+      cycles 288503 = 1823 + 1900 + 278420 + 2693 + 3667 |}]
 
 (* The generated binary32 [exp] and softmax at 16x16: see {!Exp_softmax}. *)
 let%expect_test "generated exp and softmax cycles per element" =

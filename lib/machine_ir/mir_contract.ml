@@ -1,5 +1,6 @@
 (* A contraction as a Machine IR helper: [contract.<descriptor>] taking the
-   addresses of A, B and C (each its operand's first element), returning
+   addresses of A, B and C (each its operand's first element), and of the bias
+   when the descriptor has a bias epilogue, returning
    nothing, reading and writing memory, never failing. The descriptor is the
    helper's name ({!Contraction.name}), so a model, a realization and an
    artifact all recover it from the declaration alone. Each descriptor a
@@ -24,7 +25,12 @@ let descriptor ~index (d : Contraction.t) =
       Mir_id.Helper.of_int (Mir_id.Helper.to_int first_id + Index.to_int index);
     name = Contraction.name d;
     version;
-    params = [ Mir_type.Ptr; Mir_type.Ptr; Mir_type.Ptr ];
+    params =
+      (match d.Contraction.epilogue with
+      | Contraction.Epilogue.Identity ->
+          [ Mir_type.Ptr; Mir_type.Ptr; Mir_type.Ptr ]
+      | Contraction.Epilogue.Bias_col _ | Contraction.Epilogue.Bias_row _ ->
+          [ Mir_type.Ptr; Mir_type.Ptr; Mir_type.Ptr; Mir_type.Ptr ]);
     results = [];
     effects = Mir_helper.Effect.Reads_writes;
     failures = [];

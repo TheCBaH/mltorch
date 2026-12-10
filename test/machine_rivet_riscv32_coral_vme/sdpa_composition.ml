@@ -31,8 +31,8 @@ let run config ~tq ~tk ~d =
         let desc =
           Result.get_ok
             (Err.payload
-               (K.make ~batch:1L ~m:(Int64.of_int tq) ~n:(Int64.of_int tk)
-                  ~k:(Int64.of_int d)
+               (K.make ~epilogue:K.Epilogue.Identity ~batch:1L
+                  ~m:(Int64.of_int tq) ~n:(Int64.of_int tk) ~k:(Int64.of_int d)
                   ~a:{ K.Operand.batch = 0L; outer = Int64.of_int d; k = 1L }
                   ~b:{ K.Operand.batch = 0L; outer = 1L; k = Int64.of_int tk }
                   ~c:{ K.Output.batch = 0L; row = Int64.of_int tk; col = 1L }

@@ -18,7 +18,7 @@ type problem =
   | Block_defined_twice
   | Branch_condition of Ssa_type.t
   | Buffer_aliased of Ssa_id.Buffer.t
-      (** An attention that writes a buffer it reads. *)
+      (** An attention or a contraction that writes a buffer it reads. *)
   | Buffer_format of {
       buffer : Ssa_id.Buffer.t;
       accessed : Ssa_format.Family.t;
@@ -26,6 +26,9 @@ type problem =
     }
   | Buffer_not_stored of Ssa_id.Buffer.t
   | Buffer_unknown of Ssa_id.Buffer.t
+  | Contract_bias
+      (** A contraction with a bias operand and no epilogue to read it, or an
+          epilogue and no bias. *)
   | Definition_twice of Ssa_id.Value.t
   | Edge_arguments of { expected : Ssa_type.t list; found : Ssa_type.t list }
       (** The arguments of an edge against the target's parameters. *)
@@ -53,6 +56,9 @@ type problem =
       used : Ssa_type.t;
     }
   | Use_undefined of Ssa_id.Value.t
+  | View_call_epilogue
+      (** A view call whose descriptor has an epilogue: it has no bias operand.
+      *)
 
 type diagnostic = { block : Ssa_id.Block.t; problem : problem }
 type error = [ `Invalid_cfg of diagnostic ]

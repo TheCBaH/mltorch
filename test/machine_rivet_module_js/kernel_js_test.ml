@@ -10,7 +10,7 @@ module Gnu = Rivet_asm_core.Gnu_module
 let descriptor numerics ~m ~n ~k =
   Result.get_ok
     (Err.payload
-       (C.make ~batch:1L ~m ~n ~k
+       (C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m ~n ~k
           ~a:{ C.Operand.batch = 0L; outer = k; k = 1L }
           ~b:{ C.Operand.batch = 0L; outer = 1L; k = n }
           ~c:{ C.Output.batch = 0L; row = n; col = 1L }
@@ -81,3 +81,86 @@ let%expect_test "Coral_transfer, Coral_estimate and Coralnpu link and run" =
     A in place, B in place
     2345.9
     coralnpu:x:2163e01d4c8038446b0b |}]
+
+(* The epilogue of a group of rows, from the bias base's reload out of the
+   frame to the first store: the temporaries it uses (t1 = x6, t2 = x7, v0,
+   ft0 = f0), which
+   no other part of a group holds at that point, so a change that reuses one
+   shows here. *)
+let%expect_test "Rvv_contraction epilogue registers" =
+  List.iter
+    (fun (name, epilogue) ->
+      let d =
+        Result.get_ok
+          (Err.payload
+             (C.make ~epilogue ~batch:1L ~m:5L ~n:40L ~k:3L
+                ~a:{ C.Operand.batch = 0L; outer = 3L; k = 1L }
+                ~b:{ C.Operand.batch = 0L; outer = 1L; k = 40L }
+                ~c:{ C.Output.batch = 0L; row = 40L; col = 1L }
+                ~format:C.Element.F32 ~seed:C.Seed.Zero
+                ~numerics:C.Numerics.Fused_sequential))
+      in
+      match Coralnpu_kernels.Rvv_contraction.module_ d with
+      | Error _ -> Fmt.pr "%s: refused@." name
+      | Ok m ->
+          let lines =
+            String.split_on_char '\n'
+              (Fmt.str "%a"
+                 (Gnu.pp { Gnu.type_char = '@' }
+                    ~instruction:Rivet_riscv32_encode.Instruction.pp)
+                 m)
+          in
+          let contains sub l =
+            let n = String.length sub and ln = String.length l in
+            let rec at j =
+              j + n <= ln && (String.sub l j n = sub || at (j + 1))
+            in
+            at 0
+          in
+          (* the first group's epilogue: from its base reload to its store *)
+          let rec from = function
+            | l :: rest
+              when contains "lw" l && contains "x6, " l && contains "(x2)" l
+                   && not (contains "0(x2)" l) ->
+                l :: until rest
+            | _ :: rest -> from rest
+            | [] -> []
+          and until = function
+            | l :: _ when contains "vse32" l || contains "vsse32" l -> []
+            | l :: rest -> l :: until rest
+            | [] -> []
+          in
+          Fmt.pr "%s:@." name;
+          List.iter (fun l -> Fmt.pr "  %s@." (String.trim l)) (from lines))
+    [
+      ("by column", C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 1L });
+      ( "by column at stride 2",
+        C.Epilogue.Bias_col { C.Bias.batch = 0L; stride = 2L } );
+      ("by row", C.Epilogue.Bias_row { C.Bias.batch = 0L; stride = 1L });
+    ];
+  [%expect
+    {|
+    by column:
+      lw x6, 4(x2)
+      vle32.v v0, 0(x6)
+      vfadd.vv v8, v8, v0
+      vfadd.vv v16, v16, v0
+      vfadd.vv v24, v24, v0
+      addi x5, x16, 0
+    by column at stride 2:
+      lw x6, 4(x2)
+      li x7, 8
+      vlse32.v v0, 0(x6), x7
+      vfadd.vv v8, v8, v0
+      vfadd.vv v16, v16, v0
+      vfadd.vv v24, v24, v0
+      addi x5, x16, 0
+    by row:
+      lw x6, 8(x2)
+      flw f0, 0(x6)
+      vfadd.vf v8, v8, f0
+      flw f0, 4(x6)
+      vfadd.vf v16, v16, f0
+      flw f0, 8(x6)
+      vfadd.vf v24, v24, f0
+      addi x5, x16, 0 |}]

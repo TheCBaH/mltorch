@@ -9,6 +9,7 @@ type t =
   | D_past_128
   | Empty_k
   | Encoder of string
+  | Epilogue_unsupported
   | Extent_past_2_16
   | Feature_stride_not_one
   | Fused_requirement
@@ -49,6 +50,7 @@ let pp fmt = function
   | D_past_128 -> Fmt.string fmt "d past 128"
   | Empty_k -> Fmt.string fmt "an empty k"
   | Encoder what -> Fmt.string fmt what
+  | Epilogue_unsupported -> Fmt.string fmt "a contraction epilogue"
   | Extent_past_2_16 -> Fmt.string fmt "an extent past 2^16"
   | Feature_stride_not_one ->
       Fmt.string fmt "a feature stride other than one element"

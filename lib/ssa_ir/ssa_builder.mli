@@ -199,14 +199,16 @@ val mark : t -> Ssa_mark.t -> unit
 
 val contract :
   ?engine:Contraction.Select.Engine.t ->
+  ?bias:Ssa_id.Buffer.t ->
   t ->
   Contraction.t ->
   a:Ssa_id.Buffer.t ->
   b:Ssa_id.Buffer.t ->
   c:Ssa_id.Buffer.t ->
   unit
-(** The matrix product [desc] ({!Ssa_op.Contract}), reading A and B and writing
-    C, which must be disjoint from both. *)
+(** The matrix product [desc] ({!Ssa_op.Contract}), reading A and B (and [bias],
+    which [desc]'s epilogue reads) and writing C, which must be disjoint from
+    all of them. *)
 
 val view_call :
   t ->

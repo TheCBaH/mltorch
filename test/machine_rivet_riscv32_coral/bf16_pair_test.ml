@@ -69,7 +69,7 @@ let descriptor ?(numerics = C.Numerics.Paired) ?(a_transposed = false)
     ?(c_transposed = false) ?(seeded = false) ~m ~n ~k () =
   Result.get_ok
     (Err.payload
-       (C.make ~batch:1L ~m ~n ~k
+       (C.make ~epilogue:C.Epilogue.Identity ~batch:1L ~m ~n ~k
           ~a:
             (if a_transposed then { C.Operand.batch = 0L; outer = 1L; k = m }
              else { C.Operand.batch = 0L; outer = k; k = 1L })
@@ -139,9 +139,9 @@ let run ?(sram = false) ?(engine = Engine.plain) ?operands ?seed ~spread d =
     reference
       (Result.get_ok
          (Err.payload
-            (C.make ~batch:d.C.batch ~m:d.C.m ~n:d.C.n ~k:d.C.k ~a:d.C.a
-               ~b:d.C.b ~c:d.C.c ~format:d.C.format ~seed:d.C.seed
-               ~numerics:C.Numerics.Ordered)))
+            (C.make ~epilogue:C.Epilogue.Identity ~batch:d.C.batch ~m:d.C.m
+               ~n:d.C.n ~k:d.C.k ~a:d.C.a ~b:d.C.b ~c:d.C.c ~format:d.C.format
+               ~seed:d.C.seed ~numerics:C.Numerics.Ordered)))
       ?seed a b
   in
   let differing xs ys =

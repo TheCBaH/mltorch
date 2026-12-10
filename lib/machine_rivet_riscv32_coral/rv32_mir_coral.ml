@@ -676,6 +676,27 @@ let route ?mutation ?kernel_mutation ?route_mutation ?registers ?engine ?prove
   Route.Route.Custom
     {
       Route.Custom.plan = finalize ?engine ?prove ?stage c;
+      in_place =
+        (* the RVV helper and the scalar expansion add an epilogue, the Zvt
+           helper does not, so a configuration with the matrix engine keeps a
+           biased product's scratch; a rule of one's own or the DMA may stream
+           A by blocks of rows *)
+        Some
+          {
+            Ssa_ir.Ssa_contract.Capability.epilogue =
+              (match
+                 Err.payload
+                   (Coral_profile.load ~dir:c.Config.dir c.configuration)
+               with
+              | Ok profile ->
+                  not
+                    (capabilities
+                       ~engine:(Option.value engine ~default:true)
+                       profile)
+                      .Contraction.Select.Capabilities.matrix
+              | Error _ -> false);
+            may_stream_a = Option.is_some transfer || dma = Some Dma.Allowed;
+          };
       Route.Custom.name = "riscv32 coral " ^ c.Config.configuration;
       exec =
         (fun ~sites g ->

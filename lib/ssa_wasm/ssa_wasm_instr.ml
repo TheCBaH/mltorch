@@ -63,7 +63,7 @@ let meter_check st ~limits (op : Ssa_op.t) =
    element offsets: the sum rounded after each product, as [Ordered] says, or
    each step one exact fused multiply-add, as [Fused_sequential] says: the
    module's own [Fma_f32], since WebAssembly has no scalar one. *)
-let contract st (d : Contraction.t) ~a ~b ~c =
+let contract st (d : Contraction.t) ~a ~b ~c ~bias =
   (match d.Contraction.format with
   | Contraction.Element.F32 -> ()
   | Contraction.Element.Bf16 | Contraction.Element.I8 _ ->
@@ -162,6 +162,25 @@ let contract st (d : Contraction.t) ~a ~b ~c =
                   [ get acc ]
                   @ load ba a_at @ load bb b_at
                   @ [ n Wasm_op.F32_mul; n Wasm_op.F32_add; set acc ])
+          (* the epilogue's bias, added once after the last step *)
+          @ (let add (e : Contraction.Bias.t) along =
+               match bias with
+               | None ->
+                   invalid_arg "Ssa_wasm_instr: an epilogue without its bias"
+               | Some x ->
+                   [ get acc ]
+                   @ load (find_buffer st x)
+                       (index
+                          [
+                            (batch, narrow "stride" e.Contraction.Bias.batch);
+                            (along, narrow "stride" e.Contraction.Bias.stride);
+                          ])
+                   @ [ n Wasm_op.F32_add; set acc ]
+             in
+             match d.Contraction.epilogue with
+             | Contraction.Epilogue.Identity -> []
+             | Contraction.Epilogue.Bias_col e -> add e col
+             | Contraction.Epilogue.Bias_row e -> add e row)
           @ cell_address st bc c_at
           @ [ get acc; I.Store (Wasm.Store.F32_store, arg Width.W4) ])))
 
@@ -173,7 +192,8 @@ let instr st ~limits (i : Ssa_instr.t) : I.t list =
   | Ssa_op.Mark _ | Ssa_op.Mark_lanes _ -> []
   | Ssa_op.Attend _ -> refuse st (`Unsupported_operation "an attention")
   | Ssa_op.View_call _ -> refuse st `Unsupported_view_call
-  | Ssa_op.Contract { desc = d; a; b; c; _ } -> contract st d ~a ~b ~c
+  | Ssa_op.Contract { desc = d; a; b; c; bias; _ } ->
+      contract st d ~a ~b ~c ~bias
   | Ssa_op.Check_access { buffer; at } -> (
       let b = find_buffer st buffer in
       match at with
