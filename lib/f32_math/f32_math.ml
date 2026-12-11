@@ -67,7 +67,7 @@ let add_odd32 a b =
   if not (Float.is_finite a && Float.is_finite b) then round32 (a +. b)
   else to_odd32 (add_to_odd a b)
 
-let tanh_approx_clamp = 0x1.c186bep+2
+let tanh_approx_clamp = 0x1.4e317p+2
 
 module type OPS = sig
   type t
@@ -340,18 +340,19 @@ struct
     let e = exp (neg (mul ax ax)) in
     mul sign (sub one (mul poly e))
 
-  (* An odd [7/6] rational in [y^2], fitted for relative error on [0, 7]
-     (Lawson-weighted least squares), its coefficients binary32 values. The
-     clamp is the least binary32 [y] at which this sequence returns exactly 1,
-     so the result saturates to exactly +-1, never exceeds 1 in magnitude, and
-     keeps the sign of a zero. A NaN falls through both comparisons. *)
+  (* An odd [5/4] rational in [y^2], fitted for relative error (Lawson-weighted
+     least squares, the range chosen by the binary32 sequence's error), its
+     coefficients binary32 values. The clamp is the least binary32 [y] at which
+     this sequence returns exactly 1, so the result saturates to exactly +-1,
+     never exceeds 1 in magnitude, and keeps the sign of a zero. A NaN falls
+     through both comparisons. *)
   let tanh_approx y =
     let y = share y in
     let hi = c tanh_approx_clamp and lo = c (-.tanh_approx_clamp) in
     let yc = share (select_lt y lo lo (select_lt hi y hi y)) in
     let s = share (mul yc yc) in
-    let p = horner [ 0x1.0dfdfp-18; 0x1.2d6d32p-9; 0x1.f90adep-4; 1. ] s in
-    let q = horner [ 0x1.2f5f28p-13; 0x1.5b1476p-6; 0x1.d396aep-2; 1. ] s in
+    let p = horner [ 0x1.573564p-11; 0x1.a1c574p-4; 1. ] s in
+    let q = horner [ 0x1.9f4d8cp-7; 0x1.bd7da8p-2; 1. ] s in
     div (mul yc p) q
 end
 

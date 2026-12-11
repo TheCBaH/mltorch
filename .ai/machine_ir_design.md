@@ -497,6 +497,20 @@ invocation word the program leaves as all ones for the host. Selected and
 physical programs keep the generic program's buffer regions, so one binding
 scheme serves every route. The realized stage runs only a published artifact.
 
+`prepare ~candidates` chooses per invocation instead: an ordered list of
+routes and pipelines, of which the first that lowers is taken (a refusal of
+every one reports the last). The Coral model driver uses it for register
+grouping (`--registers=auto`, its default on a Zve32f core): a pointwise
+invocation (`Fusion_plan.pointwise`, every value a pixel expression with no
+reduction binders and no intrinsics) tries groups of eight, then four, then
+one register, and any other tries four, then one. The rule follows the
+transformer kernels measured on Coral's RTL core: a pointwise kernel is
+fastest at LMUL 8 and a relaxed sum at LMUL 4, while a kernel LMUL 8 cannot
+allocate (three vectors read at once, two groups) still compiles at LMUL 4.
+Evidence: `test/machine_rivet_riscv32_mir/candidates_test.ml` (a fallback
+taken, a lone LMUL 8 refused, the first candidate preferred); dropping the
+fallback turns it red.
+
 ## Assembly handoff
 
 `Mir_artifact` is what native assembly receives, and `Make(T).publish` is
@@ -814,9 +828,17 @@ and without the fixup, and an approved form at a shape no form takes. All of
 it is bitwise under qemu, and the census of each kernel's forms and profile
 shows only the approved forms reached the code. Groups of eight now take
 bfloat16 kernels that were refused while the narrow i16 half had to be a
-value. Mutations: a conversion without its own `vsetvli` traps; dropping the
-fixup's v0 constraint gives wrong lanes; a legalization that admits every
-shape is refused by the splitter.
+value. Without an approved widening their loads take the integer path too:
+thirty-two 16-bit lanes are half a group of eight (`Rv32_vop.i16x32`, held
+in a whole one), and `Vle_int`, `Vnsrl16` and `Vse_int` at that width run
+under LMUL 8's configuration (VL 32, past `vsetivli`'s immediate) with a
+`vsetvli zero, zero` to e16/m4 and back to e32/m8 around them. LMUL 8
+allocates two groups, so an instruction reading three vectors (the integer
+store's NaN select without an approved narrowing, the reference GELU's
+truncation guard) is still refused. Mutations: a conversion without its
+own `vsetvli` traps; dropping the fixup's v0 constraint gives wrong lanes;
+a legalization that admits every shape is refused by the splitter; a
+thirty-two-lane form that does not restore e32/m8 traps.
 
 ## Allocated stage, checking and reference allocation
 

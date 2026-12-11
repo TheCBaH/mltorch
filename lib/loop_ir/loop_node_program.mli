@@ -75,3 +75,17 @@ val lower :
     READER sees -- every executed path ([Kernel_eval], the jsoo executor, the
     Loop interpreter) still goes through {!Loop_lower.lower}'s fixed pipeline,
     never this one. *)
+
+val lower_segment :
+  ?limits:Kernel.Limits.t ->
+  ?passes:Loop_opt.pass list ->
+  Stage_program.t ->
+  members:Tensor_id.t list ->
+  oid:Tensor_id.t ->
+  ((Fusion_plan.t * Loop_program.t) option, error) Err.t
+(** A fused segment ({!Eval_symbolic.segment_program}) lowered as one kernel:
+    its root [oid] and its [members]' outputs adapted together and placed by
+    {!Fusion_plan.plan}, then lowered as {!lower_placed_of_program} does. [None]
+    when the plan does not make every member virtual (the root the only value
+    stored), or the program has an int64 stage: the caller then lowers each node
+    by itself. *)

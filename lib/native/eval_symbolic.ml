@@ -653,3 +653,44 @@ let node_program ?(limits = Kernel.Limits.default) ?activation (g : graph)
     stages_i64 = List.rev rev_stages_i64;
     outputs = node.Node.outputs;
   }
+
+(* [node_program] over a fused segment: [process_node] folded over its nodes in
+   order, so a member's output is an earlier stage of the root's, not a
+   boundary input. [inputs] is every operand no member produces, each once in
+   order of first use; [outputs] is the last node's (the root's). *)
+let segment_program ?(limits = Kernel.Limits.default) ?activation (g : graph)
+    (nodes : node list) : Stage_program.t =
+  let module E = Eval_op.Make (Symbolic) in
+  let fill, consts = fresh_fill g in
+  let _env, rev_stages, rev_stages_i64 =
+    List.fold_left
+      (process_node ~limits ~fill ~pixel:(E.pixel ?activation) g)
+      (g.Graph.tensors, [], []) nodes
+  in
+  let produced = List.concat_map (fun (n : node) -> n.Node.outputs) nodes in
+  let operand_ids =
+    List.fold_left
+      (fun acc id ->
+        if List.mem id acc || List.mem id produced then acc else acc @ [ id ])
+      []
+      (List.concat_map (fun (n : node) -> operands n.Node.op) nodes)
+  in
+  let inputs =
+    List.map (fun id -> (id, Tensor_id.Map.find id g.Graph.tensors)) operand_ids
+  in
+  let input_kinds =
+    List.fold_left
+      (fun acc id ->
+        match Tensor_id.Map.find_opt id g.Graph.input_kinds with
+        | Some k -> Tensor_id.Map.add id k acc
+        | None -> acc)
+      Tensor_id.Map.empty operand_ids
+  in
+  {
+    Stage_program.inputs;
+    input_kinds;
+    consts = List.rev !consts;
+    stages = List.rev rev_stages;
+    stages_i64 = List.rev rev_stages_i64;
+    outputs = (List.nth nodes (List.length nodes - 1)).Node.outputs;
+  }

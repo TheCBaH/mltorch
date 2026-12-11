@@ -19,13 +19,16 @@ end
 
 val schedule :
   operands:('op -> Tensor_id.t list) ->
+  ?reads:(Node_id.t -> Tensor_id.t list) ->
   is_sink:('op -> bool) ->
   retain:Retain.t ->
   'op Graph.t ->
   Schedule.t
 (** One backward pass over [g.nodes]. A sink ([Discard]) is not a reader and
     produces nothing. Under [Retain.All] nothing is ever released, but
-    [has_reader] still answers. *)
+    [has_reader] still answers. [reads] (none by default) names edges a node is
+    treated as reading beside its operands: a fused segment's root reads its
+    members' operands, so they stay live until it runs. *)
 
 val initial : Schedule.t -> Tensor_id.t list
 (** Graph inputs no non-sink node reads: released before the first node. *)

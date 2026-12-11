@@ -107,12 +107,14 @@ val fresh_synthetic_ids :
 val storage_script :
   ?alignment:Alignment_policy.t ->
   ?retain:Release_schedule.Retain.t ->
+  ?reads:(Node_id.t -> Tensor_id.t list) ->
   Storage_script.Config.t ->
   graph ->
   (Storage_script.t, error) Err.t
 (** Every block a run under [config] touches, by role and arena, and when it is
     allocated and freed: [dry_run]'s fold, with the used constants and graph
-    inputs added and the run's boundaries marked. See [Storage_script]. *)
+    inputs added and the run's boundaries marked. See [Storage_script]. [reads]
+    extends a node's reads ({!Release_schedule.schedule}). *)
 
 val run_storage :
   ?policy:Direct.Policy.t ->

@@ -129,3 +129,29 @@ let lower_placed ?(limits = Kernel.Limits.default) ?(passes = Loop_opt.passes)
 
 let lower ?limits ?passes ?activation g node ~output =
   Err.map snd (lower_placed ?limits ?passes ?activation g node ~output)
+
+let lower_segment ?(limits = Kernel.Limits.default) ?(passes = Loop_opt.passes)
+    (program : Stage_program.t) ~(members : Tensor_id.t list)
+    ~(oid : Tensor_id.t) =
+  let open Err.Syntax in
+  (* an int64 stage would need [reachable_i64]'s pruning across members; no
+     pointwise segment has one, so a program with any is left unfused *)
+  if program.Stage_program.stages_i64 <> [] then Err.return None
+  else
+    let* kernel =
+      Kernel_adapt.of_stage_program ~limits
+        ~select:(Tensor_id.Set.of_list (oid :: members))
+        ~outputs:[ oid ]
+        { program with Stage_program.outputs = [ oid ] }
+      |> Err.map_error (fun e -> `Adapt e)
+    in
+    let plan, _ = Fusion_plan.plan kernel in
+    if
+      not
+        (Tensor_id.Set.equal plan.Fusion_plan.stores
+           (Tensor_id.Set.singleton oid))
+    then Err.return None
+    else
+      Loop_lower.lower_unoptimized plan
+      |> Err.map (fun p -> Some (plan, Loop_opt.run ~passes p))
+      |> Err.map_error (fun e -> `Lower e)

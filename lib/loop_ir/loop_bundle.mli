@@ -134,6 +134,7 @@ val build :
   ?plan:Storage_plan.t ->
   ?granted:(Node_id.t -> bool) ->
   ?activation:Activation_policy.t ->
+  ?fuse:bool ->
   graph ->
   (t, error) Err.t
 (** [build_with ~dialect:Loop_dialect.native] over the graph with its bfloat16
@@ -144,7 +145,14 @@ val build :
     every surviving node keep their ids. A [plan] must be witnessed against the
     folded graph's script. [config] defaults to [Separate] layout with constants
     and inputs both [Copied] -- the simplest fully-owned corner of the storage
-    contract (no caller lifetime obligations to track yet). *)
+    contract (no caller lifetime obligations to track yet).
+
+    [fuse] (default [false]) runs each pointwise segment ({!Loop_segment}) as
+    one invocation, at its root's position and under its root's node; its other
+    nodes have none. The script keeps every edge the segment reads live until
+    the root, so a [plan] must be witnessed against that script; a member's
+    output keeps its block, never written. The outputs are bitwise the unfused
+    bundle's. *)
 
 (** [granted] (default: none) names the nodes whose body the caller replaces: a
     node no Loop body realizes ({!Loop_dialect.field-granted_only}, an attention

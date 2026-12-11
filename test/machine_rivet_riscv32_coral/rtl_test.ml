@@ -576,11 +576,11 @@ let%expect_test "tanh GELU's kernel under the approximate activation" =
     {|
     tanh gelu mul 2x160, reference (2 invocations): bitwise
     tanh gelu mul 2x160, approx (2 invocations): bitwise
-      cycles 8579 -> 4789 (1.79x), the gelu kernel
+      cycles 8579 -> 4208 (2.04x), the gelu kernel
     tanh gelu mul 1x67, reference (2 invocations): bitwise
     tanh gelu mul 1x67, approx (2 invocations): bitwise
-      cycles 2400 -> 1301 (1.84x), the gelu kernel
+      cycles 2400 -> 1159 (2.07x), the gelu kernel
     tanh gelu mul 1x33, reference (2 invocations): bitwise
     tanh gelu mul 1x33, approx (2 invocations): bitwise
-      cycles 1147 -> 669 (1.71x), the gelu kernel
-      cycles 12126 -> 6759 over the three shapes |}]
+      cycles 1147 -> 599 (1.91x), the gelu kernel
+      cycles 12126 -> 5966 over the three shapes |}]

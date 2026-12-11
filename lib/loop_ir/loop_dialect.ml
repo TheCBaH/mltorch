@@ -26,6 +26,7 @@ type ('op, 'err) t = {
     (Region_program.t, Region_computation.error) Err.t;
   storage_script :
     retain:Release_schedule.Retain.t ->
+    reads:(Graph_common.Node_id.t -> Tensor_id.t list) ->
     Storage_script.Config.t ->
     'op Graph_common.Graph.t ->
     (Storage_script.t, 'err) Err.t;
@@ -46,5 +47,6 @@ let native : (Graph_ir.op, Eval_direct.error) t =
     region_group = Region_computation.group;
     region_program = Region_computation.program;
     storage_script =
-      (fun ~retain config g -> Eval_direct.storage_script ~retain config g);
+      (fun ~retain ~reads config g ->
+        Eval_direct.storage_script ~retain ~reads config g);
   }

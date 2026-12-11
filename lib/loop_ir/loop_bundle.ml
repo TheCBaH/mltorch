@@ -357,14 +357,28 @@ let granted_stub ~limits (g : _ Graph.t) ~operands ~oid =
   let+ program = Loop_lower.lower plan |> Err.map_error (fun e -> `Lower e) in
   (plan, program)
 
-let build_with ~(dialect : (_, _) Loop_dialect.t)
+let build_segments ~(dialect : (_, _) Loop_dialect.t)
     ?(limits = Kernel.Limits.default) ?(config = default_config) ?plan
     ?(granted = fun _ -> false) ?(activation = Activation_policy.Reference)
-    (g : _ Graph.t) =
+    ?(segments = []) (g : _ Graph.t) =
   let open Err.Syntax in
+  let segment_of id =
+    List.find_opt
+      (fun (s : Loop_segment.t) -> Node_id.equal s.Loop_segment.root id)
+      segments
+  in
+  let member id =
+    List.exists
+      (fun (s : Loop_segment.t) ->
+        List.exists (Node_id.equal id) s.Loop_segment.members)
+      segments
+  in
   let* script =
     dialect.Loop_dialect.storage_script
-      ~retain:(Release_schedule.Retain.Only Tensor_id.Set.empty) config g
+      ~retain:(Release_schedule.Retain.Only Tensor_id.Set.empty)
+      ~reads:(fun id ->
+        match segment_of id with Some s -> s.Loop_segment.reads | None -> [])
+      config g
     |> Err.map_error ~pos:__POS__ (fun e -> `Dialect e)
   in
   let* plan =
@@ -393,48 +407,65 @@ let build_with ~(dialect : (_, _) Loop_dialect.t)
             rest
         in
         (node, o :: List.map snd mine) :: batches others
+    | ((node : _ Node.t), _) :: rest when member node.Node.id -> batches rest
     | ((node : _ Node.t), o) :: rest -> (node, [ o ]) :: batches rest
   in
   let+ invocations =
     Err.List.map
       (fun ((node : _ Node.t), (outputs : Output.t list)) ->
-        if dialect.Loop_dialect.is_region_authored node.Node.op then
-          let+ plan, program, edges, synthetics =
-            region_program ~dialect ~limits g node ~outputs
-          in
-          {
-            node = node.Node.id;
-            outputs;
-            placed = plan;
-            program;
-            edges;
-            synthetics;
-          }
-        else
-          let ({ Output.oid; _ } : Output.t) = List.hd outputs in
-          let+ plan, program =
-            match dialect.Loop_dialect.granted_only node.Node.op with
-            | Some operands ->
-                if granted node.Node.id then
-                  granted_stub ~limits g ~operands ~oid
-                else Err.fail (`Ungranted node.Node.id)
-            | None ->
-                Loop_node_program.lower_placed_of_program ~limits
-                  (dialect.Loop_dialect.node_program ~limits ~activation g node)
-                  ~oid
-                |> Err.map_error (fun e -> (e :> _ generic_error))
-          in
-          {
-            node = node.Node.id;
-            outputs;
-            placed = plan;
-            program;
-            edges =
-              List.map
-                (fun (b : Loop_buffer.t) -> b.Loop_buffer.id)
-                program.Loop_program.buffers;
-            synthetics = [];
-          })
+        match segment_of node.Node.id with
+        | Some s ->
+            Err.return
+              {
+                node = node.Node.id;
+                outputs;
+                placed = s.Loop_segment.placed;
+                program = s.Loop_segment.program;
+                edges =
+                  List.map
+                    (fun (b : Loop_buffer.t) -> b.Loop_buffer.id)
+                    s.Loop_segment.program.Loop_program.buffers;
+                synthetics = [];
+              }
+        | None ->
+            if dialect.Loop_dialect.is_region_authored node.Node.op then
+              let+ plan, program, edges, synthetics =
+                region_program ~dialect ~limits g node ~outputs
+              in
+              {
+                node = node.Node.id;
+                outputs;
+                placed = plan;
+                program;
+                edges;
+                synthetics;
+              }
+            else
+              let ({ Output.oid; _ } : Output.t) = List.hd outputs in
+              let+ plan, program =
+                match dialect.Loop_dialect.granted_only node.Node.op with
+                | Some operands ->
+                    if granted node.Node.id then
+                      granted_stub ~limits g ~operands ~oid
+                    else Err.fail (`Ungranted node.Node.id)
+                | None ->
+                    Loop_node_program.lower_placed_of_program ~limits
+                      (dialect.Loop_dialect.node_program ~limits ~activation g
+                         node)
+                      ~oid
+                    |> Err.map_error (fun e -> (e :> _ generic_error))
+              in
+              {
+                node = node.Node.id;
+                outputs;
+                placed = plan;
+                program;
+                edges =
+                  List.map
+                    (fun (b : Loop_buffer.t) -> b.Loop_buffer.id)
+                    program.Loop_program.buffers;
+                synthetics = [];
+              })
       (batches scheduled)
   in
   let inputs = ids_of_role events S.Role.Input in
@@ -451,15 +482,25 @@ let build_with ~(dialect : (_, _) Loop_dialect.t)
     activation;
   }
 
+let build_with ~dialect ?limits ?config ?plan ?granted ?activation g =
+  build_segments ~dialect ?limits ?config ?plan ?granted ?activation g
+
 (* The Native public contract: [build]'s error row is unchanged, so the generic
    arms map back to the [Eval_direct.error] ones they replaced. *)
 (* A narrowing copy whose producer can store bfloat16 itself is folded into
    it first ([Fold_narrowing_copy]): the same bits, one invocation fewer. *)
-let build ?limits ?config ?plan ?granted ?activation (g : graph) :
-    (t, error) Err.t =
-  build_with ~dialect:Loop_dialect.native ?limits ?config ?plan ?granted
-    ?activation
-    (Fold_narrowing_copy.apply g)
+let build ?limits ?config ?plan ?granted ?activation ?(fuse = false) (g : graph)
+    : (t, error) Err.t =
+  let g = Fold_narrowing_copy.apply g in
+  (let open Err.Syntax in
+   let* segments =
+     if fuse then
+       Loop_segment.plan ?limits ?activation g
+       |> Err.map_error (fun e -> (e :> _ generic_error))
+     else Err.return []
+   in
+   build_segments ~dialect:Loop_dialect.native ?limits ?config ?plan ?granted
+     ?activation ~segments g)
   |> Err.map_error ~pos:__POS__ (function
     | #Arena_plan.error as e -> (e :> error)
     | #Loop_node_program.error as e -> (e :> error)

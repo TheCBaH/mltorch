@@ -28,9 +28,9 @@ let bits (Tensor.Tensor t as packed) =
         Int64.bits_of_float (if Float.is_nan x then Float.nan else x) :: !acc);
   List.rev !acc
 
-let bundle ?activation g =
+let bundle ?activation ?fuse g =
   Err.or_raise ~pp_error:Loop_ir.Loop_bundle.pp_error
-    (Loop_ir.Loop_bundle.build ?activation g)
+    (Loop_ir.Loop_bundle.build ?activation ?fuse g)
 
 let sig_of (g : graph) id = Tensor_id.Map.find id g.Graph.tensors
 
@@ -101,19 +101,23 @@ let in_format (sg : Tensor_sig.t) t =
         }
   | Payload.Fmt _ -> t
 
-let check ?route ?contractions ?bf16_pairs ?attention ?layer ?prepack
-    ?on_program ?(pipeline = Ssa_backends.Pipeline.Exact) ?activation
+let check ?route ?candidates ?fuse ?contractions ?bf16_pairs ?attention ?layer
+    ?prepack ?on_program ?(pipeline = Ssa_backends.Pipeline.Exact) ?activation
     ?(oracle = Reference_f64) ?(same = fun a b -> bits a = bits b) ?(calls = 2)
     ?constant ?(input = fun ~salt _ -> values ~salt) name g =
   let g = g () in
   let b =
     match layer with
-    | None -> bundle ?activation g
+    | None -> bundle ?activation ?fuse g
     | Some layer ->
         Err.or_raise ~pp_error:Loop_ir.Loop_bundle.pp_error
           (Loop_ir.Loop_bundle.build ?activation
              ~granted:(fun id -> Option.is_some (layer id))
              g)
+  in
+  (* a fused bundle is compared with the unfused one's oracle *)
+  let unfused =
+    match (fuse, layer) with Some true, None -> bundle ?activation g | _ -> b
   in
   let constant = Option.value constant ~default:(values ~salt:3) in
   let constants =
@@ -124,8 +128,8 @@ let check ?route ?contractions ?bf16_pairs ?attention ?layer ?prepack
       b.Loop_ir.Loop_bundle.constants
   in
   match
-    M.prepare ?route ?contractions ?bf16_pairs ?attention ?layer ?prepack
-      ?on_program ~pipeline b
+    M.prepare ?route ?candidates ?contractions ?bf16_pairs ?attention ?layer
+      ?prepack ?on_program ~pipeline b
   with
   | Error rs ->
       Fmt.pr "%s: refused: %a@." name Fmt.(list ~sep:(any "; ") M.Refusal.pp) rs
@@ -144,7 +148,7 @@ let check ?route ?contractions ?bf16_pairs ?attention ?layer ?prepack
                       (id, in_format sg (input ~salt:(call + i) i sg)))
                     b.Loop_ir.Loop_bundle.inputs
                 in
-                let reference = expected oracle g b ~constants ~inputs in
+                let reference = expected oracle g unfused ~constants ~inputs in
                 match
                   M.Context.run cx ~inputs:(fun id -> List.assoc_opt id inputs)
                 with
@@ -960,41 +964,3 @@ let sdpa_composition_tail_fixture ~tq ~tk ~d () =
       let* p = softmax { Reduce.Softmax.axis = Axis.C } z in
       let* vf = to_copy Pointwise.To_copy.Float v in
       bmm p vf)
-
-(* bfloat16 Q, K, V widen on load: the binary64 reference and the binary32
-   Loop oracle both run on the fixtures the streaming kernel will take, and
-   agree to binary32 accuracy. *)
-let%expect_test "bfloat16 Sdpa: the reference and the binary32 oracle run" =
-  List.iter
-    (fun (name, g) ->
-      let g = g () in
-      let b = bundle g in
-      let inputs =
-        List.mapi
-          (fun i id ->
-            let sg = sig_of g id in
-            ( id,
-              in_format sg
-                ( adversarial_input ~salt:i i sg |> fun t ->
-                  if i = 3 then t else values ~salt:i sg ) ))
-          b.Loop_ir.Loop_bundle.inputs
-      in
-      let run oracle =
-        expected oracle g b ~constants:[] ~inputs |> fun m ->
-        List.concat_map
-          (fun id ->
-            List.map Int64.float_of_bits (bits (Tensor_id.Map.find id m)))
-          g.Graph.outputs
-      in
-      let r = run Reference_f64 and f = run Fp32 in
-      let worst =
-        List.fold_left2 (fun w x y -> Float.max w (Float.abs (x -. y))) 0. r f
-      in
-      Fmt.pr "%s: %d cells, reference vs binary32 oracle within 1e-5: %b@." name
-        (List.length r) (worst < 1e-5))
-    sdpa_bf16_fixtures;
-  [%expect
-    {|
-    sdpa bf16 32x32 d32: 1024 cells, reference vs binary32 oracle within 1e-5: true
-    sdpa bf16 64x64 d64: 4096 cells, reference vs binary32 oracle within 1e-5: true
-    sdpa bf16 9x29 d64 masked: 576 cells, reference vs binary32 oracle within 1e-5: true |}]

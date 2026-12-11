@@ -472,7 +472,8 @@ let lower_one ?(route = Route.Generic)
        ~constants ~route ~blocking ~pipeline inv)
 
 let prepare ?route ?blocking ?contractions ?bf16_pairs ?attention ?layer
-    ?prepack ?on_program ~pipeline (b : Loop_ir.Loop_bundle.t) =
+    ?prepack ?on_program ?(candidates = fun _ -> []) ~pipeline
+    (b : Loop_ir.Loop_bundle.t) =
   let constants = Tensor_id.Set.of_list b.Loop_ir.Loop_bundle.constants in
   let results =
     match admit_activation ~pipeline b with
@@ -490,9 +491,32 @@ let prepare ?route ?blocking ?contractions ?bf16_pairs ?attention ?layer
     | Ok () ->
         List.mapi
           (fun k inv ->
-            lower_one ?route ?blocking ?contractions ?bf16_pairs ?attention
-              ?layer ?prepack ?on_program ~constants ~pipeline
-              ~invocation:(Int32.of_int k) inv)
+            let invocation = Int32.of_int k in
+            let lower ?route pipeline =
+              lower_one ?route ?blocking ?contractions ?bf16_pairs ?attention
+                ?layer ?prepack ?on_program ~constants ~pipeline ~invocation inv
+            in
+            (* a candidate whose policy refuses the activation is refused
+               like a lowering *)
+            let attempt (route, pipeline) =
+              match admit_activation ~pipeline b with
+              | Error refused ->
+                  Error
+                    {
+                      Refusal.invocation;
+                      node = inv.Loop_ir.Loop_bundle.node;
+                      reason = Reason.Activation refused;
+                    }
+              | Ok () -> lower ~route pipeline
+            in
+            (* the first candidate that lowers, else the last one's refusal *)
+            let rec first = function
+              | [] -> lower ?route pipeline
+              | [ c ] -> attempt c
+              | c :: rest -> (
+                  match attempt c with Ok _ as l -> l | Error _ -> first rest)
+            in
+            first (candidates inv))
           b.Loop_ir.Loop_bundle.invocations
   in
   match

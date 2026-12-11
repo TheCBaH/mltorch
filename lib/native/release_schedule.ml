@@ -18,7 +18,8 @@ end
 let add_all set ids =
   List.fold_left (fun s id -> Tensor_id.Set.add id s) set ids
 
-let schedule ~operands ~is_sink ~retain (g : 'op Graph.t) =
+let schedule ~operands ?(reads = fun _ -> []) ~is_sink ~retain (g : 'op Graph.t)
+    =
   let outputs = add_all Tensor_id.Set.empty g.Graph.outputs in
   let kept =
     match retain with
@@ -46,7 +47,8 @@ let schedule ~operands ~is_sink ~retain (g : 'op Graph.t) =
               (fun (last, read) id ->
                 if Tensor_id.Set.mem id read then (last, read)
                 else (id :: last, Tensor_id.Set.add id read))
-              ([], read) (operands node.Node.op)
+              ([], read)
+              (operands node.Node.op @ reads node.Node.id)
           in
           match List.filter released (dead @ List.rev last) with
           | [] -> (after, read)

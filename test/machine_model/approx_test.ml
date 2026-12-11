@@ -128,9 +128,9 @@ let%expect_test "distance from the reference activation" =
     A.fixtures;
   [%expect
     {|
-    tanh gelu mul 2x160: 320 cells, max abs 2.29e-05, 23 beyond 1e-5
-    tanh gelu mul 1x67: 67 cells, max abs 2.29e-05, 5 beyond 1e-5
-    tanh gelu mul 1x33: 33 cells, max abs 1.14e-05, 2 beyond 1e-5 |}]
+    tanh gelu mul 2x160: 320 cells, max abs 0.00132, 107 beyond 1e-5
+    tanh gelu mul 1x67: 67 cells, max abs 0.00128, 21 beyond 1e-5
+    tanh gelu mul 1x33: 33 cells, max abs 0.000835, 10 beyond 1e-5 |}]
 
 (* The production selection path from a key's spelling: the activation and
    the policy are read off the key, the bundle is built under the activation,

@@ -97,7 +97,8 @@ let vector st (i : Mir_op.t Mir_instr.t) =
       let source h = u (Option.get (narrowing_half h)) in
       def (V.Vnsrl16_pair (source a, source b))
   | Mir_op.Itrunc (Mir_width.W16, a)
-    when Mir_type.equal (ty a) (V.i32v (Mir_type.Lanes.of_int 16)) ->
+    when Mir_type.equal (ty a) (V.widened V.i16x16)
+         || Mir_type.equal (ty a) (V.widened V.i16x32) ->
       (* a group's lanes into half a group *)
       def (V.Vnsrl16 (u a))
   | Mir_op.Iarith (Mir_op.Iarith.Add, a, b) when V.is_i32v (ty a) ->
@@ -113,7 +114,7 @@ let vector st (i : Mir_op.t Mir_instr.t) =
         | t -> refuse st (Refusal.Width t)
       in
       def (V.Vext { signed = k = Mir_op.Iext.Sext; from; first; src = u src })
-  | Mir_op.Iext (k, Mir_width.W32, s) when Mir_type.equal (ty s) V.i16x16 ->
+  | Mir_op.Iext (k, Mir_width.W32, s) when V.half_group (ty s) ->
       (* half a group of 16-bit lanes widened into a whole one *)
       def
         (V.Vext
@@ -253,10 +254,8 @@ let vector st (i : Mir_op.t Mir_instr.t) =
           let w =
             match elem with Mir_type.Elem.Int w -> w | _ -> Mir_width.W8
           in
-          if
-            not
-              (Mir_type.equal t (V.int_register w) || Mir_type.equal t V.i16x16)
-          then refuse st (Refusal.Width t);
+          if not (Mir_type.equal t (V.int_register w) || V.half_group t) then
+            refuse st (Refusal.Width t);
           let n =
             match t with
             | Mir_type.Vec (_, n) -> n
@@ -302,8 +301,8 @@ let vector st (i : Mir_op.t Mir_instr.t) =
     when w = Mir_width.W16 ->
       (* a whole register of 16-bit lanes, or half a group *)
       let t = ty x in
-      if not (Mir_type.equal t (V.int_register w) || Mir_type.equal t V.i16x16)
-      then refuse st (Refusal.Width t);
+      if not (Mir_type.equal t (V.int_register w) || V.half_group t) then
+        refuse st (Refusal.Width t);
       let n =
         match t with
         | Mir_type.Vec (_, n) -> n

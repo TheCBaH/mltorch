@@ -354,11 +354,14 @@ Reference`, re-exported as `Loop_numerics.Activation` and restated as
 `Ssa_numerics.Activation`), selects tanh GELU's inner tanh. `Reference`, the
 default, is the expression every engine computed before the axis existed, so no
 bit, identity or golden changes. `Approximate` replaces only that tanh with
-`F32_math.tanh_approx`: clamp to `[-c, c]` (`c = 0x1.c186bep+2`, about 7.02),
-then `y * p(y^2) / q(y^2)`, both cubic in `y^2` with binary32 coefficients
-(fitted by Lawson-weighted least squares on relative error over [0, 7]). About
-19 operations and one division where the reference takes the fast `exp`, a
-reciprocal and its own division. Standalone `Tanh`, exact GELU and every other
+`F32_math.tanh_approx`: clamp to `[-c, c]` (`c = 0x1.4e317p+2`, about 5.22),
+then `y * p(y^2) / q(y^2)`, both quadratic in `y^2` with binary32 coefficients
+(fitted by Lawson-weighted least squares on relative error, the range chosen
+by the binary32 sequence's error). About 15 operations and one division where
+the reference takes the fast `exp`, a reciprocal and its own division. The
+cubic pair it replaced (1.6e-6, 19 operations) was more accurate than tanh
+GELU needs: tanh GELU is itself up to 4.7e-4 from exact GELU, and a tanh error
+`d` moves GELU by `0.5 |x| d`, under 2e-4 at this fit's 7.4e-5. Standalone `Tanh`, exact GELU and every other
 op keep their formulas: their Loop programs are identical under both
 activations (`test/machine_model`).
 
@@ -394,13 +397,13 @@ fixture unchanged, scalar and Zve32f. The Loop Wasm and JavaScript emitters
 still repeat the subtree.
 
 Bounds, exhaustive over all 2^32 inputs (`make f32.exhaustive`, which prints
-the approximation as C and checks every input, about 50 s): within 1.586e-6
-(2^-19.27) absolute and relative, the maximum at the clamp; odd bitwise; never
-above 1 in magnitude, exactly +-1 from the clamp on; NaN to NaN. It is not
-monotone: 7,420,463 adjacent decreases, the largest 4.768e-7 (8 ulps below 1,
-near 3.2). The reference path is monotone and within 1.786e-7 absolute (its
+the approximation as C and checks every input, about 40 s): within 7.409e-5
+(2^-13.72) absolute, 7.425e-5 relative; odd bitwise; never above 1 in
+magnitude, exactly +-1 from the clamp on; NaN to NaN. It is not monotone:
+6,091,858 adjacent decreases, the largest 4.172e-7 (7 ulps below 1, near
+2.74). The reference path is monotone and within 1.786e-7 absolute (its
 relative error is large only near zero, 1.667 at 0x1.800002p-25, where `2 *
-sigmoid(2y) - 1` cancels). Frozen as 1.6e-6 and 4.8e-7; `test/f32_math`
+sigmoid(2y) - 1` cancels). Frozen as 7.5e-5 and 4.2e-7; `test/f32_math`
 samples them on every run (a stride of the line, the clamp, the worst
 decrease) and its special values (`-0`, the smallest subnormal, the clamp's
 predecessor, infinities, NaN). Plain `tanh` without the clamp fails both.
@@ -434,7 +437,13 @@ record), removed both: a splatted constant is the scalar operand of the `.vf`
 forms, and a compare read only by one select compares straight into v0. With
 them the kernel is 13,452 under the reference activation and 6,759 under the
 approximate one (4,789 / 1,301 / 669), within the 7,000 it was meant to
-reach; the 2x160 trip is its arithmetic, one load and one store.
+reach; the 2x160 trip is its arithmetic, one load and one store. The
+quadratic pair (four fewer operations) took it to 5,966 (4,208 / 1,159 /
+599), against 12,126 under the reference activation measured alongside.
+Fusing the approximation's multiply-adds does not pay on RVV: `vfmacc` takes
+its addend in a vector, so each constant term costs a splat and a copy, and
+the extra live groups spill (7,613 against 6,535 cycles for GELU and its
+`mul`, LMUL 4, measured with the relaxed policy admitting the activation).
 
 ## Limits
 

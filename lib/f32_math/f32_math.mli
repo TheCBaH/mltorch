@@ -62,15 +62,15 @@ module type FNS = sig
   val sin : t -> t
 
   val tanh_approx : t -> t
-  (** An approximation of [tanh], not a correctly rounded one: an odd [7/6]
+  (** An approximation of [tanh], not a correctly rounded one: an odd [5/4]
       rational in [y^2] after a clamp of [y] to [+-tanh_approx_clamp], fixed
       binary32 coefficients, no fused operation. The approximate-activation
       policy's tanh, never the reference's. Exhaustively over binary32: within
-      [1.6e-6] of [tanh] (absolute and relative; [1.586e-6], about [2^-19.3], at
-      the clamp), [tanh_approx (-y)] is [-(tanh_approx y)] bit for bit ([-0] for
+      [7.5e-5] of [tanh] (absolute and relative; [7.409e-5], about [2^-13.7],
+      absolute), [tanh_approx (-y)] is [-(tanh_approx y)] bit for bit ([-0] for
       [-0]), [|tanh_approx y| <= 1] with exactly [+-1] from the clamp on, a NaN
       for a NaN. It is not monotone: between consecutive binary32 inputs it may
-      decrease by up to [4.8e-7] (eight units in the last place below 1), the
+      decrease by up to [4.2e-7] (seven units in the last place below 1), the
       rounding of its numerator and denominator. *)
 end
 

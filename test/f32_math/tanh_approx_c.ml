@@ -136,8 +136,8 @@ let source =
     ]
 
 (* The frozen bounds, as {!F32_math.FNS.tanh_approx} documents them. *)
-let abs_bound = 1.6e-6
-let drop_bound = 4.8e-7
+let abs_bound = 7.5e-5
+let drop_bound = 4.2e-7
 
 let () =
   let cc =

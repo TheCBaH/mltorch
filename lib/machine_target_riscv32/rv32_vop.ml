@@ -32,8 +32,10 @@ type t =
     }
       (** sequence: lanes [first .. first + 3] of an [i8x16] or [i16x8] register
           ([vslidedown.vi] at their width into v0 when [first] is not 0), sign-
-          or zero-extended to four int32 lanes ([vsext.vf4] ... [vzext.vf2]);
-          the result shares no register with the source *)
+          or zero-extended to four int32 lanes ([vsext.vf4] ... [vzext.vf2]); or
+          half a group of sixteen or thirty-two 16-bit lanes, [first] 0,
+          extended into a whole group of four or eight. The result shares no
+          register with the source *)
   | Vfbin of Fop.t * v * v
       (** [vfadd.vv] ... [vfmax.vv] (maximumNumber). Either operand may be a
           binary32 scalar instead, every lane's (not both): [vfadd.vf] ..., the
@@ -78,8 +80,9 @@ type t =
           restored. Zvfbfmin. *)
   | Vle_int of Mir_width.t * Mir_type.Lanes.t * v
       (** sequence: [lanes] i8 or i16 lanes ([vle8.v], [vle16.v]), a whole
-          register or sixteen 16-bit lanes (half a group, at LMUL 2, only ever
-          widened), under their own configuration, which is then restored *)
+          register, or sixteen or thirty-two 16-bit lanes (half a group, at LMUL
+          2 or 4, only ever widened), under their own configuration, which is
+          then restored *)
   | Vlogic of Logic.t * v * v  (** on masks or int32 lanes *)
   | Vlse32 of Mir_type.t * v * v
       (** [vlse32.v]: lane [k] at the address plus [k] times the stride *)
@@ -92,9 +95,9 @@ type t =
       (** [vmv.v.x]: a word to every lane, as int32 lanes or a mask *)
   | Vnot of v  (** [vxor.vi] with -1: a mask's complement *)
   | Vnsrl16 of v
-      (** sequence: [vnsrl.wi] by 0 at SEW 16, LMUL 2: a group's sixteen int32
-          lanes each truncated to sixteen bits, into half a group, under their
-          own configuration, which is then restored *)
+      (** sequence: [vnsrl.wi] by 0 at SEW 16, LMUL 2 or 4: a group's sixteen or
+          thirty-two int32 lanes each truncated to sixteen bits, into half a
+          group, under their own configuration, which is then restored *)
   | Vnsrl16_pair of v * v
       (** sequence: [vnsrl.wi] by 0 at SEW 16, LMUL 1/2, of the first register
           into the result and of the second into v0, then a tail-undisturbed
@@ -110,7 +113,7 @@ type t =
           [vmerge.vxm] writes the canonical [0x7FC0] there. Zvfbfmin. *)
   | Vse_int of Mir_width.t * Mir_type.Lanes.t * v * v
       (** sequence: [lanes] i16 lanes ([vse16.v]), a whole register or half a
-          group at LMUL 2, under their own configuration, which is then
+          group at LMUL 2 or 4, under their own configuration, which is then
           restored: address, value *)
   | Vshift of Rv32_kind.Shift.t * int * v
       (** [vsll.vi], [vsrl.vi], [vsra.vi] on int32 lanes *)
@@ -183,6 +186,18 @@ let mask4 = Mir_type.Mask lanes4
    and stored *)
 let i16x16 =
   Mir_type.Vec (Mir_type.Elem.Int Mir_width.W16, Mir_type.Lanes.of_int 16)
+
+(* thirty-two 16-bit lanes: half a group of eight, the same uses *)
+let i16x32 =
+  Mir_type.Vec (Mir_type.Elem.Int Mir_width.W16, Mir_type.Lanes.of_int 32)
+
+(* Half a group of 16-bit lanes, and the int32 group it widens into. *)
+let half_group t = Mir_type.equal t i16x16 || Mir_type.equal t i16x32
+
+let widened t =
+  if Mir_type.equal t i16x32 then
+    Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, Mir_type.Lanes.of_int 32)
+  else Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, Mir_type.Lanes.of_int 16)
 
 (* The lane counts a form may have: one register, or a group of four or of
    eight. *)
@@ -266,13 +281,10 @@ let typing op =
            && first >= 0
            && first mod 4 = 0
            && first + 4 <= if from = Mir_width.W8 then 16 else 8)
-          || (from = Mir_width.W16 && is (ty src) i16x16 && first = 0))
+          || (from = Mir_width.W16 && half_group (ty src) && first = 0))
           "extended lanes"
       in
-      Ok
-        [
-          (if is (ty src) i16x16 then i32v (Mir_type.Lanes.of_int 16) else i32x4);
-        ]
+      Ok [ (if half_group (ty src) then widened (ty src) else i32x4) ]
   | Vfbin (_, a, b) ->
       let* v = vector_and_scalar a b "vector operands" in
       Ok [ ty v ]
@@ -352,10 +364,7 @@ let typing op =
       let* () = need (narrow_int w) "integer register width" in
       let t = Mir_type.Vec (Mir_type.Elem.Int w, n) in
       let* () =
-        need
-          (is t (int_register w)
-          || (w = Mir_width.W16 && Mir_type.Lanes.to_int n = 16))
-          "integer register lanes"
+        need (is t (int_register w) || half_group t) "integer register lanes"
       in
       Ok [ t ]
   | Vlogic (_, a, b) ->
@@ -402,10 +411,10 @@ let typing op =
   | Vnsrl16 a ->
       let* () =
         need
-          (is (ty a) (i32v (Mir_type.Lanes.of_int 16)))
+          (is (ty a) (widened i16x16) || is (ty a) (widened i16x32))
           "a group's int32 lanes"
       in
-      Ok [ i16x16 ]
+      Ok [ (if is (ty a) (widened i16x32) then i16x32 else i16x16) ]
   | Vnsrl16_pair (a, b) ->
       let* () = need (is (ty a) i32x4 && is (ty b) i32x4) "int32 lanes" in
       Ok [ int_register Mir_width.W16 ]
@@ -437,7 +446,7 @@ let typing op =
       let* () =
         need
           (w = Mir_width.W16
-          && (is t (int_register w) || Mir_type.Lanes.to_int n = 16)
+          && (is t (int_register w) || half_group t)
           && is (ty x) t)
           "stored 16-bit lanes"
       in

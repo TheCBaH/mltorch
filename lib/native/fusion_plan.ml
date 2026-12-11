@@ -65,6 +65,14 @@ let all_values (k : Kernel.t) =
     (fun s (v : Kernel.Value.t) -> Tensor_id.Set.add v.Kernel.Value.id s)
     Tensor_id.Set.empty k.Kernel.values
 
+(* a pixel expression with no reduction binders and no intrinsics *)
+let value_is_pointwise (v : Kernel.Value.t) =
+  Option.is_some (Kernel.pixel_expression v)
+  && Region_group.Ref.binders v.Kernel.Value.computation = []
+  && Region_group.Ref.intrinsics v.Kernel.Value.computation = 0
+
+let pointwise (p : t) = List.for_all value_is_pointwise p.kernel.Kernel.values
+
 let default k =
   { kernel = k; virtual_uses = Kernel.Use.Set.empty; stores = all_values k }
 
@@ -142,10 +150,7 @@ let plan (k : Kernel.t) =
             Hashtbl.add intrinsic_edges pid
               { Kernel.Use.producer; consumer = v.Kernel.Value.id })
         (Region_group.Ref.intrinsic_sources v.Kernel.Value.computation);
-      Hashtbl.replace pointwise cid
-        (Option.is_some (Kernel.pixel_expression v)
-        && Region_group.Ref.binders v.Kernel.Value.computation = []
-        && Region_group.Ref.intrinsics v.Kernel.Value.computation = 0))
+      Hashtbl.replace pointwise cid (value_is_pointwise v))
     k.Kernel.values;
   let load_count id = Kernel_elab.Analysis.load_count analysis id in
   let intrinsic_edge id =

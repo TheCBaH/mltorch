@@ -11,12 +11,12 @@ open Eval_direct4
    fold, with the used constants and graph inputs added and the run's boundaries
    marked. *)
 let storage_script ?(alignment = Alignment_policy.standard)
-    ?(retain = Release_schedule.Retain.All) (config : Storage_script.Config.t)
-    (g : Graph.graph) =
+    ?(retain = Release_schedule.Retain.All) ?reads
+    (config : Storage_script.Config.t) (g : Graph.graph) =
   let open Err.Syntax in
   let module S = Storage_script in
   let sched =
-    Release_schedule.schedule ~operands:Op.operands ~is_sink ~retain g
+    Release_schedule.schedule ~operands:Op.operands ?reads ~is_sink ~retain g
   in
   let released =
     List.fold_left

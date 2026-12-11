@@ -65,6 +65,8 @@ val prepare :
     Ssa_ir.Ssa_program.t ->
     (Ssa_ir.Ssa_id.Buffer.t * Machine_ir.Mir_id.Region.t) list ->
     unit) ->
+  ?candidates:
+    (Loop_ir.Loop_bundle.invocation -> (Route.t * Ssa_backends.Pipeline.t) list) ->
   pipeline:Ssa_backends.Pipeline.t ->
   Loop_ir.Loop_bundle.t ->
   (t, Refusal.t list) result
@@ -93,7 +95,12 @@ val prepare :
     [layer] names the nodes computed as one granted attention layer
     ({!Layer_site}), whose bundle was built granting them: each such node's
     invocation is the layer's sequence over its roles' buffers, expanded and
-    checked against the plan exactly as a binary32 attention is. *)
+    checked against the plan exactly as a binary32 attention is. [candidates]
+    (none by default) chooses per invocation: the routes and pipelines to try,
+    in preference order, in place of [route] and [pipeline]; the first that
+    lowers is taken and, when none does, the last one's refusal is reported (an
+    empty list means [route] and [pipeline]). [on_program] runs once a route has
+    made a candidate executable, so it sees only the one taken. *)
 
 type lowered
 (** One invocation lowered on a route: its kernel and the constants it asks to

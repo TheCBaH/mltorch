@@ -32,3 +32,14 @@ val node_program :
     [outputs] is the node's full output list, unfiltered by ordinal. Ids [fill]
     mints only need to be disjoint within this one program, so they reuse
     [run]'s own base ([first_free_tid g]) without colliding with it. *)
+
+val segment_program :
+  ?limits:Kernel.Limits.t ->
+  ?activation:Activation_policy.t ->
+  graph ->
+  node list ->
+  Stage_program.t
+(** {!node_program} over a fused segment's nodes, in schedule order, its root
+    last: a member's output is an earlier stage, read by the stages after it
+    rather than bound as an input; [inputs] is every operand no member produces,
+    and [outputs] is the root's. *)

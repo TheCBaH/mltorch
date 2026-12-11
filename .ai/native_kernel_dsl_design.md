@@ -679,6 +679,35 @@ reduction and Add becomes the output epilogue. More aggressive producer-into-
 stencil or producer-into-reduction fusion should wait for dependency and cost
 analysis.
 
+### Pointwise segments in the bundle
+
+`Loop_bundle.build ~fuse` (off by default) realizes the first class across
+nodes, narrower still: both ends pointwise (`Fusion_plan.pointwise`), so a
+contraction keeps the shape its recognizers match. `Loop_segment` groups a
+node with the one reader of its output when that output is not a graph output
+and both nodes have one output and a per-node Loop body; the group's nodes are
+adapted as one kernel (`Eval_symbolic.segment_program`, `process_node` folded
+over them) and placed by `Fusion_plan.plan`. A group the plan leaves any member
+stored is dropped, so a segment is all-or-nothing and every invocation writes
+only its root's output. The graph is unchanged.
+
+The segment runs as one invocation at its root's schedule position, under the
+root's node id; its other nodes have none. That moves the reads of a member's
+operands to the root, so liveness has to follow: `Release_schedule.schedule
+~reads` names edges a node is treated as reading beside its operands, and the
+storage script (both dialects) takes it, so the root is the last reader of
+every edge the segment reads. A member's own output keeps its block, allocated
+and never written — the one cost of leaving the script's per-node shape alone.
+A caller-supplied plan must be witnessed against the fused script.
+
+Evidence: `test/machine_model/fuse_test.ml` runs the transformer fixtures
+fused, both activations, binary32 and bfloat16, bitwise against the unfused
+bundle's oracle (tanh GELU and its multiply become one invocation); a segment
+that ignores the activation goes red. `test/loop_c/c_host_test.ml` runs a
+GELU-gated product through the C bundle with freed memory poisoned, where
+without `~reads` the operand's block is reused before the root reads it; that
+mutation goes red.
+
 ## Loop IR
 
 Status: implemented in `lib/loop_ir`. This section is the design the

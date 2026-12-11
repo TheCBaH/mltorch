@@ -60,6 +60,11 @@ type t = private {
 val default : Kernel.t -> t
 (** Every value stored, no use virtual. *)
 
+val pointwise : t -> bool
+(** Whether every value of the plan's kernel is pointwise: a pixel expression
+    with no reduction binders and no intrinsics, the test [plan] applies to a
+    consumer. *)
+
 val plan : Kernel.t -> t * Decision.t list
 (** The only other way to build a [t]. [Decision.t] is private and there is no
     [of_decisions], so an unchecked report cannot be turned back into a plan — a

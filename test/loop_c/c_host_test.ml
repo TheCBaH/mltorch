@@ -38,10 +38,10 @@ let with_dir f =
     ~finally:(fun () -> Loop_c_exec.Proc.remove_tree dir)
     (fun () -> f dir)
 
-let prepare ?vector ?numerics ?(constant = tensor_of ~salt:3) g dir =
+let prepare ?vector ?numerics ?fuse ?(constant = tensor_of ~salt:3) g dir =
   let b =
     Err.or_raise ~pp_error:Loop_bundle.pp_error
-      (Loop_bundle.build ~config:Loop_bundle_c.default_config g)
+      (Loop_bundle.build ~config:Loop_bundle_c.default_config ?fuse g)
   in
   let constants =
     List.map
@@ -442,3 +442,37 @@ let%expect_test
     {|
     division by zero: invocation 1, I64 division by zero
     coordinate out of range: invocation 2, t8[0,0,0,0,99,0] out of range on axis W: 99 |}]
+
+(* A fused segment reads its members' operands when its root runs, so they
+   stay live until then: here [gate]'s last reader is the GELU, and without
+   that [m], written between the GELU and the multiply, takes its freed block
+   before the fused kernel reads it. *)
+let gelu_gated ~rows ~hidden =
+  let module F = Native_test.Graph_fixtures in
+  F.build "gelu_gated"
+    Graph_builder.(
+      let* x = input ~shape:(F.s 1 1 1 1 rows hidden) () in
+      let* p = input ~shape:(F.s 1 1 1 1 rows hidden) () in
+      let* w = constant ~shape:(F.s 1 1 1 1 1 hidden) () in
+      (* the check binds every input alike, so the two norms differ in [eps]
+         to make [gate] and [m] differ *)
+      let norm eps x =
+        rms_norm { Norm.RmsNorm.dims = [ Axis.C ]; eps } ~x ~weight:w ()
+      in
+      let* gate = norm 1e-6 x in
+      let* g = gelu Pointwise.Gelu.Tanh gate in
+      let* m = norm 1e-1 p in
+      mul g m)
+
+let%expect_test "a fused segment keeps its members' operands live" =
+  with_dir (fun dir ->
+      let g = gelu_gated ~rows:2 ~hidden:8 in
+      let b, constants, p = prepare ~fuse:true g dir in
+      check g p b constants ~salt:0 ~poison:true;
+      check g p b constants ~salt:4 ~poison:true;
+      Fmt.pr "%d invocations@." (List.length b.Loop_bundle.invocations));
+  [%expect
+    {|
+    output t6 identical to the reference: true
+    output t6 identical to the reference: true
+    3 invocations |}]

@@ -159,41 +159,41 @@ let%expect_test "native bfloat16 conversions under qemu" =
       vlen 128 (1 invocations): bitwise
       vlen 1024 (1 invocations): bitwise
     m8, none, residual add bf16->bf16 2x160: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
     m8, none, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
     m8, none, residual add bf16->bf16 1x33: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-    m8, narrow_v, residual add bf16->bf16 2x160: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-    m8, narrow_v, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-    m8, narrow_v, residual add bf16->bf16 1x33: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-    m8, narrow_v_nan_fixup, residual add bf16->bf16 2x160: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-    m8, narrow_v_nan_fixup, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-    m8, narrow_v_nan_fixup, residual add bf16->bf16 1x33: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+    m8, narrow_v, residual add bf16->bf16 2x160: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m8, narrow_v, residual add bf16->bf16 1x67: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m8, narrow_v, residual add bf16->bf16 1x33: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m8, narrow_v_nan_fixup, residual add bf16->bf16 2x160: [narrow_v_nan_fixup] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m8, narrow_v_nan_fixup, residual add bf16->bf16 1x67: [narrow_v_nan_fixup] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    m8, narrow_v_nan_fixup, residual add bf16->bf16 1x33: [narrow_v_nan_fixup] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
     m8, widen_v, residual add bf16->bf16 2x160: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
     m8, widen_v, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
     m8, widen_v, residual add bf16->bf16 1x33: refused
-      vlen 128: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
-      vlen 1024: refused: invocation 0 (n0): type vec<x32,i16> has no riscv32 register in this slice
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
     m8, narrow_v, widen_v, residual add bf16->bf16 2x160: [narrow_v, widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
       vlen 128 (1 invocations): bitwise
       vlen 1024 (1 invocations): bitwise
@@ -290,3 +290,58 @@ let%expect_test "approved forms at a shape no form takes stay expanded" =
       vlen 128 (1 invocations): bitwise
     m1, residual add bf16->bf16 1x33: [] rv32imf_zve32f-ilp32f
       vlen 128 (1 invocations): bitwise |}]
+
+(* Groups of eight with the loads widened by integer operations (no executor
+   is approved for the native widening): thirty-two 16-bit lanes are half a
+   group of eight, loaded at LMUL 4 and extended into the whole group, for
+   every bfloat16 transformer fixture. LMUL 8 allocates two groups, so an
+   instruction reading three vectors stays refused: the reference GELU's
+   truncation guard here, and above, with no native narrowing, the integer
+   store's NaN select. *)
+let%expect_test "every bfloat16 fixture under groups of eight" =
+  let bf16 = F.Forms.of_list [ F.Form.Narrow_v ] in
+  List.iter
+    (fun (name, g) ->
+      Fmt.pr "%s: %s@." name
+        (census ~bf16 ~registers:R.Registers.Grouped8
+           ~target:Ssa_ir.Ssa_target.zve32f128_x32 g);
+      List.iter
+        (fun vlen ->
+          T.check
+            ~route:
+              (R.route ~approvals:(R.Approvals.Synthetic bf16) ~cpu:(cpu vlen)
+                 ~registers:R.Registers.Grouped8 ())
+            ~pipeline:(planned Ssa_ir.Ssa_target.zve32f128_x32)
+            ~oracle:T.Fp32 ~constant:T.positive ~calls:1
+            (Fmt.str "  vlen %d" vlen) g)
+        [ 128; 1024 ])
+    Machine_model_test.Transformer_fixtures.bf16_out;
+  [%expect
+    {|
+    residual add bf16->bf16 2x160: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    residual add bf16->bf16 1x67: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    residual add bf16->bf16 1x33: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    rms norm bf16->bf16 2x160: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    rms norm bf16->bf16 1x67: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    rms norm bf16->bf16 1x33: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
+      vlen 128 (1 invocations): bitwise
+      vlen 1024 (1 invocations): bitwise
+    tanh gelu mul bf16->bf16 2x160: refused
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
+    tanh gelu mul bf16->bf16 1x67: refused
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+    tanh gelu mul bf16->bf16 1x33: refused
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot |}]

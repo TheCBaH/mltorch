@@ -233,7 +233,8 @@ let form_config (op : Rv32_vop.t) =
     | Some n -> Mir_type.Lanes.to_int n = k
     | None -> false
   in
-  let sixteen = has 16 and thirty_two = has 32 in
+  let sixteen = has 16
+  and thirty_two t = has 32 t || Mir_type.equal t Rv32_vop.i16x32 in
   let tys =
     List.map (fun (v : Mir_value.t) -> v.Mir_value.ty) (Rv32_vop.uses op)
     @ match Rv32_vop.typing op with Ok ts -> ts | Error _ -> []
@@ -285,20 +286,29 @@ let bf16_lmuls n =
   if Mir_type.Lanes.to_int n = 32 then ("m4", "m8") else ("m2", "m4")
 
 (* [vsetvli] keeping VL, at another SEW and LMUL of the same ratio *)
+let keep_vl ~sew ~lmul =
+  [
+    i "vsetvli"
+      [
+        A.reg "zero";
+        A.reg "zero";
+        A.sym (Printf.sprintf "e%d" (Mir_width.bits sew :> int));
+        A.sym lmul;
+        A.sym "ta";
+        A.sym "ma";
+      ];
+  ]
+
 let bf16_sew env ~sew ~lmul =
-  if mutated env Mutation.Bf16_stale_sew then []
-  else
-    [
-      i "vsetvli"
-        [
-          A.reg "zero";
-          A.reg "zero";
-          A.sym (Printf.sprintf "e%d" (Mir_width.bits sew :> int));
-          A.sym lmul;
-          A.sym "ta";
-          A.sym "ma";
-        ];
-    ]
+  if mutated env Mutation.Bf16_stale_sew then [] else keep_vl ~sew ~lmul
+
+(* A form on thirty-two 16-bit lanes runs under LMUL 8's configuration (VL
+   32, past [vsetivli]'s immediate) at SEW 16 and LMUL 4, keeping VL, then
+   restores it. *)
+let at_e16m4 body =
+  keep_vl ~sew:Mir_width.W16 ~lmul:"m4"
+  @ body
+  @ keep_vl ~sew:Mir_width.W32 ~lmul:"m8"
 
 let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
     Item.t list =
@@ -361,6 +371,14 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
           i "vfwcvtbf16.f.f.v" [ rd 0; A.reg bf16_narrow ];
         ]
       @ bf16_sew env ~sew:Mir_width.W32 ~lmul:whole
+  | V.Vle_int (w, n, _) when Mir_type.Lanes.to_int n = 32 ->
+      (* half a group of eight at LMUL 4 *)
+      at_e16m4
+        [
+          i
+            (Fmt.str "vle%d.v" (Mir_width.bits w :> int))
+            [ rd 0; A.mem (u 0) 0 ];
+        ]
   | V.Vle_int (w, n, _) ->
       let n = Mir_type.Lanes.to_int n in
       (* a register, or half a group at LMUL 2 *)
@@ -499,6 +517,10 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
       ]
   | V.Vmv_v_x _ -> [ i "vmv.v.x" [ rd 0; ru 0 ] ]
   | V.Vnot _ -> [ i "vxor.vi" [ rd 0; ru 0; A.imm (-1) ] ]
+  | V.Vnsrl16 a
+    when Mir_type.equal a.Mir_value.ty (Rv32_vop.widened Rv32_vop.i16x32) ->
+      (* a group of eight's int32 lanes to half of it, 16-bit *)
+      at_e16m4 [ i "vnsrl.wi" [ rd 0; ru 0; A.imm 0 ] ]
   | V.Vnsrl16 _ ->
       (* a group's int32 lanes to half a group of 16-bit ones *)
       [
@@ -556,6 +578,13 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
       @
       if short then vconfig Vconfig.M8
       else bf16_sew env ~sew:Mir_width.W32 ~lmul:whole
+  | V.Vse_int (w, n, _, _) when Mir_type.Lanes.to_int n = 32 ->
+      at_e16m4
+        [
+          i
+            (Fmt.str "vse%d.v" (Mir_width.bits w :> int))
+            [ ru 1; A.mem (u 0) 0 ];
+        ]
   | V.Vse_int (w, n, _, _) ->
       let n = Mir_type.Lanes.to_int n in
       (* a register, or half a group at LMUL 2 *)

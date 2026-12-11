@@ -20,11 +20,19 @@
    --configuration=<name> [--contractions] [--prepack] [--stage] [--lowered]
    [--deadline=SECONDS]   (per invocation, default 3600)
    [--activation=approx|reference]   (tanh GELU's inner tanh, default
-   reference; the binary32 policy admits both) *)
+   reference; the binary32 policy admits both)
+   [--fuse]   (each pointwise segment one invocation, [Loop_bundle.build]'s
+   [fuse])
+   [--registers=auto|single|grouped|grouped8]   (the vector registers a
+   kernel takes on a Zve32f core: one register, groups of four (LMUL 4) or
+   of eight (LMUL 8); [auto], the default, tries groups of eight, then four,
+   then one for a pointwise kernel and groups of four, then one for any
+   other, taking the first that compiles) *)
 
 open Loop_ir
 module M = Machine_model.Mir_model
 module C = Machine_rivet_riscv32_coral.Rv32_mir_coral
+module R = Machine_rivet_riscv32_mir.Rv32_mir_route.Registers
 
 let bits (Tensor.Tensor t as packed) =
   let acc = ref [] in
@@ -50,7 +58,8 @@ let () =
   and contractions = ref false
   and prepack = ref false
   and deadline = ref 3600.
-  and lowered_graph = ref false in
+  and lowered_graph = ref false
+  and fuse = ref false in
   let activation =
     List.fold_left
       (fun acc a ->
@@ -86,6 +95,10 @@ let () =
             false
         | [ "--stage" ] -> false
         | [ "--activation"; _ ] -> false
+        | [ "--registers"; _ ] -> false
+        | [ "--fuse" ] ->
+            fuse := true;
+            false
         | [ "--lowered" ] ->
             lowered_graph := true;
             false
@@ -93,6 +106,21 @@ let () =
       (List.tl (Array.to_list Sys.argv))
   in
   let stage = Array.mem "--stage" Sys.argv in
+  let registers =
+    List.fold_left
+      (fun acc a ->
+        match String.split_on_char '=' a with
+        | [ "--registers"; "auto" ] -> None
+        | [ "--registers"; "grouped" ] -> Some R.Grouped
+        | [ "--registers"; "grouped8" ] -> Some R.Grouped8
+        | [ "--registers"; "single" ] -> Some R.Single
+        | [ "--registers"; n ] ->
+            Printf.eprintf "coral model: unknown --registers=%S\n" n;
+            exit 2
+        | _ -> acc)
+      None
+      (List.tl (Array.to_list Sys.argv))
+  in
   match (args, !dir, !configuration) with
   | [ path ], Some dir, Some configuration -> (
       let result =
@@ -130,7 +158,9 @@ let () =
                   t.constants
                   (Constant_store.materialized store) )
         in
-        let* b = Loop_bundle.build ~activation graph |> Err.map_error lift in
+        let* b =
+          Loop_bundle.build ~activation ~fuse:!fuse graph |> Err.map_error lift
+        in
         Err.return (b, constants, graph)
       in
       match Err.payload result with
@@ -163,19 +193,40 @@ let () =
           let on_run (o : C.Run.t) = runs := o :: !runs in
           (* the target follows the configuration: a core without Zve32f is
              planned scalar *)
+          let vector = List.mem "zve32f" profile.Coral_profile.extensions in
           let target =
-            if List.mem "zve32f" profile.Coral_profile.extensions then
-              Ssa_ir.Ssa_target.zve32f128
+            if vector then Ssa_ir.Ssa_target.zve32f128
             else Ssa_ir.Ssa_target.scalar
           in
-          let pipeline =
+          let planned target =
             Ssa_backends.Pipeline.Planned
               { numerics = Ssa_ir.Ssa_numerics.Fp32_ordered; target }
           in
+          let pipeline = planned target in
+          let route registers =
+            C.route ~registers ~home ~stage ~on_run config
+          in
+          let candidate registers =
+            ( route registers,
+              planned
+                (match registers with
+                | R.Grouped8 -> Ssa_ir.Ssa_target.zve32f128_x32
+                | R.Grouped | R.Single -> target) )
+          in
+          (* a scalar core plans no vector, so its route takes one register *)
+          let candidates (inv : Loop_bundle.invocation) =
+            if not vector then []
+            else
+              List.map candidate
+                (match registers with
+                | Some r -> [ r ]
+                | None when Fusion_plan.pointwise inv.Loop_bundle.placed ->
+                    [ R.Grouped8; R.Grouped; R.Single ]
+                | None -> [ R.Grouped; R.Single ])
+          in
           let t0 = Unix.gettimeofday () in
           match
-            M.prepare
-              ~route:(C.route ~home ~stage ~on_run config)
+            M.prepare ~route:(route R.Single) ~candidates
               ~contractions:!contractions ~prepack:!prepack ~pipeline b
           with
           | Error refusals ->
@@ -246,6 +297,7 @@ let () =
   | _ ->
       prerr_endline
         "usage: machine_rivet_coral_model <model.pt2> --dir=DIR \
-         --configuration=NAME [--contractions] [--prepack] [--lowered]\n\
-        \         [--deadline=SECONDS] [--activation=approx|reference]";
+         --configuration=NAME [--contractions] [--prepack] [--lowered] [--fuse]\n\
+        \         [--deadline=SECONDS] [--activation=approx|reference]\n\
+        \         [--registers=auto|single|grouped|grouped8]";
       exit 2

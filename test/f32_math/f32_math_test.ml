@@ -176,12 +176,12 @@ let%expect_test "tanh_approx: sampled checks within the frozen bounds" =
           (fun i -> Int32.of_int (i * 4093))
           (Seq.init ((0x1_0000_0000 / 4093) + 1) Fun.id)));
   show "at the clamp" (tanh_stats (around F32_math.tanh_approx_clamp 200_000));
-  show "near 3.2" (tanh_stats (around 0x1.997f6ap+1 200_000));
+  show "near 2.74" (tanh_stats (around 0x1.5e3cc4p+1 200_000));
   [%expect
     {|
-    every 4093rd        1049345 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 1.586e-06, largest decrease 2.384e-07
-    at the clamp         400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 1.586e-06, largest decrease 3.576e-07
-    near 3.2             400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 1.098e-06, largest decrease 4.768e-07 |}]
+    every 4093rd        1049345 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 7.403e-05, largest decrease 0
+    at the clamp         400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 5.827e-05, largest decrease 3.576e-07
+    near 2.74            400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 1.482e-05, largest decrease 4.172e-07 |}]
 
 let%expect_test "tanh_approx: special values" =
   let clamp = F32_math.tanh_approx_clamp in
@@ -210,11 +210,11 @@ let%expect_test "tanh_approx: special values" =
     0x0p+0 -> 0x0p+0
     -0x0p+0 -> -0x0p+0
     0x1p-149 -> 0x1p-149
-    0x1p-1 -> 0x1.d93558p-2
-    -0x1p+0 -> -0x1.85efbcp-1
-    0x1.c186bcp+2 -> 0x1.fffff8p-1
-    0x1.c186bep+2 -> 0x1p+0
-    -0x1.c186bep+2 -> -0x1p+0
+    0x1p-1 -> 0x1.d93b4cp-2
+    -0x1p+0 -> -0x1.85f62ap-1
+    0x1.4e316ep+2 -> 0x1.fffffep-1
+    0x1.4e317p+2 -> 0x1p+0
+    -0x1.4e317p+2 -> -0x1p+0
     0x1.2p+3 -> 0x1p+0
     0x1.c363cbf21f28ap+127 -> 0x1p+0
     infinity -> 0x1p+0

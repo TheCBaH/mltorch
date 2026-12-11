@@ -76,6 +76,13 @@ let shape (ty : Machine_ir.Mir_type.t) =
       Some
         ( Machine_ir.Mir_target.Bank.Vector,
           Machine_ir.Mir_target.Bits.of_int 512 )
+  | Machine_ir.Mir_type.Vec
+      (Machine_ir.Mir_type.Elem.Int Machine_ir.Mir_width.W16, n)
+    when Machine_ir.Mir_type.Lanes.to_int n = 32 ->
+      (* half a group of eight, held in a whole one, the same way *)
+      Some
+        ( Machine_ir.Mir_target.Bank.Vector,
+          Machine_ir.Mir_target.Bits.of_int 1024 )
   | _ -> None
 
 (* A frame access: offsets up to 2047 encode; up to 4094 the emitter adds 2047

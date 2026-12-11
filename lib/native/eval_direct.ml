@@ -767,12 +767,13 @@ let dry_run ?alignment ?(retain = Release_schedule.Retain.All) (g : graph) =
   List.rev events
 
 let storage_script ?(alignment = Alignment_policy.standard)
-    ?(retain = Release_schedule.Retain.All) (config : Storage_script.Config.t)
-    (g : graph) =
+    ?(retain = Release_schedule.Retain.All) ?reads
+    (config : Storage_script.Config.t) (g : graph) =
   let open Err.Syntax in
   let module S = Storage_script in
   let sched =
-    Release_schedule.schedule ~operands:Graph_ir.operands ~is_sink ~retain g
+    Release_schedule.schedule ~operands:Graph_ir.operands ?reads ~is_sink
+      ~retain g
   in
   let released =
     List.fold_left

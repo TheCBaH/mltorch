@@ -183,7 +183,11 @@ let rec vexec env (op : Rv32_vop.t) =
   | V.Vext { signed; from; first; src } ->
       let l = lanes env src in
       let first = Mir_type.Lane.to_int first in
-      let n = if Array.length l = 16 && from = Mir_width.W16 then 16 else 4 in
+      let n =
+        if from = Mir_width.W16 && Rv32_vop.half_group src.Mir_value.ty then
+          Array.length l
+        else 4
+      in
       [
         vec
           (Array.init n (fun j ->

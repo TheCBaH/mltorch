@@ -105,7 +105,7 @@ one builds the same Loop programs under both activations (the property
 `test/machine_model` checks on standalone `tanh`, exact GELU and a GELU-free
 chain), so it is bitwise its `Fp32_ordered` run and needs no separate
 acceptance. On the tanh GELU fixtures the activation moves the output by at
-most 2.29e-5 (the output is GELU times an input up to 12) from the binary32 reference activation. The SmolVLM vision tower
+most 1.32e-3 (the output is GELU times an input up to 12) from the binary32 reference activation. The SmolVLM vision tower
 itself has not been run under it: that needs the pinned checkpoint and a
 tolerance decision of its own, and stays open; the policy manifest names no
 `approx` policy, so no component's acceptance depends on it.

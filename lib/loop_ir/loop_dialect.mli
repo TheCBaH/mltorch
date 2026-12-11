@@ -46,6 +46,7 @@ type ('op, 'err) t = {
     (Region_program.t, Region_computation.error) Err.t;
   storage_script :
     retain:Release_schedule.Retain.t ->
+    reads:(Graph_common.Node_id.t -> Tensor_id.t list) ->
     Storage_script.Config.t ->
     'op Graph_common.Graph.t ->
     (Storage_script.t, 'err) Err.t;

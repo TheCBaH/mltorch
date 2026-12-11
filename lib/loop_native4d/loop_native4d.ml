@@ -11,8 +11,8 @@ let dialect : (Op.t, Eval_direct4.error) Loop_ir.Loop_dialect.t =
     region_group = Region_computation4.group;
     region_program = Region_computation4.program;
     storage_script =
-      (fun ~retain config g ->
-        Eval_storage4.storage_script ~retain config g
+      (fun ~retain ~reads config g ->
+        Eval_storage4.storage_script ~retain ~reads config g
         |> Err.map_error (fun e -> (e :> Eval_direct4.error)));
   }
 
