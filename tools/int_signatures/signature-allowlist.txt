@@ -515,6 +515,7 @@ lib/machine_rivet_riscv32/rv32_process.ml	wire	type outcome = { exit_code : int;
 lib/machine_rivet_riscv32/rv32_process.ml	budget	val execute : ?timeout:int -> ?executable:string -> ?cpu:string -> ?args:string list -> string -> (outcome, string) result
 lib/machine_rivet_riscv32_mir/rv32_mir_form.ml	cell	val nth : env -> string -> 'a list -> int -> 'a
 lib/machine_rivet_riscv32_mir/rv32_mir_outline.ml	tally	type candidate = Machine_rivet_riscv32_mir_module.Rv32_mir_outline.candidate = { first : Position.t; last : Position.t; size : Item.Size.t; depth : int; }
+lib/machine_rivet_riscv32_mir/rv32_mir_route.mli	tally	val auto : reassociated:(t -> int) -> t list end
 lib/machine_rivet_riscv32_mir_module/rv32_mir_census.ml	tally	type t = { instructions : int; vector : (string * int) list; configurations : int; grouped : int; spills : int; reloads : int; remats : int; frame_bytes : int64; helper_calls : int; }
 lib/machine_rivet_riscv32_mir_module/rv32_mir_form.ml	expr-literal	val scale : int -> Size.t -> Size.t
 lib/machine_rivet_riscv32_mir_module/rv32_mir_form.ml	cell	val nth : env -> string -> 'a list -> int -> 'a
@@ -1050,6 +1051,7 @@ lib/ssa_ir/ssa_opt_rows.mli	tally	val program : ?tail:bool -> rows:Ssa_blocking.
 lib/ssa_ir/ssa_plan.mli	tally	type t = { numerics : Ssa_numerics.t; precision : Ssa_numerics.Precision.t; program : Ssa_program.t; refusal : Ssa_numerics.Refusal.t option; vectorized : Ssa_vectorize.report; sums : Ssa_vector_sum.report; blocked : int; contracted : int; }
 lib/ssa_ir/ssa_pp.mli	tally	val line : state -> int -> ('a, Format.formatter, unit, unit) format4 -> 'a
 lib/ssa_ir/ssa_pp.mli	tally	val instr : state -> int -> Ssa_instr.t -> unit
+lib/ssa_ir/ssa_vector_sum.mli	tally	val reassociated : report -> int
 lib/ssa_ir/ssa_vectorize.mli	tally	val tally : report -> (string * (int * int64)) list
 lib/ssa_ir/ssa_verify.mli	budget	val max_region_depth : int
 lib/ssa_ir/ssa_half.ml	bits	val bf16_to_float : int -> float

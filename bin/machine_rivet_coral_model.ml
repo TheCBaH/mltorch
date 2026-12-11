@@ -19,15 +19,15 @@
    argv: <model.pt2> --dir=<extracted emulators archive>
    --configuration=<name> [--contractions] [--prepack] [--stage] [--lowered]
    [--deadline=SECONDS]   (per invocation, default 3600)
-   [--activation=approx|reference]   (tanh GELU's inner tanh, default
+   [--activation=approx|coarse|reference]   (tanh GELU's inner tanh, default
    reference; the binary32 policy admits both)
    [--fuse]   (each pointwise segment one invocation, [Loop_bundle.build]'s
    [fuse])
    [--registers=auto|single|grouped|grouped8]   (the vector registers a
    kernel takes on a Zve32f core: one register, groups of four (LMUL 4) or
-   of eight (LMUL 8); [auto], the default, tries groups of eight, then four,
-   then one for a pointwise kernel and groups of four, then one for any
-   other, taking the first that compiles) *)
+   of eight (LMUL 8); [auto], the default, tries the order
+   [Rv32_mir_route.Registers.auto] gives from each grouping's plan, taking
+   the first that compiles) *)
 
 open Loop_ir
 module M = Machine_model.Mir_model
@@ -198,20 +198,20 @@ let () =
             if vector then Ssa_ir.Ssa_target.zve32f128
             else Ssa_ir.Ssa_target.scalar
           in
+          let numerics = Ssa_ir.Ssa_numerics.Fp32_ordered in
           let planned target =
-            Ssa_backends.Pipeline.Planned
-              { numerics = Ssa_ir.Ssa_numerics.Fp32_ordered; target }
+            Ssa_backends.Pipeline.Planned { numerics; target }
+          in
+          let target_of = function
+            | R.Grouped8 -> Ssa_ir.Ssa_target.zve32f128_x32
+            | R.Grouped | R.Single -> target
           in
           let pipeline = planned target in
           let route registers =
             C.route ~registers ~home ~stage ~on_run config
           in
           let candidate registers =
-            ( route registers,
-              planned
-                (match registers with
-                | R.Grouped8 -> Ssa_ir.Ssa_target.zve32f128_x32
-                | R.Grouped | R.Single -> target) )
+            (route registers, planned (target_of registers))
           in
           (* a scalar core plans no vector, so its route takes one register *)
           let candidates (inv : Loop_bundle.invocation) =
@@ -220,9 +220,15 @@ let () =
               List.map candidate
                 (match registers with
                 | Some r -> [ r ]
-                | None when Fusion_plan.pointwise inv.Loop_bundle.placed ->
-                    [ R.Grouped8; R.Grouped; R.Single ]
-                | None -> [ R.Grouped; R.Single ])
+                | None ->
+                    R.auto ~reassociated:(fun r ->
+                        match
+                          Ssa_backends.plan ~numerics ~target:(target_of r) inv
+                        with
+                        | Ok p ->
+                            Ssa_ir.Ssa_vector_sum.reassociated
+                              p.Ssa_ir.Ssa_plan.sums
+                        | Error _ -> 0))
           in
           let t0 = Unix.gettimeofday () in
           match
@@ -298,6 +304,6 @@ let () =
       prerr_endline
         "usage: machine_rivet_coral_model <model.pt2> --dir=DIR \
          --configuration=NAME [--contractions] [--prepack] [--lowered] [--fuse]\n\
-        \         [--deadline=SECONDS] [--activation=approx|reference]\n\
+        \         [--deadline=SECONDS] [--activation=approx|coarse|reference]\n\
         \         [--registers=auto|single|grouped|grouped8]";
       exit 2

@@ -500,13 +500,18 @@ scheme serves every route. The realized stage runs only a published artifact.
 `prepare ~candidates` chooses per invocation instead: an ordered list of
 routes and pipelines, of which the first that lowers is taken (a refusal of
 every one reports the last). The Coral model driver uses it for register
-grouping (`--registers=auto`, its default on a Zve32f core): a pointwise
-invocation (`Fusion_plan.pointwise`, every value a pixel expression with no
-reduction binders and no intrinsics) tries groups of eight, then four, then
-one register, and any other tries four, then one. The rule follows the
-transformer kernels measured on Coral's RTL core: a pointwise kernel is
-fastest at LMUL 8 and a relaxed sum at LMUL 4, while a kernel LMUL 8 cannot
-allocate (three vectors read at once, two groups) still compiles at LMUL 4.
+grouping (`--registers=auto`, its default on a Zve32f core,
+`Rv32_mir_route.Registers.auto`): groups of eight, then four, then one
+register, unless the plan for groups of four (sixteen lanes) schedules more sums
+with several accumulators than the plan for groups of eight does, when four
+go first.
+The rule follows the transformer kernels measured on Coral's RTL core once
+LMUL 8 had its third group: every kernel is fastest at LMUL 8 (ordered RMS
+norm 2x160 1654 cycles against 2009) except a relaxed sum too short to
+reassociate across thirty-two lanes (RMS norm 1x67: one accumulator, 525
+against 426 for two at LMUL 4), while a kernel LMUL 8 cannot
+allocate (a masked form whose two vector operands outlive it) still
+compiles at LMUL 4.
 Evidence: `test/machine_rivet_riscv32_mir/candidates_test.ml` (a fallback
 taken, a lone LMUL 8 refused, the first candidate preferred); dropping the
 fallback turns it red.
@@ -833,9 +838,12 @@ thirty-two 16-bit lanes are half a group of eight (`Rv32_vop.i16x32`, held
 in a whole one), and `Vle_int`, `Vnsrl16` and `Vse_int` at that width run
 under LMUL 8's configuration (VL 32, past `vsetivli`'s immediate) with a
 `vsetvli zero, zero` to e16/m4 and back to e32/m8 around them. LMUL 8
-allocates two groups, so an instruction reading three vectors (the integer
-store's NaN select without an approved narrowing, the reference GELU's
-truncation guard) is still refused. Mutations: a conversion without its
+allocates three groups, but the third is v0-v7, which a masked form takes for
+its mask, so a masked form whose two vector operands both outlive it has no
+group left for its result (the integer store's NaN select without an
+approved narrowing, the reference GELU's truncation guard) and is still
+refused: linear scan splits a piece only before an instruction, never
+between an operand's read and the result's write. Mutations: a conversion without its
 own `vsetvli` traps; dropping the fixup's v0 constraint gives wrong lanes;
 a legalization that admits every shape is refused by the splitter; a
 thirty-two-lane form that does not restore e32/m8 traps.
@@ -967,7 +975,15 @@ is farther than any occupant's holds the register only until the next
 instruction, then is stored. Only fixed and tied operands, edge arguments and
 moves read a slot, so linear scan keeps none of the reference strategy's
 operand or result scratch: those registers are allocatable, and only the
-parallel copy's slot-to-slot and cycle scratch stay out of the pool. A cycle
+parallel copy's slot-to-slot and cycle scratch stay out of the pool, unless the
+pool says a shape's cycles go elsewhere (`POOL.cycle_in_frame`): then a
+transfer with no slot-to-slot move breaks its cycle through the copy scratch,
+free there, and one with such a move through a frame slot of the value's
+size, declared only where one is used. RV32's LMUL 8 pool does this for its
+groups, so v0-v7 joins v8-v15 and v16-v23. Evidence: `test/machine_model/scan_test.ml`
+runs the kernels with every cycle so placed, all checked; an undeclared cycle
+slot, a cycle slot that is a spill slot, and the copy scratch taken beside a
+slot-to-slot move each turn it red. A cycle
 break saves the register as its readers read it, which matters once a W and
 an X view of one register meet in one transfer. Fixed uses and results block their register for the instruction
 and are reached by moves; a call's clobbers block the views it writes (so

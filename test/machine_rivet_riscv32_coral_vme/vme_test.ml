@@ -67,7 +67,7 @@ let%expect_test "matrix products on the matrix engine and the vector unit" =
     linear 9x32 k64 bias, contracted (vector unit) (1 invocations): bitwise
     linear 7x29 k63 bias, vector unit (1 invocations): bitwise
     linear 7x29 k63 bias, matrix engine (1 invocations): bitwise
-      cycles 9459 -> 5820 (1.63x); 2.704 -> 4.395 ops/cycle
+      cycles 9459 -> 4605 (2.05x); 2.704 -> 5.554 ops/cycle
     linear 7x29 k63 bias, contracted (vector unit) (1 invocations): bitwise
     bmm 1x9x32 k64, vector unit (1 invocations): bitwise
     bmm 1x9x32 k64, matrix engine (1 invocations): bitwise
@@ -113,7 +113,7 @@ let%expect_test "1x1 convolutions on the matrix engine" =
     conv1x1 3x5 c19 to 29, loops (1 invocations): bitwise
     conv1x1 3x5 c19 to 29, vector unit (1 invocations): bitwise
     conv1x1 3x5 c19 to 29, matrix engine (1 invocations): bitwise
-      cycles 241579 / 6105 / 6156; 0.068 / 2.708 / 2.685 ops/cycle
+      cycles 241579 / 6105 / 3538; 0.068 / 2.708 / 4.672 ops/cycle
     conv1x1 7x7 c32 to 48, loops (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, vector unit (1 invocations): bitwise
     conv1x1 7x7 c32 to 48, matrix engine (1 invocations): bitwise
@@ -216,7 +216,7 @@ let%expect_test "prepacked weights on the vector unit" =
       cycles 9238 -> 4645 (1.99x)
     linear 7x29 k63 bias, strided (1 invocations): bitwise
     linear 7x29 k63 bias, packed (1 invocations, 1 packed): bitwise
-      cycles 9505 -> 5685 (1.67x)
+      cycles 8291 -> 4471 (1.85x)
     linear bf16 9x32 k64, strided (1 invocations): bitwise
     linear bf16 9x32 k64, packed (1 invocations, 1 packed): bitwise
       cycles 9246 -> 3891 (2.38x) |}]

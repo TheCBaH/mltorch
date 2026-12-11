@@ -590,3 +590,52 @@ let%expect_test
     not point uniform: scalar: non_affine_access
     neon128: vectorized (16 trips)
     vector=true expansion=true |}]
+
+(* An overlapping tail: the remainder as one more vector ending at the bound,
+   on a target that asks for one, only when the remainder is at least its
+   least and the loop reads no buffer it writes. Every case is cell for cell
+   the scalar program; the in-place loop would not be, since its last vector
+   would read cells the full vectors already updated. *)
+let%expect_test "an overlapping tail recomputes cells from the same inputs" =
+  let scalar_loops (p : Ssa_program.t) =
+    let rec region (r : Ssa_region.t) =
+      List.fold_left (fun n s -> n + stmt s) 0 r.Ssa_region.body
+    and stmt = function
+      | Ssa_stmt.For { body; _ } ->
+          (if has_vector { p with Ssa_program.entry = body } then 0 else 1)
+          + region body
+      | Ssa_stmt.Ordered_sum { body; _ } -> region body
+      | Ssa_stmt.If { then_; else_; _ } -> region then_ + region else_
+      | Ssa_stmt.Instr _ -> 0
+    in
+    region p.Ssa_program.entry
+  in
+  let run least name p =
+    let target = { forced with Ssa_target.overlap_tail = least } in
+    let scalar = prepared p in
+    let vec = fst (Ssa_opt.run ~alias ~target p) in
+    Fmt.pr "%-24s lanes %d, scalar loops %d, cells %b@." name
+      (Ssa_type.Lanes.to_int target.Ssa_target.lanes)
+      (scalar_loops vec)
+      (same_cells (run_cells scalar input) (run_cells vec input))
+  in
+  let scale bld w =
+    store_at bld 1 w
+      (B.f64_binary bld Expr.Value.Mul (load_at bld 0 w) (B.f64 bld 2.))
+  in
+  let in_place bld w =
+    store_at bld 1 w
+      (B.f64_binary bld Expr.Value.Add
+         (B.f64_binary bld Expr.Value.Mul (load_at bld 1 w) (B.f64 bld 2.))
+         (B.f64 bld 1.))
+  in
+  run (Some 1L) "overlap" (loop ~trips:11 scale);
+  run None "scalar tail" (loop ~trips:11 scale);
+  run (Some 4L) "remainder below least" (loop ~trips:11 scale);
+  run (Some 1L) "in place: scalar tail" (loop ~trips:11 in_place);
+  [%expect
+    {|
+    overlap                  lanes 4, scalar loops 0, cells true
+    scalar tail              lanes 4, scalar loops 1, cells true
+    remainder below least    lanes 4, scalar loops 1, cells true
+    in place: scalar tail    lanes 4, scalar loops 1, cells true |}]

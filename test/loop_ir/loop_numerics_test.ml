@@ -285,16 +285,22 @@ let%expect_test "the activation axis: names, admission, identity" =
   [%expect
     {|
     approx round trips: true
+    coarse round trips: true
     reference round trips: true
     fp32_contracted approx: ok
+    fp32_contracted coarse: ok
     fp32_contracted reference: ok
     fp32_ordered approx: ok
+    fp32_ordered coarse: ok
     fp32_ordered reference: ok
     the reference_f64 policy does not run the approx activation: it is admitted only where every kernel is binary32
+    the reference_f64 policy does not run the coarse activation: it is admitted only where every kernel is binary32
     reference_f64 reference: ok
     the simd_fp32_ordered policy does not run the approx activation: it is admitted only where every kernel is binary32
+    the simd_fp32_ordered policy does not run the coarse activation: it is admitted only where every kernel is binary32
     simd_fp32_ordered reference: ok
     the simd_fp32_relaxed policy does not run the approx activation: it is admitted only where every kernel is binary32
+    the simd_fp32_relaxed policy does not run the coarse activation: it is admitted only where every kernel is binary32
     simd_fp32_relaxed reference: ok
     numerics=fp32_contracted vectorized=f32 other=f32 fma=dots reassociation=none act=approx
     numerics=fp32_ordered vectorized=f32 other=f32 fma=none reassociation=none act=approx |}]

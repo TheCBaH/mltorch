@@ -84,6 +84,28 @@ type t = {
       (** how many consecutive iterations of a scalar loop around a vector loop
           one blocked iteration covers (see {!Ssa_opt_block}); 1 is no blocking.
           Registers, not lanes, bound it: each row holds its own accumulators *)
+  fuse_reductions : bool;
+      (** whether a scheduled sum under a contracting policy is the fused
+          schedule ({!Ssa_vector_sum}): each product term accumulated by one
+          fused multiply-add. Measured on Coral's RTL core, where it saves the
+          separate multiply; on NEON Loop's same schedule measured slower, so
+          only the Zve32f targets set it *)
+  ordered_lane_combine : bool;
+      (** whether a scheduled binary32 sum adds its lanes in lane order onto the
+          tail's sum, one ordered reduction where [Ordered_reduce] is [Native],
+          instead of the adjacent-pair tree ({!Ssa_vector_sum}). Measured on
+          Coral's RTL core, where [vfredosum] at thirty-two lanes costs about
+          two thirds of the tree's slides and adds; only the Zve32f targets set
+          it *)
+  overlap_tail : int64 option;
+      (** the least remainder a vector loop runs as one more vector ending at
+          the loop's bound, recomputing cells the last full vector wrote, rather
+          than as the scalar loop ([None]: never). Taken only when there is a
+          full vector, the loop reads no buffer it writes (every recomputed cell
+          sees the inputs it saw and is stored with the same bits) and holds no
+          inner loop (a recomputed cell costs one lane, not a whole sum). A
+          measured parameter: on Coral's RTL core a smaller remainder is cheaper
+          scalar, a heavier body raising the break-even *)
   row_tail : bool;
       (** whether a row loop whose vector loop is followed by a scalar tail is
           blocked too, the tail repeated per row (code grows by the row factor:

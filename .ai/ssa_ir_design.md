@@ -392,6 +392,21 @@ its own name becomes its interface and hides its siblings (the lowering is
   does not. The vector program is checked against the
   reference, the scalar program and its scalar-lane expansion, and the sweep
   runs it for the cost model's target and for every legal loop.
+  **Overlapping tail** (`Ssa_target.overlap_tail`, the Zve32f targets only):
+  a remainder of at least the target's least runs as one more vector ending at
+  the bound instead of the scalar loop, recomputing cells the last full vector
+  wrote. It is bitwise by construction only when the loop reads no buffer it
+  writes (an in-place update would read its own results: the test shows the
+  cells go wrong with that guard removed), and it is taken only for a body with
+  no inner loop, where a recomputed cell costs one lane rather than a whole
+  sum. The least is measured on Coral's RTL core: a remainder of 1 is cheaper
+  scalar at either grouping, 3 is cheaper as a vector at sixteen lanes, and at
+  thirty-two lanes a heavy body (fused tanh GELU) still loses at 3, so the
+  least is an eighth of the lanes: 2 and 4. Measured (fused
+  approximate GELU, residual add, RMS norm's scale loop; cycles at 1x67, m4):
+  1,183 → 1,143, 164 → 142, 645 → 610; bfloat16 linear 7x29 on the vector
+  core 11,444 → 9,182. Wasm, NEON and the C host keep the scalar tail, so
+  their goldens and gates are unchanged.
 - **Scheduled sums** (`Ssa_vector_sum`, relaxed policy only). A sum no enclosing
   loop's lanes took is rewritten along its own axis. An enclosing loop took
   them only if it is itself a vector loop: a step above one and a vector
@@ -404,6 +419,28 @@ its own name becomes its interface and hides its siblings (the lowering is
   (horizontal total plus the tail folded in order). The oracle evaluates exactly
   this definition scalar by scalar, so a regrouping error shows as a bitwise
   mismatch rather than a tolerance miss.
+  **Fused** on a target with `Ssa_target.fuse_reductions` (the Zve32f ones)
+  under a contracting policy: every accumulate of a product term, into an
+  accumulator lane or into the tail (then a loop carrying the sum, not an
+  ordered sum a backend would accumulate its own way), is one fused
+  multiply-add; the trees and the seed's add are unchanged. It is Loop's
+  `fuse_reductions` schedule, which measured slower on NEON and stays off
+  there. On Coral's RTL core relaxed RMS norm went 1,292 to 1,200 cycles at
+  2x160 and 502 to 477 at 1x67 (m4). The test writes the fused definition
+  out with a binary32 `fma32` on operands whose products are inexact, and an
+  unfused tail or unfused accumulators each turn it red.
+  **Ordered lanes** on a target with `Ssa_target.ordered_lane_combine` and a
+  native `Ordered_reduce` (the Zve32f ones), binary32 only: the combined
+  accumulator's lanes are not a tree but added one by one, lane 0 first, onto
+  the tail's sum, and the result is the seed plus that, so RV32 selection makes
+  the chain one `vfredosum`. On Coral's RTL core `vfredosum` costs about 96
+  cycles at 32 lanes against about 145 for the tree's five slides and adds
+  (`vfredusum` costs the same as `vfredosum` there, so an unordered contract
+  would buy nothing); relaxed RMS norm went 1,009 to 911 cycles at 2x160 (m8)
+  and 1,200 to 1,142 (m4), the combine 144 to 97 cycles a row. The chain
+  carries a mark like a tree's (`Rv32_select_st.ordered_chains`, ranked after
+  the trees), so traced windows bracket it. The test oracle spells it out;
+  keeping the tree on Zve32f, or the lanes in reverse order, turns it red.
 - **Strict sums as ordered vector reductions** (`Ssa_vector_sum.ordered_program`,
   `Fp32_ordered`, only where the target's `Ordered_reduce` is `Native`:
   Zve32f). A binary32 sum's terms are taken in chunks of the target's lanes:

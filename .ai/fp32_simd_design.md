@@ -174,7 +174,11 @@ has it (`Loop_target.fma`: native NEON yes, standard Wasm SIMD no). C emits
 straight-line `fmaf` per lane, which the compiler turns into `fmla` with the
 vector in registers (a rolled loop or a union of NEON quarters round-tripped
 through the stack and measured slower). Fusing a scheduled sum's accumulate is a
-separate permission (`fuse_reductions`) that measured slower and is off.
+separate permission (`fuse_reductions`) that measured slower and is off; the
+SSA planner's same schedule is on for the Zve32f targets, where it measured
+faster (see the SSA design record). Those targets also add the lanes in order (one
+`vfredosum`) instead of the lane tree, a further SSA-only schedule choice.
+
 
 Relaxed SIMD (`f32x4.relaxed_madd`, feature `relaxed-simd`, off by default in
 node 20) is a separate target, `Loop_target.wasm128_relaxed`, planned only when
@@ -350,7 +354,7 @@ default.
 ## An approximate activation (`act=approx`)
 
 A second axis beside the policy, `Activation_policy.t` (`Approximate |
-Reference`, re-exported as `Loop_numerics.Activation` and restated as
+Coarse | Reference`, re-exported as `Loop_numerics.Activation` and restated as
 `Ssa_numerics.Activation`), selects tanh GELU's inner tanh. `Reference`, the
 default, is the expression every engine computed before the axis existed, so no
 bit, identity or golden changes. `Approximate` replaces only that tanh with
@@ -364,6 +368,17 @@ GELU needs: tanh GELU is itself up to 4.7e-4 from exact GELU, and a tanh error
 `d` moves GELU by `0.5 |x| d`, under 2e-4 at this fit's 7.4e-5. Standalone `Tanh`, exact GELU and every other
 op keep their formulas: their Loop programs are identical under both
 activations (`test/machine_model`).
+
+The clamp is minimumNumber then maximumNumber against the bounds
+(`y < c ? y : c`, then `-c < u ? u : -c`), the orientation in which a NaN takes
+the bound, so `tanh_approx` of a NaN is 1. That is RISC-V's `vfmin.vf` and
+`vfmax.vf` exactly, and RV32 selection takes a select of that shape against a
+binary32 constant that is not a NaN as one of them, where the other
+orientation (which keeps a NaN, as a model's clamp must) is a compare and a
+merge; the `Nan_clamp` mutation, which takes both, is caught on the NaN lane.
+Tanh GELU's bits are unchanged: its NaN comes from the outer `x`. On the RTL
+core the approximate GELU rows went 5,947 to 5,677 cycles over the three
+shapes.
 
 The axis is admitted only where every kernel is binary32: `Fp32_ordered` and
 `Fp32_contracted` (`Loop_numerics.check_activation`, typed
@@ -425,6 +440,37 @@ out of the checkout. Under the policy those models lower to the same Loop
 programs as under the reference (`test/machine_model/approx_test.ml`), so a
 per-model acceptance run would measure nothing; it waits for a released
 artifact with a tanh GELU.
+
+## A coarse activation (`act=coarse`)
+
+`Coarse`, the axis's third value, is the looser contract of Coral's released
+Gemma GELU kernel, computed bitwise rather than approximated again:
+`F32_math.tanh_coarse` clamps as `tanh_approx` does but at `+-3`, then takes
+the `[3/2]` Padé form `y (27 + y^2) / (27 + 9 y^2)` in the kernel's own
+operation order (eight operations and one division against `tanh_approx`'s
+twelve). The form is exactly 1 at the clamp (`f y - 1 = (y - 3)^3 / (27 +
+9 y^2)`). Around it, GELU takes the kernel's own form too: `h + h * tanh z`
+with `h = x / 2` and `z = x (CA + CB x^2)` in its binary32 constants (two
+operations fewer than the reference form's inner cubic and outer `0.5 x (1 +
+t)`). The kernel fuses both adds; no policy here contracts a pointwise add
+in binary32 (`Fp32_contracted` contracts dots only), so they stay two
+roundings each. On the RTL core, fused bf16 GELU times up at LMUL 8 is 3,657
+cycles over the three shapes against Coral's 3,316 (f32 3,423 against
+3,192). Everything else is `Approximate`'s: the same admission
+(`Fp32_ordered`, `Fp32_contracted`), the identity's `act=coarse`, the key's
+`coarse` segment, `--activation=coarse`.
+
+It is a different function, chosen to compute what that kernel computes, not a
+faster equivalent. Exhaustively: within 0.02352 of `tanh` (near 1.566, frozen
+as 0.0236), odd bitwise, exactly `+-1` from the clamp on, 1 for a NaN, and up
+to one unit above 1 (`1 + 2^-23`: the quotient rounds up just below the
+clamp, 20,440 inputs) where `tanh_approx` never exceeds 1; not monotone, the
+largest decrease 2.384e-7 (frozen as 2.4e-7). On the fixtures the GELU-times-up
+output moves by up to 0.243 from the reference activation, against 1.32e-3
+under `Approximate`. Checked bitwise against its own hand-written oracle on
+the generic routes, ordered and contracted (the oracle writes the kernel's
+form out, so the inner tanh alone in the reference form differs), and
+different from `Approximate`'s (`test/machine_model/approx_test.ml`).
 
 On the Coral RTL core (Zve32f, LMUL 4, `rtl_test.ml`) tanh GELU's kernel goes
 from 11,901 / 3,098 / 1,517 cycles (2x160 / 1x67 / 1x33) to 7,366 / 1,870 /

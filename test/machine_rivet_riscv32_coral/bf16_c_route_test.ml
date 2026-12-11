@@ -111,19 +111,19 @@ let%expect_test "bfloat16 products on the vector, matrix and scalar cores" =
       cycles 10551
     vme-core-mini-axi, contracted, linear bf16 7x29 k63 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 11444
+      cycles 9182
     vme-core-mini-axi, contracted, bmm bf16 3x7x29 k63 ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 18634
+      cycles 12702
     vme-core-mini-axi, ordered, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
       cycles 6166
     vme-core-mini-axi, ordered, linear bf16 7x29 k63 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 14801
+      cycles 12538
     vme-core-mini-axi, ordered, bmm bf16 3x7x29 k63 ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 31563
+      cycles 25631
     core-mini-axi, contracted, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       0 contract, 0 scratch
       cycles 2232242

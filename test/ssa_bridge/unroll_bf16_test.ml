@@ -76,5 +76,5 @@ let%expect_test "a bfloat16 body unrolls, a binary16 one does not" =
     [ ("bfloat16", Ssa_format.Bf16); ("binary16", Ssa_format.F16) ];
   [%expect
     {|
-    bfloat16: loop steps [32; 1]; same result: true
-    binary16: loop steps [16; 1]; same result: true |}]
+    bfloat16: loop steps [32; 16]; same result: true
+    binary16: loop steps [16; 16]; same result: true |}]

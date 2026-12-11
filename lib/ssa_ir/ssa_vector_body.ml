@@ -291,6 +291,19 @@ let check_memory esc ~policy body =
         all)
     stores
 
+(* whether the loop reads a buffer it writes: an overlapping tail would then
+   read cells the vector loop already wrote *)
+let reads_written esc body =
+  let all = accesses esc body in
+  List.exists
+    (fun (a : access) ->
+      (not a.write)
+      && List.exists
+           (fun (s : access) ->
+             s.write && Ssa_id.Buffer.equal a.buffer s.buffer)
+           all)
+    all
+
 (* ---- emission ----------------------------------------------------------------- *)
 
 type ctx = {

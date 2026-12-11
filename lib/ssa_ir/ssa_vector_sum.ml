@@ -30,6 +30,15 @@ end
 
 type report = Decision.t list
 
+let reassociated (report : report) =
+  List.length
+    (List.filter
+       (fun (d : Decision.t) ->
+         match d.outcome with
+         | Decision.Scheduled { parts } -> Ssa_blocking.Parts.to_int parts > 1
+         | Decision.Kept_sequential _ -> false)
+       report)
+
 (* At least this many full vectors, so the horizontal combine is a small part of
    the sum. *)
 let min_vectors = 4
@@ -64,7 +73,23 @@ let elt_type esc (v : Ssa_value.t) =
   | Ssa_type.Scalar (Ssa_type.F32 | Ssa_type.F64) -> v.Ssa_value.ty
   | _ -> keep esc Reason.Term_uniform
 
-let schedule ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t) =
+(* The product a statement list defines as [v], if [v] is one: a fused
+   schedule accumulates it as one multiply-add. *)
+let product stmts (v : Ssa_value.t) =
+  List.find_map
+    (function
+      | Ssa_stmt.Instr { Ssa_instr.results = [ r ]; op; _ }
+        when Ssa_id.Value.equal r.Ssa_value.id v.Ssa_value.id -> (
+          match op with
+          | Ssa_op.Float_binary (Expr.Value.Mul, x, y)
+          | Ssa_op.Lanewise (Ssa_op.Float_binary (Expr.Value.Mul, x, y)) ->
+              Some (x, y)
+          | _ -> None)
+      | _ -> None)
+    stmts
+
+let schedule ~fuse ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t)
+    =
   Err.Escape.with_escape @@ fun esc ->
   match s with
   | Ssa_stmt.Ordered_sum f ->
@@ -171,6 +196,18 @@ let schedule ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t) =
         emit (instr ~results:[ r ] (Ssa_op.Float_binary (Expr.Value.Add, a, b)));
         r
       in
+      (* one accumulate of a vector term: [acc + term], or [fma (x, y, acc)] when
+         the schedule is fused and the term is the product [x * y] *)
+      let accumulate_vec acc stmts term_vec =
+        match (fuse, product stmts term_vec) with
+        | true, Some (x, y) ->
+            let r = Ssa_rewrite.fresh t vec_ty in
+            emit
+              (instr ~results:[ r ]
+                 (Ssa_op.Lanewise (Ssa_op.Float_fma (x, y, acc))));
+            r
+        | (true | false), _ -> add_vec acc term_vec
+      in
       let zero_vec () =
         let z = zero_scalar () in
         let r = Ssa_rewrite.fresh t vec_ty in
@@ -212,7 +249,7 @@ let schedule ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t) =
               let body, term_vec, e = part ~base ~eff:!eff in
               List.iter emit body;
               eff := e;
-              add_vec acc term_vec)
+              accumulate_vec acc body term_vec)
             acc_in
         in
         let loop_body = List.rev !out in
@@ -253,7 +290,7 @@ let schedule ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t) =
         let body, term_vec, eff' = part ~base:base_c ~eff:!cur_eff in
         List.iter emit body;
         cur_eff := eff';
-        accs.(e) <- add_vec accs.(e) term_vec
+        accs.(e) <- accumulate_vec accs.(e) body term_vec
       done;
       let combined = tree add_vec (Array.to_list accs) in
       let lane_values =
@@ -265,7 +302,16 @@ let schedule ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t) =
                     { lane = Ssa_type.Lane.of_int k; vector = combined }));
             r)
       in
-      let horizontal = tree add_scalar lane_values in
+      (* the lanes in lane order onto the tail's sum, one ordered reduction,
+         where the target has one and asks for it; else the pair tree *)
+      let ordered_lanes =
+        target.Ssa_target.ordered_lane_combine
+        && elt = Ssa_type.Scalar Ssa_type.F32
+        && target.Ssa_target.support Ssa_target.Op.Ordered_reduce = Native
+      in
+      let horizontal =
+        if ordered_lanes then None else Some (tree add_scalar lane_values)
+      in
       let tail_sum =
         if tail = 0 then zero_scalar ()
         else
@@ -275,23 +321,67 @@ let schedule ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t) =
           in
           emit lo_s;
           let seed = zero_scalar () in
-          let cl = Ssa_clone.create t ~subst:[] in
           let sum = Ssa_rewrite.fresh t elt in
           let eff_out = Ssa_rewrite.fresh t Ssa_type.Effect in
-          emit
-            (Ssa_stmt.Ordered_sum
-               {
-                 lo = lo_v;
-                 hi = f.hi;
-                 seed;
-                 token = !cur_eff;
-                 results = [ sum; eff_out ];
-                 body = Ssa_clone.region cl f.body;
-               });
+          (if fuse then
+             (* the same terms in order, as a loop carrying the sum, so the
+                fused accumulate is in the program, not left to a backend *)
+             let iv' = Ssa_rewrite.fresh t idx_ty
+             and acc' = Ssa_rewrite.fresh t elt
+             and eff' = Ssa_rewrite.fresh t Ssa_type.Effect in
+             let cl =
+               Ssa_clone.create t ~subst:[ (iv, iv'); (eff_param, eff') ]
+             in
+             let stmts = Ssa_clone.stmts cl f.body.Ssa_region.body in
+             let term' = Ssa_clone.value cl term
+             and chain' = Ssa_clone.value cl chain in
+             let next = Ssa_rewrite.fresh t elt in
+             let op =
+               match product stmts term' with
+               | Some (x, y) -> Ssa_op.Float_fma (x, y, acc')
+               | None -> Ssa_op.Float_binary (Expr.Value.Add, acc', term')
+             in
+             emit
+               (Ssa_stmt.For
+                  {
+                    lo = lo_v;
+                    hi = f.hi;
+                    step = 1L;
+                    inits = [ seed; !cur_eff ];
+                    results = [ sum; eff_out ];
+                    body =
+                      {
+                        Ssa_region.id =
+                          (let id, nx =
+                             Ssa_id.Region.Next.alloc t.Ssa_rewrite.next_region
+                           in
+                           t.Ssa_rewrite.next_region <- nx;
+                           id);
+                        params = [ iv'; acc'; eff' ];
+                        body = stmts @ [ instr ~results:[ next ] op ];
+                        yields = [ next; chain' ];
+                      };
+                  })
+           else
+             let cl = Ssa_clone.create t ~subst:[] in
+             emit
+               (Ssa_stmt.Ordered_sum
+                  {
+                    lo = lo_v;
+                    hi = f.hi;
+                    seed;
+                    token = !cur_eff;
+                    results = [ sum; eff_out ];
+                    body = Ssa_clone.region cl f.body;
+                  }));
           cur_eff := eff_out;
           sum
       in
-      let inner = add_scalar horizontal tail_sum in
+      let inner =
+        match horizontal with
+        | Some h -> add_scalar h tail_sum
+        | None -> List.fold_left add_scalar tail_sum lane_values
+      in
       let result = add_scalar f.seed inner in
       Ssa_rewrite.alias t ~from:(List.hd f.results) ~to_:result;
       Ssa_rewrite.alias t ~from:(List.nth f.results 1) ~to_:!cur_eff;
@@ -509,7 +599,7 @@ let under_vector_loops (p : Ssa_program.t) =
   region ~under:false p.Ssa_program.entry;
   inside
 
-let program ~target (p : Ssa_program.t) =
+let program ?(fuse = false) ~target (p : Ssa_program.t) =
   let info = survey p in
   let inside = under_vector_loops p in
   let decisions = ref [] in
@@ -534,7 +624,7 @@ let program ~target (p : Ssa_program.t) =
           decisions :=
             { Decision.loop = body.Ssa_region.id; trips; outcome } :: !decisions
         in
-        match Err.payload (schedule ~target info t s) with
+        match Err.payload (schedule ~fuse ~target info t s) with
         | Ok (parts, stmts) ->
             Ssa_rewrite.mark_changed t;
             decide

@@ -52,6 +52,13 @@ module Registers = struct
     | Single -> "single"
 
   let bytes = function Grouped -> 64L | Grouped8 -> 128L | Single -> 16L
+
+  (* the preference order a kernel tries; [Grouped] first only where it
+     reassociates more sums *)
+  let auto ~reassociated =
+    if reassociated Grouped > reassociated Grouped8 then
+      [ Grouped; Grouped8; Single ]
+    else [ Grouped8; Grouped; Single ]
 end
 
 type published = {

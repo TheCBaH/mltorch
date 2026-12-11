@@ -100,14 +100,13 @@ type tanh_stats = {
   not_odd : int;
   over_one : int;
   unsaturated : int;
-  nan_lost : int;
+  nan_not_one : int;
   abs : float;
   drop : float;
 }
 
-let tanh_stats bits =
-  let f = F32_math.Value.tanh_approx in
-  let clamp = F32_math.tanh_approx_clamp in
+let tanh_stats ?(f = F32_math.Value.tanh_approx)
+    ?(clamp = F32_math.tanh_approx_clamp) ?(top = 1.) bits =
   let step (s, prev) b =
     let x = Int32.float_of_bits b in
     let r = f x in
@@ -117,7 +116,7 @@ let tanh_stats bits =
         {
           s with
           inputs = s.inputs + 1;
-          nan_lost = s.nan_lost + bad (not (Float.is_nan r));
+          nan_not_one = s.nan_not_one + bad (r <> 1.);
         }
       else
         {
@@ -130,7 +129,7 @@ let tanh_stats bits =
                    (Int32.equal
                       (Int32.bits_of_float (f (-.x)))
                       (Int32.logxor (Int32.bits_of_float r) Int32.min_int)));
-          over_one = s.over_one + bad (not (Float.abs r <= 1.));
+          over_one = s.over_one + bad (not (Float.abs r <= top));
           unsaturated =
             s.unsaturated + bad (Float.abs x >= clamp && Float.abs r <> 1.);
           abs = Float.max s.abs (Float.abs (r -. Stdlib.tanh x));
@@ -149,7 +148,7 @@ let tanh_stats bits =
            not_odd = 0;
            over_one = 0;
            unsaturated = 0;
-           nan_lost = 0;
+           nan_not_one = 0;
            abs = 0.;
            drop = 0.;
          },
@@ -166,9 +165,10 @@ let around x n =
 let%expect_test "tanh_approx: sampled checks within the frozen bounds" =
   let show name s =
     Fmt.pr
-      "%-18s %8d inputs; not odd %d, |r| > 1 %d, unsaturated %d, NaN lost %d; \
+      "%-18s %8d inputs; not odd %d, |r| > 1 %d, unsaturated %d, NaN not 1 %d; \
        max abs error %.4g, largest decrease %.4g@."
-      name s.inputs s.not_odd s.over_one s.unsaturated s.nan_lost s.abs s.drop
+      name s.inputs s.not_odd s.over_one s.unsaturated s.nan_not_one s.abs
+      s.drop
   in
   show "every 4093rd"
     (tanh_stats
@@ -179,9 +179,9 @@ let%expect_test "tanh_approx: sampled checks within the frozen bounds" =
   show "near 2.74" (tanh_stats (around 0x1.5e3cc4p+1 200_000));
   [%expect
     {|
-    every 4093rd        1049345 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 7.403e-05, largest decrease 0
-    at the clamp         400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 5.827e-05, largest decrease 3.576e-07
-    near 2.74            400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN lost 0; max abs error 1.482e-05, largest decrease 4.172e-07 |}]
+    every 4093rd        1049345 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN not 1 0; max abs error 7.403e-05, largest decrease 0
+    at the clamp         400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN not 1 0; max abs error 5.827e-05, largest decrease 3.576e-07
+    near 2.74            400001 inputs; not odd 0, |r| > 1 0, unsaturated 0, NaN not 1 0; max abs error 1.482e-05, largest decrease 4.172e-07 |}]
 
 let%expect_test "tanh_approx: special values" =
   let clamp = F32_math.tanh_approx_clamp in
@@ -219,4 +219,68 @@ let%expect_test "tanh_approx: special values" =
     0x1.c363cbf21f28ap+127 -> 0x1p+0
     infinity -> 0x1p+0
     -infinity -> -0x1p+0
-    nan -> nan |}]
+    nan -> 0x1p+0 |}]
+
+(* ---- the coarse tanh ---------------------------------------------------------- *)
+
+(* [tanh_coarse] the same way: its error and decrease within the bounds the
+   full sweep enforces, and nothing above one unit past 1 *)
+let%expect_test "tanh_coarse: sampled checks within the frozen bounds" =
+  let stats =
+    tanh_stats ~f:F32_math.Value.tanh_coarse ~clamp:F32_math.tanh_coarse_clamp
+      ~top:0x1.000002p+0
+  in
+  let show name s =
+    Fmt.pr
+      "%-18s %8d inputs; not odd %d, |r| > 1 + 2^-23 %d, unsaturated %d, NaN \
+       not 1 %d; max abs error %.4g, largest decrease %.4g@."
+      name s.inputs s.not_odd s.over_one s.unsaturated s.nan_not_one s.abs
+      s.drop
+  in
+  show "every 4093rd"
+    (stats
+       (Seq.map
+          (fun i -> Int32.of_int (i * 4093))
+          (Seq.init ((0x1_0000_0000 / 4093) + 1) Fun.id)));
+  show "at the clamp" (stats (around F32_math.tanh_coarse_clamp 200_000));
+  show "near 1.566" (stats (around 0x1.90f7bp+0 200_000));
+  [%expect
+    {|
+    every 4093rd        1049345 inputs; not odd 0, |r| > 1 + 2^-23 0, unsaturated 0, NaN not 1 0; max abs error 0.02352, largest decrease 1.788e-07
+    at the clamp         400001 inputs; not odd 0, |r| > 1 + 2^-23 0, unsaturated 0, NaN not 1 0; max abs error 0.005438, largest decrease 1.788e-07
+    near 1.566           400001 inputs; not odd 0, |r| > 1 + 2^-23 0, unsaturated 0, NaN not 1 0; max abs error 0.02352, largest decrease 1.788e-07 |}]
+
+let%expect_test "tanh_coarse: special values" =
+  List.iter
+    (fun x ->
+      let y = F32_math.Value.tanh_coarse x in
+      Fmt.pr "%h -> %s@." x
+        (if Float.is_nan y then "nan" else Printf.sprintf "%h" y))
+    [
+      0.;
+      -0.;
+      Int32.float_of_bits 1l;
+      0.5;
+      -1.;
+      0x1.fffffep+1;
+      3.;
+      -3.;
+      9.;
+      infinity;
+      neg_infinity;
+      nan;
+    ];
+  [%expect
+    {|
+    0x0p+0 -> 0x0p+0
+    -0x0p+0 -> -0x0p+0
+    0x1p-149 -> 0x1p-149
+    0x1p-1 -> 0x1.dcfddp-2
+    -0x1p+0 -> -0x1.8e38e4p-1
+    0x1.fffffep+1 -> 0x1p+0
+    0x1.8p+1 -> 0x1p+0
+    -0x1.8p+1 -> -0x1p+0
+    0x1.2p+3 -> 0x1p+0
+    infinity -> 0x1p+0
+    -infinity -> -0x1p+0
+    nan -> 0x1p+0 |}]

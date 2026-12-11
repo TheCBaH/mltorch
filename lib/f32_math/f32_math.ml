@@ -68,6 +68,7 @@ let add_odd32 a b =
   else to_odd32 (add_to_odd a b)
 
 let tanh_approx_clamp = 0x1.4e317p+2
+let tanh_coarse_clamp = 3.
 
 module type OPS = sig
   type t
@@ -91,6 +92,7 @@ module type FNS = sig
   val log : t -> t
   val sin : t -> t
   val tanh_approx : t -> t
+  val tanh_coarse : t -> t
 end
 
 module type FAST = sig
@@ -349,11 +351,24 @@ struct
   let tanh_approx y =
     let y = share y in
     let hi = c tanh_approx_clamp and lo = c (-.tanh_approx_clamp) in
-    let yc = share (select_lt y lo lo (select_lt hi y hi y)) in
+    (* minimumNumber then maximumNumber against the bounds, the NaN-quiet
+       orientation: a NaN takes the upper bound, so a target's own [fmin]
+       and [fmax] against a constant are these selects exactly *)
+    let upper = share (select_lt y hi y hi) in
+    let yc = share (select_lt lo upper upper lo) in
     let s = share (mul yc yc) in
     let p = horner [ 0x1.573564p-11; 0x1.a1c574p-4; 1. ] s in
     let q = horner [ 0x1.9f4d8cp-7; 0x1.bd7da8p-2; 1. ] s in
     div (mul yc p) q
+
+  let tanh_coarse y =
+    let y = share y in
+    let hi = c tanh_coarse_clamp and lo = c (-.tanh_coarse_clamp) in
+    (* the clamp of [tanh_approx], at [+-3] *)
+    let upper = share (select_lt y hi y hi) in
+    let yc = share (select_lt lo upper upper lo) in
+    let s = share (mul yc yc) in
+    div (mul yc (add s (c 27.))) (add (mul s (c 9.)) (c 27.))
 end
 
 module Make (O : OPS) =
@@ -393,6 +408,7 @@ module Value = struct
   let log = arg M.log
   let sin = arg M.sin
   let tanh_approx = arg M.tanh_approx
+  let tanh_coarse = arg M.tanh_coarse
 end
 
 (* [2^n] built from its bits: [n + 1.5 * 2^23 + 127] is exact and holds
@@ -419,4 +435,5 @@ module Value_fast = struct
   let log = arg M.log
   let sin = arg M.sin
   let tanh_approx = arg M.tanh_approx
+  let tanh_coarse = arg M.tanh_coarse
 end

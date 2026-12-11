@@ -64,10 +64,11 @@ val reassociation_permitted : t -> bool
     ({!Activation_policy}). [Approximate] is admitted only with a policy under
     which every kernel is binary32 or a typed refusal ([Fp32_ordered],
     [Fp32_contracted]): no kernel then computes the approximation in binary64,
-    which would be a different function again. *)
+    which would be a different function again. [Coarse] is admitted where
+    [Approximate] is. *)
 module Activation : sig
   (* @alphabetical *)
-  type t = Activation_policy.t = Approximate | Reference
+  type t = Activation_policy.t = Approximate | Coarse | Reference
 
   val all : t list
   val name : t -> string

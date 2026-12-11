@@ -111,6 +111,36 @@ let attempt ~policy ~elements ~(target : Ssa_target.t) info t
         in
         let tail_stmts =
           if not tail then []
+          else if
+            (match target.Ssa_target.overlap_tail with
+              | Some least -> Int64.compare (Int64.sub hi_c full_hi) least >= 0
+              | None -> false)
+            && (not (has_loop f.body))
+            && not (reads_written esc f.body.Ssa_region.body)
+          then
+            (* one more vector ending at the bound: the cells it shares with
+               the last full vector are computed again from the same inputs *)
+            let lo_v = Ssa_rewrite.fresh t (Ssa_type.Scalar Ssa_type.Index) in
+            let cl = Ssa_clone.create t ~subst:[] in
+            [
+              Ssa_stmt.Instr
+                {
+                  Ssa_instr.results = [ lo_v ];
+                  op =
+                    Ssa_op.Const
+                      (Ssa_const.Index (Int64.sub hi_c (Int64.of_int width)));
+                  token = None;
+                  origin = Ssa_origin.Unknown;
+                };
+              Ssa_stmt.For
+                {
+                  f with
+                  lo = lo_v;
+                  step = Int64.of_int width;
+                  inits = [ eff_v ];
+                  body = Ssa_clone.region cl { f.body with Ssa_region.body };
+                };
+            ]
           else
             let cl = Ssa_clone.create t ~subst:[] in
             [

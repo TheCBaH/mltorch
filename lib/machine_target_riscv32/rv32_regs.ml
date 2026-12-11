@@ -83,6 +83,9 @@ let pool = function
 
 let allocatable = pool
 
+(* every transfer cycle through the cycle scratch register *)
+let cycle_in_frame _ ~bits:_ = false
+
 (* The pool of the grouped (LMUL 4) vector choice: sixteen-lane values in
    aligned groups of four as well as four-lane ones in single registers. A
    group's copy and cycle scratch are groups too, v24-v27 and v28-v31, so
@@ -116,15 +119,18 @@ module Grouped = struct
   let allocatable = function
     | Mir_target.Bank.Vector -> Num_seq.range 0 4 @ Num_seq.range 7 23
     | b -> pool b
+
+  let cycle_in_frame = cycle_in_frame
 end
 
 (* The pool of the eight-register choice (LMUL 8): thirty-two-lane values in
-   the aligned groups v8-v15 and v16-v23, nothing else. A group's copy scratch
-   is v24-v31 and its cycle scratch v0-v7, which the forms also take for v0 in
-   passing (within one instruction, never across a transfer), so two groups
-   are allocatable: two live vectors without a spill, enough for an
-   elementwise add. A route on this pool admits no vector of another width,
-   whose single-register scratch would share v0-v7 with a transfer's cycle. *)
+   the aligned groups v8-v15, v16-v23 and v0-v7, the last preferred least: a
+   form that uses v0 in passing clobbers it, so a value live across one is
+   kept out of that group. A group's copy scratch (a slot to a slot) is
+   v24-v31; a transfer's cycle of groups is broken through a frame slot, not
+   a fourth group kept out of the pool, so three groups are allocatable: a
+   bfloat16 add's two widened operands and its result without a spill. A
+   route on this pool admits no vector of another width. *)
 module Grouped8 = struct
   let view = view
   let use_scratch = use_scratch
@@ -150,6 +156,11 @@ module Grouped8 = struct
   let results = results
 
   let allocatable = function
-    | Mir_target.Bank.Vector -> Num_seq.range 8 23
+    | Mir_target.Bank.Vector -> Num_seq.range 8 23 @ Num_seq.range 0 7
     | b -> pool b
+
+  let cycle_in_frame bank ~(bits : Mir_target.Bits.t) =
+    match (bank, (bits :> int)) with
+    | Mir_target.Bank.Vector, 1024 -> true
+    | _ -> false
 end

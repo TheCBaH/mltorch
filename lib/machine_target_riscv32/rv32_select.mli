@@ -41,6 +41,9 @@ module Mutation : sig
     | Dropped_carry  (** an i64 addition's carry into the high word dropped *)
     | Missing_failure_word
         (** the last word a record's kind defines not stored *)
+    | Nan_clamp
+        (** a clamp that keeps a NaN ([select (y < c) c y]) selected as
+            [vfmax]/[vfmin], which return the constant *)
     | Number_max  (** IEEE maximum selected as [fmax.s] (maximumNumber) alone *)
     | Pruned_live  (** values only a terminator reads pruned as unread *)
     | Signed_compare  (** an i64 compare's low words compared as signed *)

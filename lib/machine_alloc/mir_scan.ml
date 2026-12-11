@@ -17,6 +17,12 @@ module type POOL = sig
 
   val allocatable : Mir_target.Bank.t -> Mir_target.Reg_num.t list
   (** the registers allocation may assign, in preference order *)
+
+  val cycle_in_frame : Mir_target.Bank.t -> bits:Mir_target.Bits.t -> bool
+  (** whether a transfer's cycle of values of this shape is broken through a
+      frame slot of their size instead of [cycle_scratch], so that register is
+      allocatable: a store and a reload where a cycle occurs, no register kept
+      out of the pool for one *)
 end
 
 (* Fault injection for the evidence suite: one deliberate allocation defect

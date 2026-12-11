@@ -102,3 +102,6 @@ let allocatable = function
   | Mir_target.Bank.Fpr -> Num_seq.range 0 11 @ Num_seq.range 14 15
   | Mir_target.Bank.Control | Mir_target.Bank.Flags | Mir_target.Bank.Vector ->
       []
+
+(* every transfer cycle through the cycle scratch register *)
+let cycle_in_frame _ ~bits:_ = false

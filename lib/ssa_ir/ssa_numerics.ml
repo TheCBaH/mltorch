@@ -51,10 +51,15 @@ let reassociation_permitted = function
   | Simd_fp32_relaxed -> true
 
 module Activation = struct
-  type t = Approximate | Reference
+  type t = Approximate | Coarse | Reference
 
-  let all = [ Approximate; Reference ]
-  let name = function Approximate -> "approx" | Reference -> "reference"
+  let all = [ Approximate; Coarse; Reference ]
+
+  let name = function
+    | Approximate -> "approx"
+    | Coarse -> "coarse"
+    | Reference -> "reference"
+
   let of_name s = List.find_opt (fun a -> String.equal (name a) s) all
 end
 
@@ -72,11 +77,12 @@ let check_activation p a =
   | _, Activation.Reference | (Fp32_contracted | Fp32_ordered), _ ->
       Err.return a
   | ( (Reference_f64 | Simd_fp32_ordered | Simd_fp32_relaxed),
-      Activation.Approximate ) ->
+      (Activation.Approximate | Activation.Coarse) ) ->
       Err.fail (`Unsupported_activation (p, a))
 
 let activation_suffix = function
-  | Activation.Approximate -> " act=" ^ Activation.name Activation.Approximate
+  | (Activation.Approximate | Activation.Coarse) as a ->
+      " act=" ^ Activation.name a
   | Activation.Reference -> ""
 
 let identity ?(activation = Activation.Reference) p =

@@ -1,5 +1,10 @@
-type t = Approximate | Reference
+type t = Approximate | Coarse | Reference
 
-let all = [ Approximate; Reference ]
-let name = function Approximate -> "approx" | Reference -> "reference"
+let all = [ Approximate; Coarse; Reference ]
+
+let name = function
+  | Approximate -> "approx"
+  | Coarse -> "coarse"
+  | Reference -> "reference"
+
 let of_name s = List.find_opt (fun a -> String.equal (name a) s) all

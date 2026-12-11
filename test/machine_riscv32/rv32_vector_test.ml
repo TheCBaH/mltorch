@@ -44,6 +44,15 @@ let cases () =
       ( "x == 0 ? 0 : 1",
         Expr.Value.(
           select (Expr.Bool.value_eq x (const 0.)) (const 0.) (const 1.)) );
+      (* clamps: minimumNumber and maximumNumber against a constant, then the
+         orientation that keeps a NaN *)
+      ( "x < 1 ? x : 1",
+        Expr.Value.(select (Expr.Bool.value_lt x (const 1.)) x (const 1.)) );
+      ( "-1 < x ? x : -1",
+        Expr.Value.(select (Expr.Bool.value_lt (const (-1.)) x) x (const (-1.)))
+      );
+      ( "x < 1 ? 1 : x",
+        Expr.Value.(select (Expr.Bool.value_lt x (const 1.)) (const 1.) x) );
     ]
   @ List.map
       (fun (m, k, n) ->
@@ -76,6 +85,12 @@ let%expect_test "vector kernels, every stage" =
     x < 0 ? -x : x / 3, w=37: ok
     x == 0 ? 0 : 1, w=16: ok
     x == 0 ? 0 : 1, w=37: ok
+    x < 1 ? x : 1, w=16: ok
+    x < 1 ? x : 1, w=37: ok
+    -1 < x ? x : -1, w=16: ok
+    -1 < x ? x : -1, w=37: ok
+    x < 1 ? 1 : x, w=16: ok
+    x < 1 ? 1 : x, w=37: ok
     2x3x16: ok
     3x5x17: ok
     5x7x33: ok
@@ -91,6 +106,12 @@ let%expect_test "vector kernels, every stage" =
     x < 0 ? -x : x / 3, w=37: ok
     x == 0 ? 0 : 1, w=16: ok
     x == 0 ? 0 : 1, w=37: ok
+    x < 1 ? x : 1, w=16: ok
+    x < 1 ? x : 1, w=37: ok
+    -1 < x ? x : -1, w=16: ok
+    -1 < x ? x : -1, w=37: ok
+    x < 1 ? 1 : x, w=16: ok
+    x < 1 ? 1 : x, w=37: ok
     2x3x16: ok
     3x5x17: ok
     5x7x33: ok
@@ -106,6 +127,12 @@ let%expect_test "vector kernels, every stage" =
     x < 0 ? -x : x / 3, w=37: ok
     x == 0 ? 0 : 1, w=16: ok
     x == 0 ? 0 : 1, w=37: ok
+    x < 1 ? x : 1, w=16: ok
+    x < 1 ? x : 1, w=37: ok
+    -1 < x ? x : -1, w=16: ok
+    -1 < x ? x : -1, w=37: ok
+    x < 1 ? 1 : x, w=16: ok
+    x < 1 ? 1 : x, w=37: ok
     2x3x16: ok
     3x5x17: ok
     5x7x33: ok |}]
@@ -134,7 +161,7 @@ let vector_forms kernel ~bind =
             Machine_target_riscv32.Rv32_stage.Sel.Verified.selected
               res.Sel.selected
           in
-          let n = ref 0 and all = ref 0 in
+          let n = ref 0 and all = ref 0 and clamps = ref 0 in
           List.iter
             (fun (f : (_, _) Machine_ir.Mir_func.t) ->
               List.iter
@@ -145,6 +172,14 @@ let vector_forms kernel ~bind =
                       | Machine_ir.Mir_sel.Op.Machine op -> (
                           incr all;
                           match op with
+                          | Machine_target_riscv32.Rv32_op.Vec
+                              (Machine_target_riscv32.Rv32_vop.Vfbin
+                                 ( ( Machine_target_riscv32.Rv32_kind.Fop.Max
+                                   | Machine_target_riscv32.Rv32_kind.Fop.Min ),
+                                   _,
+                                   _ )) ->
+                              incr n;
+                              incr clamps
                           | Machine_target_riscv32.Rv32_op.Vec _ -> incr n
                           | _ -> ())
                       | _ -> ())
@@ -152,7 +187,8 @@ let vector_forms kernel ~bind =
                 f.Machine_ir.Mir_func.blocks)
             s.Machine_target_riscv32.Rv32_stage.Sel.program
               .Machine_ir.Mir_program.funcs;
-          Fmt.str "%d of %d forms vector; features [%s]" !n !all
+          Fmt.str "%d of %d forms vector%s; features [%s]" !n !all
+            (if !clamps > 0 then Fmt.str " (%d vfmin/vfmax)" !clamps else "")
             (String.concat ", "
                (List.map Machine_ir.Mir_target.Feature.name
                   s.Machine_target_riscv32.Rv32_stage.Sel.features)))
@@ -164,17 +200,23 @@ let%expect_test "the plans' vectors are Zve32f forms" =
   [%expect
     {|
     x / 3 - 1.5, w=16: 16 of 38 forms vector; features [zve32f]
-    x / 3 - 1.5, w=37: 16 of 52 forms vector; features [zve32f]
+    x / 3 - 1.5, w=37: 32 of 74 forms vector; features [zve32f]
     sqrt x, w=16: 12 of 30 forms vector; features [zve32f]
-    sqrt x, w=37: 12 of 43 forms vector; features [zve32f]
+    sqrt x, w=37: 24 of 62 forms vector; features [zve32f]
     x * x + x, w=16: 16 of 34 forms vector; features [zve32f]
-    x * x + x, w=37: 16 of 48 forms vector; features [zve32f]
+    x * x + x, w=37: 32 of 70 forms vector; features [zve32f]
     trunc x, w=16: 36 of 62 forms vector; features [zve32f]
-    trunc x, w=37: 36 of 82 forms vector; features [zve32f]
+    trunc x, w=37: 72 of 126 forms vector; features [zve32f]
     x < 0 ? -x : x / 3, w=16: 20 of 42 forms vector; features [zve32f]
-    x < 0 ? -x : x / 3, w=37: 20 of 58 forms vector; features [zve32f]
+    x < 0 ? -x : x / 3, w=37: 40 of 82 forms vector; features [zve32f]
     x == 0 ? 0 : 1, w=16: 16 of 38 forms vector; features [zve32f]
-    x == 0 ? 0 : 1, w=37: 16 of 52 forms vector; features [zve32f]
+    x == 0 ? 0 : 1, w=37: 28 of 70 forms vector; features [zve32f]
+    x < 1 ? x : 1, w=16: 12 of 32 forms vector (4 vfmin/vfmax); features [zve32f]
+    x < 1 ? x : 1, w=37: 24 of 64 forms vector (8 vfmin/vfmax); features [zve32f]
+    -1 < x ? x : -1, w=16: 12 of 32 forms vector (4 vfmin/vfmax); features [zve32f]
+    -1 < x ? x : -1, w=37: 24 of 64 forms vector (8 vfmin/vfmax); features [zve32f]
+    x < 1 ? 1 : x, w=16: 12 of 32 forms vector; features [zve32f]
+    x < 1 ? 1 : x, w=37: 24 of 64 forms vector; features [zve32f]
     2x3x16: 32 of 74 forms vector; features [zve32f]
     3x5x17: 20 of 75 forms vector; features [zve32f]
     5x7x33: 20 of 75 forms vector; features [zve32f] |}]
@@ -186,11 +228,17 @@ let%expect_test "vector selection mutations are caught" =
       let _, k, bind = find case in
       Fmt.pr "%s: " case;
       show ~mutation k ~bind)
-    Sel.Mutation.[ ("trunc x, w=37", Unguarded_trunc); ("5x7x33", Contract) ];
+    Sel.Mutation.
+      [
+        ("trunc x, w=37", Unguarded_trunc);
+        ("5x7x33", Contract);
+        ("x < 1 ? 1 : x, w=37", Nan_clamp);
+      ];
   [%expect
     {|
     trunc x, w=37: ok DISAGREE generic vs riscv32: output t1[0]: nan:f32 vs 0x1p+31:f32; oracle vs riscv32: output t1[0]: nan:f32 vs 0x1p+31:f32
-    5x7x33: ok DISAGREE generic vs riscv32: output t2[32]: -0x1.0046dcp+4:f32 vs -0x1.0046dep+4:f32; oracle vs riscv32: output t2[32]: -0x1.0046dcp+4:f32 vs -0x1.0046dep+4:f32 |}]
+    5x7x33: ok DISAGREE generic vs riscv32: output t2[32]: -0x1.0046dcp+4:f32 vs -0x1.0046dep+4:f32; oracle vs riscv32: output t2[32]: -0x1.0046dcp+4:f32 vs -0x1.0046dep+4:f32
+    x < 1 ? 1 : x, w=37: ok DISAGREE generic vs riscv32: output t1[0]: nan:f32 vs 0x1p+0:f32; oracle vs riscv32: output t1[0]: nan:f32 vs 0x1p+0:f32 |}]
 
 (* Dequantization and binary16/bfloat16 as integer lanes: the integer loads,
    extensions and lane shifts the plan's decodes make. *)

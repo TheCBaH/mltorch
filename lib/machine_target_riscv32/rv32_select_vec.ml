@@ -214,6 +214,9 @@ let vector st (i : Mir_op.t Mir_instr.t) =
              u a,
              u b ))
   | Mir_op.Pnot a -> def (V.Vnot (u a))
+  | Mir_op.Select _ when Hashtbl.mem st.number_clamps (key (r ())) ->
+      let o, y, c = Hashtbl.find st.number_clamps (key (r ())) in
+      def (V.Vfbin (o, u y, lane_or_scalar c))
   | Mir_op.Select (m, a, b) when Option.is_some (fused_compare m) ->
       let cmp, x, y = Option.get (fused_compare m) in
       def

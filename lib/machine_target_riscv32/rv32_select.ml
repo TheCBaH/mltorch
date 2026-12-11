@@ -17,12 +17,18 @@ let instr st (i : Mir_op.t Mir_instr.t) =
   let result_key =
     match i.Mir_instr.results with [ r ] -> Some r.Mir_value.id | _ -> None
   in
-  (* a lane tree's instructions carry its mark *)
+  (* a lane tree's or chain's instructions carry its mark *)
   let mark =
     Option.bind result_key (fun k ->
         match Hashtbl.find_opt st.pair_roots k with
         | Some (_, m) -> Some m
-        | None -> Hashtbl.find_opt st.pair_members k)
+        | None -> (
+            match Hashtbl.find_opt st.pair_members k with
+            | Some m -> Some m
+            | None -> (
+                match Hashtbl.find_opt st.reductions k with
+                | Some (_, _, m) -> Some m
+                | None -> Hashtbl.find_opt st.reduced k)))
   in
   st.b.Mir_select.origin <-
     (match mark with
@@ -44,7 +50,7 @@ let instr st (i : Mir_op.t Mir_instr.t) =
     ->
       (* an add or an extract of a tree the form makes *)
       ()
-  | Some (seed, v), _ ->
+  | Some (seed, v, _), _ ->
       (* an ordered lane chain's last add: the chain as one reduction *)
       ignore
         (emit st
@@ -517,8 +523,9 @@ let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ?(register_bytes = 16L)
                 Err.Escape.throw esc (Refusal.Width t)
             | _ -> ())
           f.Mir_func.results;
-        let chains = ordered_chains f in
         let trees = pair_trees f in
+        let chains = ordered_chains ~after:(fst trees) f in
+        let clamps = number_clamps ~mutation f in
         let st =
           {
             b = Mir_select.create f;
@@ -534,7 +541,8 @@ let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ?(register_bytes = 16L)
             int_slices = Mir_vsplit.widening_slices f;
             shift_counts = Mir_vsplit.shift_counts f;
             fused_compares = fused_compares f;
-            scalar_splats = scalar_splats f;
+            number_clamps = clamps;
+            scalar_splats = scalar_splats ~clamps f;
             narrowing_halves = Mir_vsplit.narrowing_halves f;
             reductions = fst chains;
             reduced = snd chains;

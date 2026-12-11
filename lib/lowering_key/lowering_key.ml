@@ -256,7 +256,8 @@ let numerics_segment = Option.map Numerics.name
 
 (* the reference activation is the default, so it is never written *)
 let activation_segment = function
-  | Activation.Approximate -> Some (Activation.name Activation.Approximate)
+  | (Activation.Approximate | Activation.Coarse) as a ->
+      Some (Activation.name a)
   | Activation.Reference -> None
 
 let loop_segments (s : Loop_spec.t) =

@@ -118,6 +118,8 @@ let%expect_test "spellings, normalisation and rejection" =
       "c:loop/fp32_ordered/approx";
       "c:loop/approx/fp32_ordered";
       "c:ssa/fp32_contracted/approx";
+      "c:loop/fp32_ordered/coarse";
+      "c:loop/coarse/approx";
       "wat:ssa/approx/planned/fp32_ordered";
       "loop:raw/approx";
       "c:loop/approx/approx";
@@ -154,6 +156,8 @@ let%expect_test "spellings, normalisation and rejection" =
     c:loop/fp32_ordered/approx         -> c:loop/fp32_ordered/approx
     c:loop/approx/fp32_ordered         -> c:loop/fp32_ordered/approx
     c:ssa/fp32_contracted/approx       -> c:ssa/fp32_contracted/approx
+    c:loop/fp32_ordered/coarse         -> c:loop/fp32_ordered/coarse
+    c:loop/coarse/approx               !! c: segment "approx" repeats an axis already given
     wat:ssa/approx/planned/fp32_ordered -> wat:ssa/fp32_ordered/approx
     loop:raw/approx                    -> loop:raw/approx
     c:loop/approx/approx               !! c: segment "approx" repeats an axis already given

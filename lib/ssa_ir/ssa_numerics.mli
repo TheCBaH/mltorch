@@ -69,7 +69,7 @@ val reassociation_permitted : t -> bool
     what an identity names. *)
 module Activation : sig
   (* @alphabetical *)
-  type t = Approximate | Reference
+  type t = Approximate | Coarse | Reference
 
   val all : t list
   val name : t -> string

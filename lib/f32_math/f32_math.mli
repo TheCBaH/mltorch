@@ -68,15 +68,34 @@ module type FNS = sig
       policy's tanh, never the reference's. Exhaustively over binary32: within
       [7.5e-5] of [tanh] (absolute and relative; [7.409e-5], about [2^-13.7],
       absolute), [tanh_approx (-y)] is [-(tanh_approx y)] bit for bit ([-0] for
-      [-0]), [|tanh_approx y| <= 1] with exactly [+-1] from the clamp on, a NaN
-      for a NaN. It is not monotone: between consecutive binary32 inputs it may
-      decrease by up to [4.2e-7] (seven units in the last place below 1), the
-      rounding of its numerator and denominator. *)
+      [-0]), [|tanh_approx y| <= 1] with exactly [+-1] from the clamp on, and
+      [1] for a NaN: the clamp is minimumNumber then maximumNumber (a NaN takes
+      the upper bound), so RISC-V's [vfmin.vf]/[vfmax.vf] are it exactly. Tanh
+      GELU is unchanged by that choice: its NaN comes from its outer factor. It
+      is not monotone: between consecutive binary32 inputs it may decrease by up
+      to [4.2e-7] (seven units in the last place below 1), the rounding of its
+      numerator and denominator. *)
+
+  val tanh_coarse : t -> t
+  (** A coarse approximation of [tanh]: the [3/2] Padé form
+      [y (27 + y^2) / (27 + 9 y^2)] after [tanh_approx]'s clamp at [+-3],
+      operation for operation as Coral's released Gemma GELU kernel computes it,
+      no fused operation. The coarse-activation policy's tanh: a different
+      function, not a faster equivalent. Exhaustively over binary32: within
+      [0.0236] of [tanh] (absolute; [0.02352] near [1.566]), odd bit for bit,
+      [|tanh_coarse y| <= 1 + 2^-23] (the quotient rounds one unit above 1 just
+      below the clamp) with exactly [+-1] from the clamp on, and [1] for a NaN.
+      It is not monotone: between consecutive binary32 inputs it may decrease by
+      up to [2.4e-7]. *)
 end
 
 val tanh_approx_clamp : float
 (** [tanh_approx]'s clamp: the least binary32 [y] for which the rational returns
     exactly 1 in binary32. *)
+
+val tanh_coarse_clamp : float
+(** [tanh_coarse]'s clamp, [3]: the Padé form is exactly 1 there, since
+    [f y - 1 = (y - 3)^3 / (27 + 9 y^2)]. *)
 
 (** The reference sequences. *)
 module Make (O : OPS) : FNS with type t := O.t

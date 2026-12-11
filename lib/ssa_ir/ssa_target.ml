@@ -102,6 +102,9 @@ type t = {
   fma : bool;
   relaxed_madd : bool;
   row_block : Ssa_blocking.Rows.t;
+  fuse_reductions : bool;
+  ordered_lane_combine : bool;
+  overlap_tail : int64 option;
   row_tail : bool;
   unroll : Ssa_blocking.Unroll.t;
   support : Op.t -> support;
@@ -152,7 +155,8 @@ let expansion_overhead = 1.
    scalar binary64 on a dense matvec and sixteen 2.9x (see the fp32 design
    record). *)
 let rec make ?(inner_loops = fun _ -> true) ?(point_uniform = false)
-    ?(fma = false) ?(relaxed_madd = false)
+    ?(fma = false) ?(fuse_reductions = false) ?(ordered_lane_combine = false)
+    ?(relaxed_madd = false) ?overlap_tail
     ?(row_block = Ssa_blocking.Rows.of_int 1) ?(row_tail = false)
     ?(unroll = Ssa_blocking.Unroll.of_int 1) ~name ~vector_bits ~f64_lanes
     ~f32_lanes ~native ~native_cost precision =
@@ -182,6 +186,9 @@ let rec make ?(inner_loops = fun _ -> true) ?(point_uniform = false)
     point_uniform;
     fma;
     relaxed_madd;
+    fuse_reductions;
+    ordered_lane_combine;
+    overlap_tail;
     row_block;
     row_tail;
     unroll;
@@ -189,7 +196,8 @@ let rec make ?(inner_loops = fun _ -> true) ?(point_uniform = false)
     cost;
     at =
       (fun p ->
-        make ~inner_loops ~point_uniform ~fma ~relaxed_madd ~row_block ~row_tail
+        make ~inner_loops ~point_uniform ~fma ~fuse_reductions
+          ~ordered_lane_combine ~relaxed_madd ?overlap_tail ~row_block ~row_tail
           ~unroll
           ~name:
             (match precision with
@@ -311,7 +319,8 @@ let zve32f ~f32_lanes ~unroll ~name =
        ~inner_loops:(function
          | Ssa_numerics.Precision.F32 -> true
          | Ssa_numerics.Precision.F64 -> false)
-       ~fma:true
+       ~fma:true ~fuse_reductions:true ~ordered_lane_combine:true
+       ~overlap_tail:(Int64.of_int (f32_lanes / 8))
        ~row_block:(Ssa_blocking.Rows.of_int 2)
        ~unroll ~name ~vector_bits ~f64_lanes:4 ~f32_lanes ~native ~native_cost
        Ssa_numerics.Precision.F64)
@@ -337,6 +346,9 @@ let rec scalar =
     point_uniform = false;
     fma = false;
     relaxed_madd = false;
+    fuse_reductions = false;
+    ordered_lane_combine = false;
+    overlap_tail = None;
     row_block = Ssa_blocking.Rows.of_int 1;
     row_tail = false;
     unroll = Ssa_blocking.Unroll.of_int 1;

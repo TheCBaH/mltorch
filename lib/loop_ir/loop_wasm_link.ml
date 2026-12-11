@@ -94,7 +94,8 @@ let numerics_line ~numerics ~activation ~precisions =
          else "none")
       ^
       match activation with
-      | Loop_numerics.Activation.Approximate ->
+      | Loop_numerics.Activation.Approximate | Loop_numerics.Activation.Coarse
+        ->
           " act=" ^ Loop_numerics.Activation.name activation
       | Loop_numerics.Activation.Reference -> "")
 

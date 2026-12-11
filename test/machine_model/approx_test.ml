@@ -69,6 +69,54 @@ let%expect_test "a policy that does not compute in binary32 refuses it" =
     representation, approx: refused: invocation 0 (n0): the reference_f64 policy does not run the approx activation: it is admitted only where every kernel is binary32; invocation 1 (n1): the reference_f64 policy does not run the approx activation: it is admitted only where every kernel is binary32
     simd_fp32_relaxed, approx: refused: invocation 0 (n0): the simd_fp32_relaxed policy does not run the approx activation: it is admitted only where every kernel is binary32; invocation 1 (n1): the simd_fp32_relaxed policy does not run the approx activation: it is admitted only where every kernel is binary32 |}]
 
+(* The coarse activation the same way: bitwise its own hand-written oracle
+   under both binary32 policies, and not the approximate activation's. *)
+let%expect_test "the coarse activation: bitwise its own oracle" =
+  List.iter
+    (fun (policy, pipeline) ->
+      List.iter
+        (fun (target_name, target) ->
+          List.iter
+            (fun (name, g) ->
+              A.check ~activation:Activation_policy.Coarse
+                ~oracle:A.coarse_oracle ~pipeline:(pipeline target)
+                (Fmt.str "%s, %s, %s" name policy target_name, g))
+            A.fixtures)
+        [
+          ("scalar", Ssa_ir.Ssa_target.scalar);
+          ("neon128", Ssa_ir.Ssa_target.neon128);
+        ])
+    [ ("fp32_ordered", ordered); ("fp32_contracted", contracted) ];
+  List.iter
+    (fun (name, g) ->
+      A.check ~activation:Activation_policy.Coarse
+        ~pipeline:(ordered Ssa_ir.Ssa_target.scalar)
+        (name ^ ", against the approximate oracle", g))
+    A.fixtures;
+  A.check ~activation:Activation_policy.Coarse
+    ~pipeline:
+      (A.pipeline Ssa_ir.Ssa_numerics.Simd_fp32_relaxed
+         Ssa_ir.Ssa_target.neon128)
+    ("simd_fp32_relaxed", List.hd A.fixtures |> snd);
+  [%expect
+    {|
+    tanh gelu mul 2x160, fp32_ordered, scalar, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_ordered, scalar, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_ordered, scalar, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, fp32_ordered, neon128, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_ordered, neon128, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_ordered, neon128, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, fp32_contracted, scalar, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_contracted, scalar, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_contracted, scalar, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, fp32_contracted, neon128, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, fp32_contracted, neon128, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, fp32_contracted, neon128, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, against the approximate oracle, coarse (2 invocations): DIFFERS
+    tanh gelu mul 1x67, against the approximate oracle, coarse (2 invocations): DIFFERS
+    tanh gelu mul 1x33, against the approximate oracle, coarse (2 invocations): DIFFERS
+    simd_fp32_relaxed, coarse: refused: invocation 0 (n0): the simd_fp32_relaxed policy does not run the coarse activation: it is admitted only where every kernel is binary32; invocation 1 (n1): the simd_fp32_relaxed policy does not run the coarse activation: it is admitted only where every kernel is binary32 |}]
+
 let%expect_test "graphs without a tanh GELU: the same Loop programs" =
   List.iter
     (fun (name, g) ->
@@ -94,7 +142,7 @@ let%expect_test "graphs without a tanh GELU: the same Loop programs" =
     chain: identical
     tanh gelu mul: differs |}]
 
-(* How far the approximate activation moves tanh GELU from the reference one,
+(* How far the approximate and the coarse activation move tanh GELU from the reference one,
    both binary32 (the bundle oracle over each bundle), on inputs past the
    clamp: the output is GELU times the second input (|up| <= 12). *)
 let%expect_test "distance from the reference activation" =
@@ -109,28 +157,35 @@ let%expect_test "distance from the reference activation" =
       let run activation =
         T.expected T.Fp32 g (T.bundle ~activation g) ~constants:[] ~inputs
       in
-      let approx = run Activation_policy.Approximate
-      and reference = run Activation_policy.Reference in
-      let d =
-        Loop_ir.Loop_numeric_diff.compare ~atol:1e-5 ~rtol:0.
-          ~actual:
-            (Graph_ir.Tensor_id.Map.find
-               (List.hd g.Graph_ir.Graph.outputs)
-               approx)
-          ~reference:
-            (Graph_ir.Tensor_id.Map.find
-               (List.hd g.Graph_ir.Graph.outputs)
-               reference)
-      in
-      Fmt.pr "%s: %d cells, max abs %.3g, %d beyond 1e-5@." name
-        d.Loop_ir.Loop_numeric_diff.cells d.Loop_ir.Loop_numeric_diff.max_abs
-        d.Loop_ir.Loop_numeric_diff.failing)
+      let reference = run Activation_policy.Reference in
+      List.iter
+        (fun activation ->
+          let d =
+            Loop_ir.Loop_numeric_diff.compare ~atol:1e-5 ~rtol:0.
+              ~actual:
+                (Graph_ir.Tensor_id.Map.find
+                   (List.hd g.Graph_ir.Graph.outputs)
+                   (run activation))
+              ~reference:
+                (Graph_ir.Tensor_id.Map.find
+                   (List.hd g.Graph_ir.Graph.outputs)
+                   reference)
+          in
+          Fmt.pr "%s, %s: %d cells, max abs %.3g, %d beyond 1e-5@." name
+            (Activation_policy.name activation)
+            d.Loop_ir.Loop_numeric_diff.cells
+            d.Loop_ir.Loop_numeric_diff.max_abs
+            d.Loop_ir.Loop_numeric_diff.failing)
+        [ Activation_policy.Approximate; Activation_policy.Coarse ])
     A.fixtures;
   [%expect
     {|
-    tanh gelu mul 2x160: 320 cells, max abs 0.00132, 107 beyond 1e-5
-    tanh gelu mul 1x67: 67 cells, max abs 0.00128, 21 beyond 1e-5
-    tanh gelu mul 1x33: 33 cells, max abs 0.000835, 10 beyond 1e-5 |}]
+    tanh gelu mul 2x160, approx: 320 cells, max abs 0.00132, 107 beyond 1e-5
+    tanh gelu mul 2x160, coarse: 320 cells, max abs 0.243, 112 beyond 1e-5
+    tanh gelu mul 1x67, approx: 67 cells, max abs 0.00128, 21 beyond 1e-5
+    tanh gelu mul 1x67, coarse: 67 cells, max abs 0.243, 23 beyond 1e-5
+    tanh gelu mul 1x33, approx: 33 cells, max abs 0.000835, 10 beyond 1e-5
+    tanh gelu mul 1x33, coarse: 33 cells, max abs 0.243, 11 beyond 1e-5 |}]
 
 (* The production selection path from a key's spelling: the activation and
    the policy are read off the key, the bundle is built under the activation,
@@ -142,6 +197,7 @@ let%expect_test "from a key's spelling to a run" =
   let to_activation = function
     | Loop_ir.Loop_numerics.Activation.Approximate ->
         Activation_policy.Approximate
+    | Loop_ir.Loop_numerics.Activation.Coarse -> Activation_policy.Coarse
     | Loop_ir.Loop_numerics.Activation.Reference -> Activation_policy.Reference
   in
   let name, g = List.hd A.fixtures in

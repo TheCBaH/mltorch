@@ -32,6 +32,9 @@ module Mutation = struct
     | Contract
     | Dropped_carry
     | Missing_failure_word
+    | Nan_clamp
+        (** a clamp of the NaN-propagating orientation taken as [vfmin] or
+            [vfmax] too *)
     | Number_max
     | Pruned_live
     | Signed_compare
@@ -67,17 +70,25 @@ type st = {
       (** an ordered vector compare read only as the mask of one select in its
           block: its relation and operands, made by the select
           ({!fused_compares}) *)
+  number_clamps :
+    (Mir_id.Value.t, Rv32_kind.Fop.t * Mir_value.t * Mir_value.t) Hashtbl.t;
+      (** a select that is minimumNumber or maximumNumber of a vector and a
+          splat of a binary32 constant: the operation, the vector and the splat
+          ({!number_clamps}) *)
   scalar_splats : (Mir_id.Value.t, Mir_value.t) Hashtbl.t;
       (** a binary32 splat read only where a vector form takes a scalar: the
           scalar ({!scalar_splats}) *)
   narrowing_halves : (Mir_id.Value.t, Mir_value.t) Hashtbl.t;
       (** an [i16x4] truncation read only by a join into an [i16x8]: its
           [int32x4] source ({!Mir_vsplit.narrowing_halves}) *)
-  reductions : (Mir_id.Value.t, Mir_value.t * Mir_value.t) Hashtbl.t;
+  reductions :
+    (Mir_id.Value.t, Mir_value.t * Mir_value.t * Mir_origin.Mark.t) Hashtbl.t;
       (** the last add of a chain [acc + lane k] over every lane of one vector
-          in lane order: its seed and the vector, one [vfredosum.vs] *)
-  reduced : (Mir_id.Value.t, unit) Hashtbl.t;
-      (** the chains' other adds and their extracts: made by the reduction *)
+          in lane order: its seed, the vector and its mark, one [vfredosum.vs]
+      *)
+  reduced : (Mir_id.Value.t, Mir_origin.Mark.t) Hashtbl.t;
+      (** the chains' other adds and their extracts, made by the reduction, with
+          their chain's mark *)
   pair_roots : (Mir_id.Value.t, Mir_value.t * Mir_origin.Mark.t) Hashtbl.t;
       (** the last add of an adjacent-pair lane tree ({!pair_trees}): its vector
           and mark *)
@@ -88,8 +99,11 @@ type st = {
 (* The ordered lane chains of [f]: [acc = acc + vextract(k, v)] for k = 0 ..
    n - 1 of one binary32 vector, each step's sum and extract read only by the
    next step. A chain's last add, keyed by its result, gives the seed and the
-   vector; every other step and extract is listed as made by it. *)
-let ordered_chains (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
+   vector; every other step and extract is listed as made by it. Each chain
+   has a mark, its rank in [f]'s instruction order after the pair trees
+   [after] ({!pair_trees}), whose marks come first, so the two never share
+   one. *)
+let ordered_chains ~after (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
   let key (v : Mir_value.t) = v.Mir_value.id in
   let readers = Hashtbl.create 64 and defs = Hashtbl.create 64 in
   let read v =
@@ -145,12 +159,33 @@ let ordered_chains (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
               Hashtbl.replace finals r (seed, v);
               List.iter
                 (fun (p : Mir_value.t) ->
-                  if key p <> r then Hashtbl.replace made (key p) ())
+                  if key p <> r then Hashtbl.replace made (key p) r)
                 parts
           | None -> ())
       | _ -> ())
     defs;
-  (finals, made)
+  (* each chain's mark: its last add's rank among the chains, in order *)
+  let marks = Hashtbl.create 8 in
+  let _ =
+    List.fold_left
+      (fun rank (b : (Mir_op.t, Mir_terminator.t) Mir_block.t) ->
+        List.fold_left
+          (fun rank (i : Mir_op.t Mir_instr.t) ->
+            match i.Mir_instr.results with
+            | [ r ] when Hashtbl.mem finals (key r) ->
+                Hashtbl.replace marks (key r) (Mir_origin.Mark.of_int rank);
+                rank + 1
+            | _ -> rank)
+          rank b.Mir_block.body)
+      (Hashtbl.length after) f.Mir_func.blocks
+  in
+  let mark r = Hashtbl.find marks r in
+  ( Hashtbl.of_seq
+      (Seq.map
+         (fun (r, (seed, v)) -> (r, (seed, v, mark r)))
+         (Hashtbl.to_seq finals)),
+    Hashtbl.of_seq (Seq.map (fun (p, r) -> (p, mark r)) (Hashtbl.to_seq made))
+  )
 
 (* The adjacent-pair lane trees of [f]: binary32 adds over [vextract(k, v)]
    for k = 0 .. n - 1 of one vector of n lanes, n a power of two, neighbours
@@ -299,14 +334,80 @@ let float_loads (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
     f.Mir_func.blocks;
   fused
 
+(* The selects that clamp a vector against a binary32 constant that is not a
+   NaN, read through an ordered compare in the same block that nothing else
+   reads: [select (y < c) y c] is minimumNumber (y, c) and [select (c < y) y c]
+   maximumNumber (y, c), a NaN [y] taking [c] in both, as [vfmin.vf] and
+   [vfmax.vf] do. The other orientation keeps a NaN [y] and is a compare and
+   a merge. The key is the select's result. *)
+let number_clamps ~mutation (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
+  let defs = Hashtbl.create 256 and uses = Hashtbl.create 256 in
+  List.iter
+    (fun (b : (Mir_op.t, Mir_terminator.t) Mir_block.t) ->
+      List.iter
+        (fun (i : Mir_op.t Mir_instr.t) ->
+          (match i.Mir_instr.results with
+          | [ r ] -> Hashtbl.replace defs (key r) i.Mir_instr.op
+          | _ -> ());
+          List.iter
+            (fun v ->
+              Hashtbl.replace uses (key v)
+                (1 + Option.value ~default:0 (Hashtbl.find_opt uses (key v))))
+            (Mir_op.operands i.Mir_instr.op))
+        b.Mir_block.body;
+      List.iter
+        (fun v -> Hashtbl.replace uses (key v) 2)
+        (Mir_terminator.operands b.Mir_block.terminator))
+    f.Mir_func.blocks;
+  let constant_splat v =
+    match Hashtbl.find_opt defs (key v) with
+    | Some (Mir_op.Vsplat (_, s)) -> (
+        match Hashtbl.find_opt defs (key s) with
+        | Some (Mir_op.Const { Mir_const.ty = Mir_type.F32; bits }) ->
+            not
+              (Int64.equal (Int64.logand bits 0x7F80_0000L) 0x7F80_0000L
+              && not (Int64.equal (Int64.logand bits 0x7F_FFFFL) 0L))
+        | _ -> false)
+    | _ -> false
+  in
+  let same a b = Mir_id.Value.equal (key a) (key b) in
+  let clamps = Hashtbl.create 16 in
+  List.iter
+    (fun (b : (Mir_op.t, Mir_terminator.t) Mir_block.t) ->
+      let compares = Hashtbl.create 16 in
+      List.iter
+        (fun (i : Mir_op.t Mir_instr.t) ->
+          match (i.Mir_instr.op, i.Mir_instr.results) with
+          | ( Mir_op.Fcmp (Mir_op.Fcmp.Lt, x, y),
+              [ ({ Mir_value.ty = Mir_type.Mask _; _ } as r) ] ) ->
+              Hashtbl.replace compares (key r) (x, y)
+          | Mir_op.Select (m, t, e), [ r ]
+            when Hashtbl.find_opt uses (key m) = Some 1 -> (
+              let clamp o y c = Hashtbl.replace clamps (key r) (o, y, c) in
+              match Hashtbl.find_opt compares (key m) with
+              | Some (x, y) when constant_splat e && same x t && same y e ->
+                  clamp Rv32_kind.Fop.Min t e
+              | Some (x, y) when constant_splat e && same x e && same y t ->
+                  clamp Rv32_kind.Fop.Max t e
+              | Some (x, y)
+                when mutation = Some Mutation.Nan_clamp && constant_splat t ->
+                  (* [select (y < c) c y] and [select (c < y) c y] *)
+                  if same x e && same y t then clamp Rv32_kind.Fop.Max e t
+                  else if same x t && same y e then clamp Rv32_kind.Fop.Min e t
+              | _ -> ())
+          | _ -> ())
+        b.Mir_block.body)
+    f.Mir_func.blocks;
+  clamps
+
 (* The binary32 splats every use of which can read the scalar itself: one
    operand of an add, a division, a multiplication, a subtraction or an
    ordered compare whose other operand is not a splat too, or the [then] arm
-   of a select. Their forms take the scalar ([vfadd.vf], [vmflt.vf],
+   of a select, or the constant of a clamp ({!number_clamps}). Their forms take the scalar ([vfadd.vf], [vmflt.vf],
    [vfmerge.vfm], ...), so the splat is never made: a constant takes a
    floating-point register, not a vector group. The key is the splat, the
    value the scalar. *)
-let scalar_splats (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
+let scalar_splats ~clamps (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
   let splats = Hashtbl.create 64 and other = Hashtbl.create 256 in
   let body g =
     List.iter
@@ -329,7 +430,17 @@ let scalar_splats (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
       bar b)
   in
   body (fun (i : Mir_op.t Mir_instr.t) ->
+      let clamp =
+        match i.Mir_instr.results with
+        | [ r ] -> Hashtbl.find_opt clamps (key r)
+        | _ -> None
+      in
       match i.Mir_instr.op with
+      | Mir_op.Select (m, _, _) when Option.is_some clamp ->
+          (* the vector stays one; the constant is the form's scalar *)
+          let _, y, _ = Option.get clamp in
+          bar m;
+          bar y
       | Mir_op.Fbinary
           ( ( Mir_op.Fbinary.Add | Mir_op.Fbinary.Div | Mir_op.Fbinary.Mul
             | Mir_op.Fbinary.Sub ),

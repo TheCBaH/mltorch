@@ -14,7 +14,14 @@ let r32 = Ssa_const.round_f32
 
 (* The schedule of {!Ssa_vector_sum}, written out from its definition, over
    binary32 terms and binary32 adds. *)
-let scheduled_sum ~lanes ~parts ~seed (terms : float array) =
+let scheduled_sum ?fused ?(ordered_lanes = false) ~lanes ~parts ~seed
+    (terms : float array) =
+  (* fused: each term is the product of a pair, accumulated by one fma *)
+  let accumulate acc i =
+    match fused with
+    | Some (a, b) -> Ssa_numerics.fma32 a.(i) b.(i) acc
+    | None -> r32 (acc +. terms.(i))
+  in
   let n = Array.length terms in
   let full = n / lanes in
   let rounds = full / parts and extra = full mod parts in
@@ -24,14 +31,14 @@ let scheduled_sum ~lanes ~parts ~seed (terms : float array) =
     for j = 0 to parts - 1 do
       for k = 0 to lanes - 1 do
         acc.(j).(k) <-
-          r32 (acc.(j).(k) +. terms.((((round * parts) + j) * lanes) + k))
+          accumulate acc.(j).(k) ((((round * parts) + j) * lanes) + k)
       done
     done
   done;
   for e = 0 to extra - 1 do
     for k = 0 to lanes - 1 do
       acc.(e).(k) <-
-        r32 (acc.(e).(k) +. terms.((((rounds * parts) + e) * lanes) + k))
+        accumulate acc.(e).(k) ((((rounds * parts) + e) * lanes) + k)
     done
   done;
   let rec tree = function
@@ -47,12 +54,17 @@ let scheduled_sum ~lanes ~parts ~seed (terms : float array) =
   let combined =
     List.init lanes (fun k -> tree (List.init parts (fun j -> acc.(j).(k))))
   in
-  let horizontal = tree combined in
   let tail_sum = ref 0. in
   for u = 0 to tail - 1 do
-    tail_sum := r32 (!tail_sum +. terms.((full * lanes) + u))
+    tail_sum := accumulate !tail_sum ((full * lanes) + u)
   done;
-  r32 (seed +. r32 (horizontal +. !tail_sum))
+  (* ordered lanes: lane 0 first onto the tail's sum; else the pair tree *)
+  let inner =
+    if ordered_lanes then
+      List.fold_left (fun acc x -> r32 (acc +. x)) !tail_sum combined
+    else r32 (tree combined +. !tail_sum)
+  in
+  r32 (seed +. inner)
 
 let sequential_sum (terms : float array) =
   Array.fold_left (fun acc x -> r32 (acc +. x)) 0. terms
@@ -413,7 +425,13 @@ let%expect_test "a sum beside a vector loop is scheduled" =
             in
             let s =
               match parts_of r with
-              | p :: _ -> scheduled_sum ~lanes ~parts:(p :> int) ~seed:0. terms
+              | p :: _ ->
+                  scheduled_sum
+                    ~ordered_lanes:
+                      (Ssa_target.f32 target).Ssa_target.ordered_lane_combine
+                    ~lanes
+                    ~parts:(p :> int)
+                    ~seed:0. terms
               | [] -> sequential_sum terms
             in
             r32 (input.(i) *. s))
@@ -508,3 +526,53 @@ let%expect_test "a sum inside a vector loop is not scheduled" =
     {|
     outer step 16: 0 sums considered, 0 scheduled
     outer step 1: 1 sums considered, 0 scheduled |}]
+
+(* On a target that fuses reductions (the Zve32f ones), the relaxed schedule
+   accumulates each product with one fused multiply-add, the tail too; a
+   target that does not keeps the separate multiply and add. Operands with
+   full significands, so a product is inexact in binary32 and the two
+   schedules differ. *)
+let%expect_test "a fused schedule is exactly its definition" =
+  let zve = Ssa_target.zve32f128 in
+  List.iter
+    (fun (target, k) ->
+      let full s sign =
+        Array.init k (fun i ->
+            sign i *. r32 (1. +. (1. /. float_of_int (i + s))))
+      in
+      let a = full 3 (fun _ -> 1.)
+      and b = full 7 (fun i -> if i mod 2 = 0 then 1. else -1.) in
+      let bind = matmul_bind ~m:1 ~k ~n:1 ~a ~b in
+      let plan = dot_plan k in
+      match
+        snd (Ssa_check.run_planned ~numerics:relaxed ~target plan ~bind)
+      with
+      | None -> Fmt.pr "K=%d: refused@." k
+      | Some r ->
+          let terms = Array.init k (fun i -> r32 (a.(i) *. b.(i))) in
+          let parts = (List.hd (parts_of r) :> int) in
+          let got = output plan r ~bind in
+          let is d = Core.Float_bits.equal_portable got d in
+          (* the target's own definition, then each choice flipped *)
+          let zve_like = target.Ssa_target.fuse_reductions in
+          let def ~fuse ~ordered_lanes =
+            is
+              (scheduled_sum
+                 ?fused:(if fuse then Some (a, b) else None)
+                 ~ordered_lanes ~lanes:16 ~parts ~seed:0. terms)
+          in
+          Fmt.pr
+            "%s K=%3d parts=%d: definition %b, fused flipped %b, lanes flipped \
+             %b@."
+            target.Ssa_target.name k parts
+            (def ~fuse:zve_like ~ordered_lanes:zve_like)
+            (def ~fuse:(not zve_like) ~ordered_lanes:zve_like)
+            (def ~fuse:zve_like ~ordered_lanes:(not zve_like)))
+    [ (zve, 64); (zve, 70); (zve, 260); (neon, 70); (neon, 260) ];
+  [%expect
+    {|
+    zve32f128 K= 64 parts=2: definition true, fused flipped false, lanes flipped true
+    zve32f128 K= 70 parts=2: definition true, fused flipped false, lanes flipped false
+    zve32f128 K=260 parts=4: definition true, fused flipped false, lanes flipped false
+    neon128 K= 70 parts=2: definition true, fused flipped false, lanes flipped false
+    neon128 K=260 parts=4: definition true, fused flipped false, lanes flipped false |}]

@@ -25,6 +25,16 @@ module Registers : sig
 
   val name : t -> string
   val bytes : t -> int64
+
+  val auto : reassociated:(t -> int) -> t list
+  (** The groupings a kernel tries on a Zve32f core, in order: groups of eight,
+      then four, then one register, except that groups of four go first when
+      they reassociate more sums ([reassociated]: how many of the kernel's sums
+      the plan at that grouping's lanes schedules with several accumulators). A
+      reassociated sum beats an ordered one, and otherwise the wider grouping is
+      the faster, on every transformer kernel measured on Coral's RTL core: only
+      RMS norm at 1x67 under the relaxed policy, sixty-seven terms too few to
+      schedule across thirty-two lanes, prefers four. *)
 end
 
 type published = {

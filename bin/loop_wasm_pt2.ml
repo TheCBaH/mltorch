@@ -7,7 +7,7 @@
          [--export=DIR] [--via-c] [--cflags=FLAGS] [--wat=FILE] [--simd] [--simd-forced] [--relaxed-simd]
          [--reference] [--numerics=NAME] [--shadow-numeric] [--atol=X] [--rtol=X]
          [--ssa=representation|exact|planned] [--dialect=native|native4d]
-         [--activation=approx|reference]
+         [--activation=approx|coarse|reference]
 
    [--dialect=native4d] compiles the model after the canonical passes and the
    four-axis lowering instead of the lowered Native graph, and [--shadow] then

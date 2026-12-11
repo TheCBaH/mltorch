@@ -11,9 +11,18 @@
     every round [r] and, for [j < extra], the term of the leftover vector; the
     accumulators are combined lane by lane by the adjacent-pair tree, the lanes
     by the same tree, the [tail] terms are added one by one to a fresh zero, and
-    the result is [seed + (lanes' tree + tail)]. The logical work (one mark per
-    term) is the sum's own, and a mutation that drops a tail, repeats a leftover
-    vector or changes a tree turns the suite red.
+    the result is [seed + (lanes' tree + tail)]. A {e fused} schedule is the
+    same except that every accumulate of a term the body makes as one product
+    [x * y], into an accumulator lane or into the tail, is [fma (x, y, acc)]
+    with one rounding; the trees and the seed's add are unchanged (Loop's
+    [fuse_reductions] schedule). An {e ordered-lanes} schedule (a binary32 sum
+    on a target with [ordered_lane_combine] and a native ordered reduction) is
+    the same except that the combined accumulator's lanes are not a tree: they
+    are added one by one, lane 0 first, onto the tail's sum, and the result is
+    [seed + (((tail + lane 0) + lane 1) ... )], which a backend makes one
+    ordered reduction. The logical work (one mark per term) is the sum's own,
+    and a mutation that drops a tail, repeats a leftover vector or changes a
+    tree turns the suite red.
 
     Only a sum whose body is straight-line, whose bounds are constant, whose
     term varies with the iteration through a contiguous load and which holds at
@@ -47,10 +56,16 @@ end
 
 type report = Decision.t list
 
-val program : target:Ssa_target.t -> Ssa_program.t -> Ssa_program.t * report
+val reassociated : report -> int
+(** How many of the sums the report schedules with more than one accumulator
+    vector: the ones whose order the schedule actually changes. *)
+
+val program :
+  ?fuse:bool -> target:Ssa_target.t -> Ssa_program.t -> Ssa_program.t * report
 (** Schedules every eligible sum that is not inside a vector loop. The result
     verifies. The caller decides whether the numerical policy permits it:
-    {!Ssa_numerics.reassociation_permitted}. *)
+    {!Ssa_numerics.reassociation_permitted}, and with [fuse] (default [false])
+    {!Ssa_numerics.contraction_permitted} on a target with a fused operation. *)
 
 val ordered_program :
   target:Ssa_target.t -> Ssa_program.t -> Ssa_program.t * report

@@ -119,6 +119,17 @@ struct
           (Machine_alloc.Mir_alloc_stats.of_program l))
       (kernels ())
 
+  (* linear scan alone: its verdict and its costs *)
+  let scanned () =
+    List.iter
+      (fun (name, gen, sites) ->
+        let v = X.select ~sites gen in
+        let l = Ls.allocate v in
+        Fmt.pr "%s %s: %s; %a@." X.name name (verdict v l)
+          Machine_alloc.Mir_alloc_stats.pp
+          (Machine_alloc.Mir_alloc_stats.of_program l))
+      (kernels ())
+
   let mutations () =
     List.iter
       (fun (label, mutation) ->
@@ -352,3 +363,43 @@ let%expect_test "linear-scan mutations with full pools" =
     x86_64 live tie: caught on 7 kernels; first chain/0: checker: fn0 bb4: r13d does not hold %41
     x86_64 needed eviction: caught on 4 kernels; first chain/0: physical verifier: allocated fn0 bb12 i278: target constraint: an instruction operand in memory
     x86_64 split move: caught on 5 kernels; first chain/0: checker: fn0 bb6: r9 does not hold %193 |}]
+
+(* Every transfer cycle broken through a frame slot instead of the cycle
+   scratch register ({!Machine_alloc.Mir_scan.POOL.cycle_in_frame}, which the
+   RV32 LMUL 8 pool takes for its groups), under the same pressure as
+   [A64_small]: each kernel still checks, a cycle now a store and a reload
+   where it was a move through the scratch. *)
+module A64_frame =
+  Run
+    (Machine_target_aarch64.A64)
+    (struct
+      include Machine_target_aarch64.A64_regs
+
+      let allocatable bank = take 3 (allocatable bank)
+      let cycle_in_frame _ ~bits:_ = true
+    end)
+    (struct
+      include A64_select_
+
+      let name = "aarch64, cycles in the frame"
+    end)
+
+let%expect_test "transfer cycles through the frame" =
+  A64_small.scanned ();
+  A64_frame.scanned ();
+  [%expect
+    {|
+    aarch64, 3 registers chain/0: checked; 91 instructions; 11 register moves, 62 stores, 51 loads, 0 slot moves, 6 rematerialized; 25 slots (164 bytes)
+    aarch64, 3 registers chain/1: checked; 58 instructions; 4 register moves, 39 stores, 30 loads, 0 slot moves, 3 rematerialized; 17 slots (124 bytes)
+    aarch64, 3 registers chain/2: checked; 30 instructions; 9 register moves, 9 stores, 9 loads, 0 slot moves, 2 rematerialized; 8 slots (52 bytes)
+    aarch64, 3 registers bmm/0: checked; 38 instructions; 10 register moves, 23 stores, 19 loads, 0 slot moves, 4 rematerialized; 11 slots (76 bytes)
+    aarch64, 3 registers softmax/0: checked; 64 instructions; 16 register moves, 41 stores, 37 loads, 0 slot moves, 8 rematerialized; 18 slots (128 bytes)
+    aarch64, 3 registers sdpa/0: checked; 127 instructions; 23 register moves, 115 stores, 94 loads, 0 slot moves, 18 rematerialized; 28 slots (204 bytes)
+    aarch64, 3 registers conv/0: checked; 105 instructions; 11 register moves, 69 stores, 57 loads, 0 slot moves, 9 rematerialized; 29 slots (188 bytes)
+    aarch64, cycles in the frame chain/0: checked; 91 instructions; 9 register moves, 64 stores, 53 loads, 0 slot moves, 6 rematerialized; 26 slots (172 bytes)
+    aarch64, cycles in the frame chain/1: checked; 58 instructions; 3 register moves, 40 stores, 31 loads, 0 slot moves, 3 rematerialized; 18 slots (132 bytes)
+    aarch64, cycles in the frame chain/2: checked; 30 instructions; 5 register moves, 11 stores, 11 loads, 0 slot moves, 2 rematerialized; 9 slots (60 bytes)
+    aarch64, cycles in the frame bmm/0: checked; 38 instructions; 8 register moves, 24 stores, 20 loads, 0 slot moves, 4 rematerialized; 12 slots (84 bytes)
+    aarch64, cycles in the frame softmax/0: checked; 64 instructions; 13 register moves, 43 stores, 39 loads, 0 slot moves, 8 rematerialized; 19 slots (136 bytes)
+    aarch64, cycles in the frame sdpa/0: checked; 127 instructions; 19 register moves, 118 stores, 97 loads, 0 slot moves, 18 rematerialized; 29 slots (212 bytes)
+    aarch64, cycles in the frame conv/0: checked; 105 instructions; 10 register moves, 70 stores, 58 loads, 0 slot moves, 9 rematerialized; 30 slots (196 bytes) |}]

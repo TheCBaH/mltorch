@@ -1,15 +1,17 @@
-(* {!F32_math}'s [tanh_approx] over every one of the 2^32 binary32 inputs, as
+(* {!F32_math}'s [tanh_approx] and [tanh_coarse] over every one of the 2^32 binary32 inputs, as
    native C: the sequence is printed as a C function of [const float]
    statements (one rounding each, nothing fused), compiled with the host
    compiler and run. Against binary64 [tanh] it measures the largest absolute
    and relative error, and it checks odd symmetry bit for bit ([-0] for [-0]),
-   [|r| <= 1], exactly [+-1] from the clamp on, a NaN for a NaN, and the
-   largest decrease between consecutive non-negative inputs. The reference
+   [|r| <= 1] ([1 + 2^-23] for [tanh_coarse]), exactly [+-1] from the clamp
+   on, [1] for a NaN, and the largest decrease between consecutive
+   non-negative inputs, for [tanh_approx] and [tanh_coarse] both. The reference
    tanh of tanh GELU, [2 / (1 + exp (-2y)) - 1] in the same binary32 operations
    over the reference [exp], is measured alongside for comparison.
 
    Exits 1 when any check fails or a figure exceeds its frozen bound: the
-   bounds are those {!F32_math.FNS.tanh_approx} documents.
+   bounds are those {!F32_math.FNS.tanh_approx} and
+   {!F32_math.FNS.tanh_coarse} document.
 
    Usage: tanh_approx_c.exe [--cc CC]. *)
 
@@ -54,6 +56,7 @@ let fn ~name
     (Buffer.contents buf) r
 
 let approx (module M : F32_math.FNS with type t = string) x = M.tanh_approx x
+let coarse (module M : F32_math.FNS with type t = string) x = M.tanh_coarse x
 
 (* GELU's reference inner tanh, [2 * (1 / (1 + exp (0 - 2y))) - 1], operation
    for operation as [Pointwise_activation.Gelu] builds it. *)
@@ -63,6 +66,74 @@ let reference (module M : F32_math.FNS with type t = string) y =
   let sigmoid = bin "/" "1.0f" (bin "+" "1.0f" e) in
   bin "-" (bin "*" "2.0f" sigmoid) "1.0f"
 
+let main =
+  {|static uint32_t bits(float f) { uint32_t u; memcpy(&u, &f, sizeof u); return u; }
+static float of_bits(uint32_t u) { float f; memcpy(&f, &u, sizeof f); return f; }
+
+/* the largest absolute and relative error against binary64 tanh, and the
+   largest decrease between consecutive non-negative inputs */
+struct stats { double abs, abs_at, rel, rel_at, drop, drop_at; unsigned long long drops; };
+
+static void measure(float (*f)(float), struct stats *s) {
+  float prev = 0.0f;
+  memset(s, 0, sizeof *s);
+  for (uint32_t u = 0; u < 0x7f800000u; u++) {
+    float x = of_bits(u);
+    float r = f(x);
+    double t = tanh((double)x);
+    double ea = fabs((double)r - t);
+    if (ea > s->abs) { s->abs = ea; s->abs_at = x; }
+    if (t != 0.0 && ea / t > s->rel) { s->rel = ea / t; s->rel_at = x; }
+    if (u > 0 && r < prev) {
+      s->drops++;
+      if ((double)prev - r > s->drop) { s->drop = (double)prev - r; s->drop_at = x; }
+    }
+    prev = r;
+  }
+}
+
+/* the properties both approximations promise: odd bit for bit, |r| <= 1,
+   exactly +-1 from the clamp on, 1 for a NaN; the count of failures */
+static unsigned long long checks(float (*f)(float), float clamp, float top, const char *name) {
+  unsigned long long odd = 0, over = 0, saturate = 0, nan_ = 0;
+  uint32_t u = 0;
+  do {
+    float x = of_bits(u);
+    float r = f(x);
+    if (isnan(x)) { if (r != 1.0f) nan_++; }
+    else {
+      if (bits(f(-x)) != (bits(r) ^ 0x80000000u)) odd++;
+      if (!(fabsf(r) <= top)) over++;
+      if (fabsf(x) >= clamp && fabsf(r) != 1.0f) saturate++;
+    }
+    u++;
+  } while (u != 0);
+  printf("%s: 2^32 inputs; not odd %llu, |r| > %a %llu, unsaturated past the clamp %llu, NaN not 1 %llu\n",
+         name, (double)top, odd, over, saturate, nan_);
+  return odd + over + saturate + nan_;
+}
+
+int main(void) {
+  unsigned long long bad_approx = checks(tanh_approx, clamp_, 1.0f, "tanh_approx");
+  unsigned long long bad_coarse = checks(tanh_coarse, coarse_clamp_, COARSE_TOP, "tanh_coarse");
+  struct stats a, c, r;
+  measure(tanh_approx, &a);
+  measure(tanh_coarse, &c);
+  measure(tanh_reference, &r);
+  printf("tanh_approx: max abs error %.4g (2^%.2f) at %a, max rel error %.4g at %a; %llu decreases, the largest %.4g at %a\n",
+         a.abs, log2(a.abs), a.abs_at, a.rel, a.rel_at, a.drops, a.drop, a.drop_at);
+  printf("tanh_coarse: max abs error %.4g (2^%.2f) at %a; %llu decreases, the largest %.4g at %a\n",
+         c.abs, log2(c.abs), c.abs_at, c.drops, c.drop, c.drop_at);
+  printf("reference:   max abs error %.4g (2^%.2f) at %a, max rel error %.4g at %a; %llu decreases, the largest %.4g at %a\n",
+         r.abs, log2(r.abs), r.abs_at, r.rel, r.rel_at, r.drops, r.drop, r.drop_at);
+  int bad = bad_approx || bad_coarse || a.abs > ABS_BOUND || a.rel > ABS_BOUND
+    || a.drop > DROP_BOUND || c.abs > COARSE_BOUND || c.drop > COARSE_DROP_BOUND;
+  if (bad) printf("FAILED: a check or a frozen bound (abs %a, drop %a, coarse %a, coarse drop %a)\n",
+                  ABS_BOUND, DROP_BOUND, COARSE_BOUND, COARSE_DROP_BOUND);
+  return bad;
+}
+|}
+
 let source =
   String.concat "\n"
     [
@@ -71,73 +142,22 @@ let source =
        #include <stdio.h>\n\
        #include <string.h>\n";
       fn ~name:"tanh_approx" approx;
+      fn ~name:"tanh_coarse" coarse;
       fn ~name:"tanh_reference" reference;
       Printf.sprintf "static const float clamp_ = %s;\n"
         (lit F32_math.tanh_approx_clamp);
-      "static uint32_t bits(float f) { uint32_t u; memcpy(&u, &f, sizeof u); \
-       return u; }\n\
-       static float of_bits(uint32_t u) { float f; memcpy(&f, &u, sizeof f); \
-       return f; }\n\n\
-       /* the largest absolute and relative error against binary64 tanh, and \
-       the largest decrease between consecutive non-negative inputs */\n\
-       struct stats { double abs, abs_at, rel, rel_at, drop, drop_at; unsigned \
-       long long drops; };\n\n\
-       static void measure(float (*f)(float), struct stats *s) {\n\
-      \  float prev = 0.0f;\n\
-      \  memset(s, 0, sizeof *s);\n\
-      \  for (uint32_t u = 0; u < 0x7f800000u; u++) {\n\
-      \    float x = of_bits(u);\n\
-      \    float r = f(x);\n\
-      \    double t = tanh((double)x);\n\
-      \    double ea = fabs((double)r - t);\n\
-      \    if (ea > s->abs) { s->abs = ea; s->abs_at = x; }\n\
-      \    if (t != 0.0 && ea / t > s->rel) { s->rel = ea / t; s->rel_at = x; }\n\
-      \    if (u > 0 && r < prev) {\n\
-      \      s->drops++;\n\
-      \      if ((double)prev - r > s->drop) { s->drop = (double)prev - r; \
-       s->drop_at = x; }\n\
-      \    }\n\
-      \    prev = r;\n\
-      \  }\n\
-       }\n\n\
-       int main(void) {\n\
-      \  unsigned long long odd = 0, over = 0, saturate = 0, nan_ = 0;\n\
-      \  uint32_t u = 0;\n\
-      \  do {\n\
-      \    float x = of_bits(u);\n\
-      \    float r = tanh_approx(x);\n\
-      \    if (isnan(x)) { if (!isnan(r)) nan_++; }\n\
-      \    else {\n\
-      \      if (bits(tanh_approx(-x)) != (bits(r) ^ 0x80000000u)) odd++;\n\
-      \      if (!(fabsf(r) <= 1.0f)) over++;\n\
-      \      if (fabsf(x) >= clamp_ && fabsf(r) != 1.0f) saturate++;\n\
-      \    }\n\
-      \    u++;\n\
-      \  } while (u != 0);\n\
-      \  struct stats a, r;\n\
-      \  measure(tanh_approx, &a);\n\
-      \  measure(tanh_reference, &r);\n\
-      \  printf(\"2^32 inputs; not odd %llu, |r| > 1 %llu, unsaturated past \
-       the clamp %llu, NaN lost %llu\\n\", odd, over, saturate, nan_);\n\
-      \  printf(\"tanh_approx: max abs error %.4g (2^%.2f) at %a, max rel \
-       error %.4g at %a; %llu decreases, the largest %.4g at %a\\n\",\n\
-      \         a.abs, log2(a.abs), a.abs_at, a.rel, a.rel_at, a.drops, \
-       a.drop, a.drop_at);\n\
-      \  printf(\"reference:   max abs error %.4g (2^%.2f) at %a, max rel \
-       error %.4g at %a; %llu decreases, the largest %.4g at %a\\n\",\n\
-      \         r.abs, log2(r.abs), r.abs_at, r.rel, r.rel_at, r.drops, \
-       r.drop, r.drop_at);\n\
-      \  int bad = odd || over || saturate || nan_ || a.abs > ABS_BOUND || \
-       a.rel > ABS_BOUND || a.drop > DROP_BOUND;\n\
-      \  if (bad) printf(\"FAILED: a check or a frozen bound (abs %a, drop \
-       %a)\\n\", ABS_BOUND, DROP_BOUND);\n\
-      \  return bad;\n\
-       }\n";
+      Printf.sprintf "static const float coarse_clamp_ = %s;\n"
+        (lit F32_math.tanh_coarse_clamp);
+      main;
     ]
 
-(* The frozen bounds, as {!F32_math.FNS.tanh_approx} documents them. *)
+(* The frozen bounds, as {!F32_math.FNS.tanh_approx} and
+   {!F32_math.FNS.tanh_coarse} document them. *)
 let abs_bound = 7.5e-5
 let drop_bound = 4.2e-7
+let coarse_bound = 0.0236
+let coarse_drop_bound = 2.4e-7
+let coarse_top = 0x1.000002p+0
 
 let () =
   let cc =
@@ -154,9 +174,11 @@ let () =
   let compile =
     Printf.sprintf
       "%s -O2 -std=c11 -ffp-contract=off -fno-fast-math -DABS_BOUND=%h \
-       -DDROP_BOUND=%h -o %s %s -lm"
+       -DDROP_BOUND=%h -DCOARSE_BOUND=%h -DCOARSE_DROP_BOUND=%h \
+       -DCOARSE_TOP=%hf -o %s %s -lm"
       (Filename.quote_command cc [])
-      abs_bound drop_bound (Filename.quote exe) (Filename.quote c)
+      abs_bound drop_bound coarse_bound coarse_drop_bound coarse_top
+      (Filename.quote exe) (Filename.quote c)
   in
   if Sys.command compile <> 0 then (
     prerr_endline "tanh_approx_c: the C compiler failed";

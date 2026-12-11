@@ -205,7 +205,12 @@ let simd_fp32 ~alias ~numerics ~target (p : Ssa_program.t) =
       in
       let q, sums =
         if Ssa_numerics.reassociation_permitted numerics then
-          Ssa_vector_sum.program ~target:f32_target q
+          Ssa_vector_sum.program
+            ~fuse:
+              (Ssa_numerics.contraction_permitted numerics
+              && f32_target.Ssa_target.fma
+              && f32_target.Ssa_target.fuse_reductions)
+            ~target:f32_target q
         else (q, [])
       in
       (* a sum still sequential (too short to reassociate, or a policy that

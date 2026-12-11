@@ -394,9 +394,11 @@ module Gelu = struct
        1/(1+exp(-2y)) form only ever divides a finite numerator by a sum that
        saturates to 0 or +inf, never producing an indeterminate ratio.
 
-       Under [Activation_policy.Approximate] the inner tanh is
-       [F32_math]'s [tanh_approx] in the same operations instead: a different
-       function, for a policy that computes every kernel in binary32. Only
+       Under [Activation_policy.Approximate] (or [Coarse]) the inner tanh is
+       [F32_math]'s [tanh_approx] (or [tanh_coarse]) in the same operations
+       instead: a different
+       function, for a policy that computes every kernel in binary32. Under
+       [Coarse] the GELU around it is Coral's form as well (the arm above). Only
        this tanh changes; standalone [Tanh] has its own formula. *)
     module Ops = struct
       type t = S.t
@@ -418,6 +420,9 @@ module Gelu = struct
       | Activation_policy.Approximate ->
           let module A = F32_math.Make (Ops) in
           A.tanh_approx y
+      | Activation_policy.Coarse ->
+          let module A = F32_math.Make (Ops) in
+          A.tanh_coarse y
       | Activation_policy.Reference ->
           let sigmoid_2y =
             S.div (S.const 1.)
@@ -435,6 +440,16 @@ module Gelu = struct
           S.mul
             (S.mul (S.const 0.5) v)
             (S.add (S.const 1.) (S.erf (S.div v (S.sqrt (S.const 2.)))))
+      | Tanh when activation = Activation_policy.Coarse ->
+          (* Coral's Gemma kernel's own form: [x (CA + CB x^2)] for the
+             inner argument, [h + h * tanh] with [h = x / 2] outside, its
+             binary32 constants; a contracting policy fuses both adds *)
+          let ca = 0.79788456 and cb = 0.035677408 in
+          let z =
+            S.mul v (S.add (S.const ca) (S.mul (S.const cb) (S.mul v v)))
+          in
+          let half = S.mul (S.const 0.5) v in
+          S.add half (S.mul half (tanh_of ~activation z))
       | Tanh ->
           let c0 =
             0.7978845608028654

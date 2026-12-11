@@ -6,7 +6,7 @@
          [--shadow] [--poison] [--samples=N] [--keep=DIR] [--cc=CMD]
          [--bench=N] [--reference] [--vector] [--ssa=representation|exact|planned]
          [--numerics=NAME] [--shadow-numeric] [--atol=X] [--rtol=X]
-         [--dialect=native|native4d] [--activation=approx|reference]
+         [--dialect=native|native4d] [--activation=approx|coarse|reference]
 
    The default is the performance path (numerics simd_fp32_relaxed, vectorized
    for the host). [--reference] selects the binary64 scalar reference path, which

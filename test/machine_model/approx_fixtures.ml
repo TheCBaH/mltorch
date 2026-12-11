@@ -42,6 +42,27 @@ let oracle_with ~tanh =
 
 let oracle = oracle_with ~tanh:F32_math.Value.tanh_approx
 
+(* The coarse activation's: Coral's form of tanh GELU around [tanh_coarse],
+   [h + h * tanh (x (CA + CB x^2))] with [h = x / 2], each operation rounded. *)
+let coarse_gelu32 x =
+  let v = r x in
+  let z = r (v *. r (r 0.79788456 +. r (r 0.035677408 *. r (v *. v)))) in
+  let h = r (0.5 *. v) in
+  r (h +. r (h *. F32_math.Value.tanh_coarse z))
+
+let coarse_oracle =
+  T.Custom
+    (fun (g : graph) _constants inputs ->
+      match (g.Graph.inputs, g.Graph.outputs) with
+      | [ gate; up ], [ out ] ->
+          let gate = List.assoc gate inputs and up = List.assoc up inputs in
+          let (Tensor.Tensor t) = gate in
+          Tensor_id.Map.singleton out
+            (Tensor.materialize t.Tensor.shape (fun c ->
+                 r (coarse_gelu32 (Tensor.read gate c) *. Tensor.read up c)))
+      | _ ->
+          invalid_arg "Approx_fixtures.coarse_oracle: not a tanh_gelu_mul graph")
+
 (* The same with the reference tanh's meaning, rounded once: what a bundle
    that kept the reference activation would be near. Approximate results
    must differ from it. *)
@@ -60,9 +81,11 @@ let pipeline numerics target =
   Ssa_backends.Pipeline.Planned { numerics; target }
 
 (* One fixture on a route under a policy, against the hand-written oracle. *)
-let check ?route ?(oracle = oracle) ~pipeline (name, g) =
+let check ?route ?(activation = activation) ?(oracle = oracle) ~pipeline
+    (name, g) =
   T.check ?route ~pipeline ~activation ~oracle ~input:wide ~calls:1
-    (name ^ ", approx") g
+    (name ^ ", " ^ Activation_policy.name activation)
+    g
 
 (* Graphs the activation must not touch: standalone [tanh] (its own formula,
    [-0] to [-0]), exact GELU, and a GELU-free chain. *)

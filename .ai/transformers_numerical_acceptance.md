@@ -109,3 +109,7 @@ most 1.32e-3 (the output is GELU times an input up to 12) from the binary32 refe
 itself has not been run under it: that needs the pinned checkpoint and a
 tolerance decision of its own, and stays open; the policy manifest names no
 `approx` policy, so no component's acceptance depends on it.
+
+`act=coarse` is accepted the same way and further from the reference: up to
+0.243 on the same fixtures, Coral's Gemma kernel's own contract. The policy
+manifest names no `coarse` policy either.

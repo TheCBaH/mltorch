@@ -56,10 +56,29 @@ module Make (T : Mir_sel.TARGET) (R : POOL) = struct
 
   (* --- emission ----------------------------------------------------------- *)
 
-  let transfer (moves : Mir_parallel_copy.move list) =
+  (* [cycle_base]: the first slot id a cycle broken through the frame may
+     take, one id per size above it. A shape whose cycle scratch register is
+     allocatable ([R.cycle_in_frame]) breaks a cycle through its copy scratch
+     when no move of the transfer is slot to slot, so that register is free,
+     and through the frame slot otherwise. *)
+  let transfer_with ~cycle_base (moves : Mir_parallel_copy.move list) =
+    let slot_to_slot =
+      List.exists
+        (fun (m : Mir_parallel_copy.move) ->
+          match (m.Mir_parallel_copy.dst, m.Mir_parallel_copy.src) with
+          | Loc.Slot _, Loc.Slot _ -> true
+          | _ -> false)
+        moves
+    in
     let scratch (v : Mir_value.t) =
       let bank, bits = shape v in
-      Loc.Reg (R.cycle_scratch bank ~bits)
+      if not (R.cycle_in_frame bank ~bits) then
+        Loc.Reg (R.cycle_scratch bank ~bits)
+      else if not slot_to_slot then Loc.Reg (R.copy_scratch bank ~bits)
+      else
+        let bytes = Int64.of_int ((bits :> int) / 8) in
+        Loc.Slot
+          { slot = Mir_id.Slot.of_int (cycle_base + Int64.to_int bytes); bytes }
     in
     List.concat_map
       (fun (m : Mir_parallel_copy.move) ->
@@ -506,6 +525,29 @@ module Make (T : Mir_sel.TARGET) (R : POOL) = struct
       candidates;
     (* a rematerialized value's spilled location: a marker, never a frame
        slot, rewritten below into re-runs and dropped stores *)
+    let cycle_base = List.length !slots in
+    let transfer = transfer_with ~cycle_base in
+    (* the frame slots transfers broke a cycle through, each declared once *)
+    let cycle_slots blocks =
+      List.concat_map
+        (fun (b : _ Mir_phys.Block.t) ->
+          List.concat_map
+            (function
+              | Mir_phys.Instr.Move { dst; src; _ } ->
+                  List.filter_map
+                    (function
+                      | Loc.Slot { slot; bytes }
+                        when Mir_id.Slot.to_int slot > cycle_base
+                             && Mir_id.Slot.to_int slot <= cycle_base + 128 ->
+                          Some { Mir_phys.Slot.id = slot; bytes; align = bytes }
+                      | _ -> None)
+                    [ dst; src ]
+              | _ -> [])
+            b.Mir_phys.Block.body)
+        blocks
+      |> List.sort_uniq (fun (a : Mir_phys.Slot.t) b ->
+          Mir_id.Slot.compare a.Mir_phys.Slot.id b.Mir_phys.Slot.id)
+    in
     let marker_base = 1_000_000 in
     let slot_loc (v : Mir_value.t) =
       let _, bits = shape v in
@@ -899,7 +941,8 @@ module Make (T : Mir_sel.TARGET) (R : POOL) = struct
       slots =
         List.rev_map
           (fun (id, bytes, _) -> { Mir_phys.Slot.id; bytes; align = bytes })
-          !slots;
+          !slots
+        @ cycle_slots (blocks @ !splits);
       frame = None;
       blocks = blocks @ List.rev !splits;
     }

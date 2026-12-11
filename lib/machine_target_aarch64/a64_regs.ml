@@ -91,3 +91,6 @@ let pool = function
       []
 
 let allocatable = pool
+
+(* every transfer cycle through the cycle scratch register *)
+let cycle_in_frame _ ~bits:_ = false

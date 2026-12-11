@@ -1,9 +1,10 @@
 (* Register grouping chosen per invocation under qemu: [Mir_model.prepare]'s
    candidates are tried in order and the first that compiles is taken, each
-   run bitwise against the binary32 oracle. The reference tanh GELU reads
-   three vectors at once in its exponential, more than the two groups of
-   eight allocate, so it falls back to groups of four while its pointwise
-   multiply keeps groups of eight; alone, groups of eight refuse it. *)
+   run bitwise against the binary32 oracle. The reference tanh GELU has a
+   masked compare whose two vector operands outlive it, leaving the three
+   groups of eight none for its result once the mask takes v0, so it falls
+   back to groups of four while its pointwise multiply keeps groups of eight;
+   alone, groups of eight refuse it. *)
 
 module T = Machine_model_test.Model_test
 module R = Machine_rivet_riscv32_mir.Rv32_mir_route
@@ -66,3 +67,49 @@ let%expect_test "the first candidate that compiles is taken" =
     add, four then eight:
       grouped
       ran (1 invocations): bitwise |}]
+
+(* [Registers.auto] from each grouping's plan: groups of eight first, except
+   where only groups of four give a sum several accumulators (a relaxed RMS
+   norm of sixty-seven terms, one accumulator across thirty-two lanes) *)
+let%expect_test "the automatic order follows the plans' accumulators" =
+  List.iter
+    (fun (name, numerics) ->
+      List.iter
+        (fun (rows, hidden) ->
+          let g =
+            Machine_model_test.Transformer_fixtures.rms_norm_graph ~narrow:false
+              ~rows ~hidden ()
+          in
+          List.iter
+            (fun inv ->
+              let order =
+                R.Registers.auto ~reassociated:(fun r ->
+                    match
+                      Ssa_backends.plan ~numerics
+                        ~target:
+                          (match r with
+                          | R.Registers.Grouped8 ->
+                              Ssa_ir.Ssa_target.zve32f128_x32
+                          | R.Registers.Grouped | R.Registers.Single ->
+                              Ssa_ir.Ssa_target.zve32f128)
+                        inv
+                    with
+                    | Ok p -> Ssa_ir.Ssa_vector_sum.reassociated p.sums
+                    | Error e -> failwith e)
+              in
+              Fmt.pr "%s %dx%d: %s@." name rows hidden
+                (String.concat ", " (List.map R.Registers.name order)))
+            (T.bundle g).Loop_ir.Loop_bundle.invocations)
+        [ (1, 33); (1, 67); (2, 160) ])
+    [
+      ("ordered", Ssa_ir.Ssa_numerics.Fp32_ordered);
+      ("relaxed", Ssa_ir.Ssa_numerics.Simd_fp32_relaxed);
+    ];
+  [%expect
+    {|
+    ordered 1x33: grouped8, grouped, single
+    ordered 1x67: grouped8, grouped, single
+    ordered 2x160: grouped8, grouped, single
+    relaxed 1x33: grouped8, grouped, single
+    relaxed 1x67: grouped, grouped8, single
+    relaxed 2x160: grouped8, grouped, single |}]

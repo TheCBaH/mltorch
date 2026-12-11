@@ -31,6 +31,7 @@ let admit_activation ~pipeline (b : Loop_ir.Loop_bundle.t) =
   let activation =
     match b.Loop_ir.Loop_bundle.activation with
     | Loop_ir.Loop_numerics.Activation.Approximate -> N.Activation.Approximate
+    | Loop_ir.Loop_numerics.Activation.Coarse -> N.Activation.Coarse
     | Loop_ir.Loop_numerics.Activation.Reference -> N.Activation.Reference
   in
   Result.map
