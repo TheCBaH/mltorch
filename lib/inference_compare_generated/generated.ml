@@ -43,8 +43,8 @@ let banner argv =
 let ssa_pipeline = Ssa_backends.Pipeline.Exact
 
 (* The numerics of an engine: the binary64 reference, or a binary32 policy
-   ([Fp32_contracted], [Fp32_ordered]), under which every kernel is binary32
-   and the SSA kernels are the planned scalar ones. *)
+   ([Fp32_contracted], [Fp32_ordered], [Fp32_relaxed]), under which every
+   kernel is binary32 and the SSA kernels are the planned scalar ones. *)
 let ssa_pipeline_of = function
   | Loop_ir.Loop_numerics.Fp32_contracted ->
       Ssa_backends.Pipeline.Planned
@@ -56,6 +56,12 @@ let ssa_pipeline_of = function
       Ssa_backends.Pipeline.Planned
         {
           numerics = Ssa_ir.Ssa_numerics.Fp32_ordered;
+          target = Ssa_ir.Ssa_target.scalar;
+        }
+  | Loop_ir.Loop_numerics.Fp32_relaxed ->
+      Ssa_backends.Pipeline.Planned
+        {
+          numerics = Ssa_ir.Ssa_numerics.Fp32_relaxed;
           target = Ssa_ir.Ssa_target.scalar;
         }
   | Loop_ir.Loop_numerics.Reference_f64

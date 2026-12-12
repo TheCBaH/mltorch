@@ -21,11 +21,14 @@ let resolve ?target ?fuse_reductions ~numerics p =
     let vector, report = split (plan ?target p) in
     { numerics; precision = P.F64; vector; refusal; report; blocked = 0 }
   in
-  (* [Fp32_contracted] is planned as [Fp32_ordered]: only the Machine IR route
-     fuses its sums, and the Loop backends refuse it ([Loop_numerics.check]) *)
+  (* [Fp32_contracted] and [Fp32_relaxed] are planned as [Fp32_ordered]: only
+     the Machine IR route fuses or reassociates their sums, and the Loop
+     backends refuse them ([Loop_numerics.check]) *)
   let ordered =
     match numerics with
-    | Loop_numerics.Fp32_contracted | Loop_numerics.Fp32_ordered -> true
+    | Loop_numerics.Fp32_contracted | Loop_numerics.Fp32_ordered
+    | Loop_numerics.Fp32_relaxed ->
+        true
     | Loop_numerics.Reference_f64 | Loop_numerics.Simd_fp32_ordered
     | Loop_numerics.Simd_fp32_relaxed ->
         false
@@ -34,7 +37,9 @@ let resolve ?target ?fuse_reductions ~numerics p =
   | Loop_numerics.Reference_f64, _ -> f64 None
   | (Loop_numerics.Simd_fp32_ordered | Loop_numerics.Simd_fp32_relaxed), None ->
       f64 None
-  | (Loop_numerics.Fp32_contracted | Loop_numerics.Fp32_ordered), None -> (
+  | ( ( Loop_numerics.Fp32_contracted | Loop_numerics.Fp32_ordered
+      | Loop_numerics.Fp32_relaxed ),
+      None ) -> (
       (* every kernel binary32, nothing vectorized *)
       match Loop_numerics.admit p with
       | Error r -> f64 (Some r)
@@ -48,14 +53,16 @@ let resolve ?target ?fuse_reductions ~numerics p =
             blocked = 0;
           })
   | ( ( Loop_numerics.Fp32_contracted | Loop_numerics.Fp32_ordered
-      | Loop_numerics.Simd_fp32_ordered | Loop_numerics.Simd_fp32_relaxed ),
+      | Loop_numerics.Fp32_relaxed | Loop_numerics.Simd_fp32_ordered
+      | Loop_numerics.Simd_fp32_relaxed ),
       Some t ) -> (
       match Loop_numerics.admit p with
       | Error r -> f64 (Some r)
       | Ok () ->
           let vp, report =
             Loop_vectorize.program ~target:(Loop_target.f32 t)
-              ~reductions:(Loop_numerics.reassociation_permitted numerics)
+              ~reductions:
+                ((not ordered) && Loop_numerics.reassociation_permitted numerics)
               p
           in
           if Loop_vector.count_vector_loops vp.Loop_vector.body > 0 then
@@ -68,7 +75,8 @@ let resolve ?target ?fuse_reductions ~numerics p =
             let vp =
               let f32 = Loop_target.f32 t in
               if
-                Loop_numerics.contraction_permitted numerics
+                (not ordered)
+                && Loop_numerics.contraction_permitted numerics
                 && (f32.Loop_target.fma || f32.Loop_target.relaxed_madd)
               then
                 (* A relaxed multiply-add is vector-only: no scalar form. *)
@@ -131,11 +139,13 @@ let force ?target ~precision p =
 
 let admitted t =
   match (t.numerics, t.refusal) with
-  | (Loop_numerics.Fp32_contracted | Loop_numerics.Fp32_ordered), Some r ->
+  | ( ( Loop_numerics.Fp32_contracted | Loop_numerics.Fp32_ordered
+      | Loop_numerics.Fp32_relaxed ),
+      Some r ) ->
       Error r
   | ( ( Loop_numerics.Fp32_contracted | Loop_numerics.Fp32_ordered
-      | Loop_numerics.Reference_f64 | Loop_numerics.Simd_fp32_ordered
-      | Loop_numerics.Simd_fp32_relaxed ),
+      | Loop_numerics.Fp32_relaxed | Loop_numerics.Reference_f64
+      | Loop_numerics.Simd_fp32_ordered | Loop_numerics.Simd_fp32_relaxed ),
       (Some _ | None) ) ->
       Ok t
 

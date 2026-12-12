@@ -480,13 +480,15 @@ let features funcs =
 
 (* The bfloat16 conversions this target takes natively: a whole group of four
    (sixteen lanes, the [Grouped] choice) or of eight (thirty-two, [Grouped8])
-   at the register width the vectors are split to, over contiguous cells. A
-   single register's four lanes would be a fractional half the forms do not
+   at the register width the vectors are split to, over contiguous cells, or
+   a partial vector in a group of eight. A single register's four lanes would be a fractional half the forms do not
    have. *)
 let bf16_native ~register_bytes (s : Mir_bf16_legalize.Shape.t) =
   let n = Mir_type.Lanes.to_int s.Mir_bf16_legalize.Shape.lanes in
-  (n = 16 || n = 32)
-  && Int64.equal (Int64.mul 4L (Int64.of_int n)) register_bytes
+  ((n = 16 || n = 32)
+   && Int64.equal (Int64.mul 4L (Int64.of_int n)) register_bytes
+  || Rv32_vop.partial s.Mir_bf16_legalize.Shape.lanes
+     && Int64.equal register_bytes 128L)
   && Int64.equal s.Mir_bf16_legalize.Shape.stride 2L
 
 let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ?(register_bytes = 16L)
@@ -504,7 +506,12 @@ let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ?(register_bytes = 16L)
     | Error d -> Err.Escape.throw esc (Refusal.Invalid_selection d)
   in
   let g =
-    match Err.payload (Mir_vsplit.program ~register_bytes g) with
+    match
+      Err.payload
+        (Mir_vsplit.program
+           ~partial:(Int64.equal register_bytes 128L)
+           ~register_bytes g)
+    with
     | Ok g -> g
     | Error r -> Err.Escape.throw esc (Refusal.Vector r)
   in

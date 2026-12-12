@@ -402,8 +402,9 @@ let number_clamps ~mutation (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
 
 (* The binary32 splats every use of which can read the scalar itself: one
    operand of an add, a division, a multiplication, a subtraction or an
-   ordered compare whose other operand is not a splat too, or the [then] arm
-   of a select, or the constant of a clamp ({!number_clamps}). Their forms take the scalar ([vfadd.vf], [vmflt.vf],
+   ordered compare whose other operand is not a splat too, the accumulator
+   of a fused multiply-add or one multiplicand whose other is not a splat,
+   or the [then] arm of a select, or the constant of a clamp ({!number_clamps}). Their forms take the scalar ([vfadd.vf], [vmflt.vf],
    [vfmerge.vfm], ...), so the splat is never made: a constant takes a
    floating-point register, not a vector group. The key is the splat, the
    value the scalar. *)
@@ -448,6 +449,10 @@ let scalar_splats ~clamps (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
             b )
       | Mir_op.Fcmp ((Mir_op.Fcmp.Eq | Mir_op.Fcmp.Le | Mir_op.Fcmp.Lt), a, b)
         ->
+          pair a b
+      | Mir_op.Ffma (a, b, _) ->
+          (* a multiplicand's splat is the form's scalar ([vfmacc.vf]), the
+             accumulator's is made in the result; not both multiplicands *)
           pair a b
       | Mir_op.Select (m, _, b) ->
           bar m;

@@ -671,6 +671,16 @@ core runs it and no approval is needed:
 4. `vmerge.vxm` puts 0x7FC0 in the NaN lanes;
 5. `vse16.v` (or `vsse16.v`) stores them, and e32 m8 is restored.
 
+Where the executor is approved for `Narrow_v`, the function narrows with it
+instead (`Rvv_contraction.module_ ~narrow_v`): e16 m4 once, then per
+accumulator `vfncvtbf16.f.f.w` into v4 and the store, then e32 m8. The probe
+found it bitwise on every class, NaNs canonical as above, so the bits are the
+same; the route adds `Narrow_v` to the forms it predicts and admits. On the
+RTL core bfloat16 2x4x1024 went 4,929 to 3,745 cycles with operands in RAM
+(Coral's kernel 4,335) and every bfloat16 shape measured 10-30% faster. The
+function also saves, and loads constants into, only the callee-saved
+registers its body names (10-15 cycles a call).
+
 B's group (v0-v7) is free once the steps are done, and the constants live in
 t1 and t2, free past the epilogue. The fixup matters only for a NaN the core
 did not compute: arithmetic gives the canonical binary32 NaN, whose rounded

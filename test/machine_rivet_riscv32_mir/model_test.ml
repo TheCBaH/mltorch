@@ -481,3 +481,58 @@ let%expect_test "the approximate activation under qemu" =
     tanh gelu mul 2x160, fp32_ordered zve32f128, approx (2 invocations): bitwise
     tanh gelu mul 1x67, fp32_ordered zve32f128, approx (2 invocations): bitwise
     tanh gelu mul 1x33, fp32_ordered zve32f128, approx (2 invocations): bitwise |}]
+
+(* [Fp32_relaxed] under qemu: the coarse activation contracted, bitwise its
+   hand-written oracle, at LMUL 4 and at LMUL 8, where three groups leave the
+   allocator no room: a multiply-add whose accumulator is a constant makes
+   the splat in its result, which must not be a multiplicand's group. *)
+let%expect_test "the contracted coarse activation under qemu" =
+  let module A = Machine_model_test.Approx_fixtures in
+  List.iter
+    (fun (label, registers, target) ->
+      List.iter
+        (fun vlen ->
+          List.iter
+            (fun (name, g) ->
+              List.iter
+                (fun (input_name, input) ->
+                  A.check
+                    ~route:(R.route ~cpu:(cpu vlen) ~registers ())
+                    ~activation:Activation_policy.Coarse ~input
+                    ~oracle:A.coarse_relaxed_oracle
+                    ~pipeline:
+                      (A.pipeline Ssa_ir.Ssa_numerics.Fp32_relaxed target)
+                    (Fmt.str "%s, %s, vlen %d, %s" name label vlen input_name, g))
+                [ ("wide", A.wide); ("dense", A.dense) ])
+            A.fixtures)
+        [ 128; 1024 ])
+    [
+      ("m4", R.Registers.Grouped, Ssa_ir.Ssa_target.zve32f128);
+      ("m8", R.Registers.Grouped8, Ssa_ir.Ssa_target.zve32f128_m8);
+    ];
+  [%expect
+    {|
+    tanh gelu mul 2x160, m4, vlen 128, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, m4, vlen 128, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, m4, vlen 128, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, m4, vlen 128, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, m4, vlen 128, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, m4, vlen 128, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, m4, vlen 1024, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, m4, vlen 1024, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, m4, vlen 1024, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, m4, vlen 1024, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, m4, vlen 1024, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, m4, vlen 1024, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, m8, vlen 128, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, m8, vlen 128, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, m8, vlen 128, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, m8, vlen 128, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, m8, vlen 128, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, m8, vlen 128, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, m8, vlen 1024, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, m8, vlen 1024, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, m8, vlen 1024, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, m8, vlen 1024, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, m8, vlen 1024, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, m8, vlen 1024, dense, coarse (2 invocations): bitwise |}]

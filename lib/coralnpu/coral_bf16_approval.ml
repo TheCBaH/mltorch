@@ -6,6 +6,7 @@ module Form = struct
     | Scalar_narrow
     | Scalar_widen
     | Widen_v
+    | Widen_v_nan_canonical
     | Wmacc_vf
     | Wmacc_vv
 
@@ -17,6 +18,7 @@ module Form = struct
       Scalar_narrow;
       Scalar_widen;
       Widen_v;
+      Widen_v_nan_canonical;
       Wmacc_vf;
       Wmacc_vv;
     ]
@@ -28,6 +30,7 @@ module Form = struct
     | Scalar_narrow -> "scalar_narrow"
     | Scalar_widen -> "scalar_widen"
     | Widen_v -> "widen_v"
+    | Widen_v_nan_canonical -> "widen_v_nan_canonical"
     | Wmacc_vf -> "wmacc_vf"
     | Wmacc_vv -> "wmacc_vv"
 
@@ -36,7 +39,8 @@ module Form = struct
 
   let extension = function
     | Flh | Scalar_narrow | Scalar_widen -> "zfbfmin"
-    | Narrow_v | Narrow_v_nan_fixup | Widen_v -> "zvfbfmin"
+    | Narrow_v | Narrow_v_nan_fixup | Widen_v | Widen_v_nan_canonical ->
+        "zvfbfmin"
     | Wmacc_vf | Wmacc_vv -> "zvfbfwma"
 end
 
@@ -147,6 +151,7 @@ let required : Form.t -> Probe_class.t list = function
       ]
   | Narrow_v_nan_fixup ->
       [ Infinity; Normal; Overflow; Signed_zero; Subnormal; Tie; Tie_neighbour ]
+  | Widen_v_nan_canonical -> [ Infinity; Normal; Signed_zero; Subnormal ]
   | Wmacc_vf | Wmacc_vv ->
       [
         Double_rounding;
@@ -162,6 +167,7 @@ let required : Form.t -> Probe_class.t list = function
 
 let probed : Form.t -> Form.t = function
   | Narrow_v_nan_fixup -> Narrow_v
+  | Widen_v_nan_canonical -> Widen_v
   | ( Flh | Narrow_v | Scalar_narrow | Scalar_widen | Widen_v | Wmacc_vf
     | Wmacc_vv ) as f ->
       f
@@ -182,6 +188,7 @@ let derive ~declared results =
       let ok =
         match form with
         | Narrow_v_nan_fixup -> passes form && not (passes Narrow_v)
+        | Widen_v_nan_canonical -> passes form && not (passes Widen_v)
         | Flh | Narrow_v | Scalar_narrow | Scalar_widen | Widen_v | Wmacc_vf
         | Wmacc_vv ->
             passes form
@@ -225,40 +232,56 @@ let table : Row.t list =
   [
     coral "mpact-m3" "coralnpu:mpact-m3:043ed1ae6a5fc6d6e269"
       "b16e6242fc130c6f2cf6e3799b3089362735b59dbf1e054bf17484a9219b26d5"
-      [ Narrow_v; Wmacc_vf; Wmacc_vv ];
+      [ Narrow_v; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv ];
     coral "mpact-m4" "coralnpu:mpact-m4:19a6b8e9637a2b16b4a0"
       "15d2e53b9b3d888d9567d8d249c9916bae6e62b6ecb4f1f71efe8327cc92d823"
-      [ Narrow_v; Wmacc_vf; Wmacc_vv ];
+      [ Narrow_v; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv ];
     coral "rvv-core-mini-highmem-axi"
       "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
       "6dcb5864869127093bc1be750c6280d8a555740bb7477605d293274ab9eff416"
-      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      [
+        Flh; Narrow_v; Scalar_narrow; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv;
+      ];
     coral "rvv-core-mini-highmem-axi"
       "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
       "eb4ba4de48597f64919fcf1b46f8848cc5e77c2d9bfb2b2660a8203f7511d7a6"
-      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      [
+        Flh; Narrow_v; Scalar_narrow; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv;
+      ];
     coral "rvv-core-mini-highmem-axi-traced"
       "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
       "8c352aa7243b5a3817c8e6f131ec34bd11d4cc0f3ed045149b95b090fd75c251"
-      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      [
+        Flh; Narrow_v; Scalar_narrow; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv;
+      ];
     coral "rvv-core-mini-highmem-axi-traced"
       "coralnpu:rvv-core-mini-highmem-axi:69f5ad8da308950f2f83"
       "b763a32b1f8d9079b59495941d0e522e5418250f4f2869947f49178eaefb9f29"
-      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      [
+        Flh; Narrow_v; Scalar_narrow; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv;
+      ];
     coral "vme-core-mini-axi" "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
       "569df19a14c525ae15735db56ed4ec9bc98069d99e32a2fb906092194372ad7a"
-      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      [
+        Flh; Narrow_v; Scalar_narrow; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv;
+      ];
     coral "vme-core-mini-axi" "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
       "3f6ff37bf7baf7cbc17af4c333eb8c744e73f7efe4e89e040fdb722ea80b4ece"
-      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      [
+        Flh; Narrow_v; Scalar_narrow; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv;
+      ];
     coral "vme-core-mini-axi-traced"
       "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
       "6b01bbd83c02b3c9c2e850d4ad28be2e69f1ee75939c7f8e50f9970d6fdba7a9"
-      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      [
+        Flh; Narrow_v; Scalar_narrow; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv;
+      ];
     coral "vme-core-mini-axi-traced"
       "coralnpu:vme-core-mini-axi:c45b935a496a9fe4afd4"
       "51b1838a213636f8cbcde983d589bdcf72dcf3ea1e377e0abf1b493fcfd2747b"
-      [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      [
+        Flh; Narrow_v; Scalar_narrow; Widen_v_nan_canonical; Wmacc_vf; Wmacc_vv;
+      ];
     {
       Row.executor = "qemu";
       identity =
@@ -271,7 +294,16 @@ let table : Row.t list =
             cpu =
               "rv32,d=false,zve32f=true,vlen=128,elen=32,zfbfmin=true,zvfbfmin=true,zvfbfwma=true";
           };
-      approvals = passed [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      approvals =
+        passed
+          [
+            Flh;
+            Narrow_v;
+            Scalar_narrow;
+            Widen_v_nan_canonical;
+            Wmacc_vf;
+            Wmacc_vv;
+          ];
     };
     {
       Row.executor = "qemu";
@@ -285,7 +317,16 @@ let table : Row.t list =
             cpu =
               "rv32,d=false,zve32f=true,vlen=128,elen=32,zfbfmin=true,zvfbfmin=true,zvfbfwma=true";
           };
-      approvals = passed [ Flh; Narrow_v; Scalar_narrow; Wmacc_vf; Wmacc_vv ];
+      approvals =
+        passed
+          [
+            Flh;
+            Narrow_v;
+            Scalar_narrow;
+            Widen_v_nan_canonical;
+            Wmacc_vf;
+            Wmacc_vv;
+          ];
     };
   ]
 

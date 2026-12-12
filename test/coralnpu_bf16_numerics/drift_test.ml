@@ -95,13 +95,13 @@ let%expect_test "what each golden approves" =
     goldens;
   [%expect
     {|
-    mpact-m3: narrow_v wmacc_vf wmacc_vv
-    mpact-m4: narrow_v wmacc_vf wmacc_vv
-    qemu: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
-    rvv-core-mini-highmem-axi-traced: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
-    rvv-core-mini-highmem-axi: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
-    vme-core-mini-axi-traced: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
-    vme-core-mini-axi: flh narrow_v scalar_narrow wmacc_vf wmacc_vv |}]
+    mpact-m3: narrow_v widen_v_nan_canonical wmacc_vf wmacc_vv
+    mpact-m4: narrow_v widen_v_nan_canonical wmacc_vf wmacc_vv
+    qemu: flh narrow_v scalar_narrow widen_v_nan_canonical wmacc_vf wmacc_vv
+    rvv-core-mini-highmem-axi-traced: flh narrow_v scalar_narrow widen_v_nan_canonical wmacc_vf wmacc_vv
+    rvv-core-mini-highmem-axi: flh narrow_v scalar_narrow widen_v_nan_canonical wmacc_vf wmacc_vv
+    vme-core-mini-axi-traced: flh narrow_v scalar_narrow widen_v_nan_canonical wmacc_vf wmacc_vv
+    vme-core-mini-axi: flh narrow_v scalar_narrow widen_v_nan_canonical wmacc_vf wmacc_vv |}]
 
 let same_classes a b =
   List.sort compare (List.map A.Probe_class.to_string a)
@@ -164,4 +164,4 @@ let%expect_test "an identity not in the table has no forms" =
   Fmt.pr "table row: %d forms; same name, another binary: %d@."
     (List.length (A.approvals row.identity))
     (List.length (A.approvals other));
-  [%expect {| table row: 3 forms; same name, another binary: 0 |}]
+  [%expect {| table row: 4 forms; same name, another binary: 0 |}]

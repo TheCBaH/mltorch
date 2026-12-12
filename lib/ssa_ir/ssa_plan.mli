@@ -81,6 +81,7 @@ val fp32_vector :
   ?bf16:Contraction.Numerics.t ->
   ?in_place:Ssa_contract.Capability.t ->
   ?ordered_sums:bool ->
+  ?relaxed:bool ->
   target:Ssa_target.t ->
   Ssa_program.t ->
   (t, Ssa_numerics.Refusal.t) result
@@ -88,10 +89,12 @@ val fp32_vector :
     binary32 vectors admitted, then the row blocking and the clean-up passes.
     [ordered_sums] (default [false]; {!resolve} sets it under [Fp32_ordered])
     also schedules the strict sums in chunks ({!Ssa_vector_sum.ordered_program})
-    where the target reduces in order. A kernel with no vector loop and no
-    scheduled sum is the scalar [Fp32_ordered] plan. The plan holds no binary64
-    vector ({!Ssa_numerics.wide_values}): [Invalid_argument] if it would.
-    [Error] when admission refuses. *)
+    where the target reduces in order. [relaxed] (default [false]; {!resolve}
+    sets it under [Fp32_relaxed]) instead contracts where the target has a fused
+    operation and reassociates the sums, as the [Simd_fp32_relaxed] plan does. A
+    kernel with no vector loop and no scheduled sum is the scalar [Fp32_ordered]
+    plan. The plan holds no binary64 vector ({!Ssa_numerics.wide_values}):
+    [Invalid_argument] if it would. [Error] when admission refuses. *)
 
 val binary32_scalar :
   ?alias:Ssa_effects.policy -> Ssa_program.t -> Ssa_program.t

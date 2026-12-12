@@ -53,7 +53,11 @@ type t =
   | Vfcvt_x_f of v  (** [vfcvt.rtz.x.f.v]: toward zero, saturating *)
   | Vfmacc of v * v * v
       (** [vfmacc.vv]: [acc + a * b] a lane, one rounding, tied to the
-          accumulator *)
+          accumulator. A binary32 scalar may stand for every lane of one
+          multiplicand ([vfmacc.vf], still tied), of the accumulator (sequence:
+          [vfmv.v.f] of it into the result, then the multiply-add; the result
+          early-clobbered, so the splat overwrites no multiplicand), or of both
+      *)
   | Vfredosum of v * v
       (** sequence: [vfmv.s.f] of the seed into v0, [vfredosum.vs] of the vector
           into it, [vfmv.f.s]: the seed plus every lane in lane order, each
@@ -73,11 +77,13 @@ type t =
       (** sequence: the vector with one lane replaced by the binary32, through
           [vfmv.s.f] into v0 and a tail-undisturbed [vslideup.vi] *)
   | Vle32 of Mir_type.t * v  (** [vle32.v]: four lanes from the address *)
-  | Vle_bf16 of Mir_type.Lanes.t * v
+  | Vle_bf16 of Mir_op.Widen_nan.t * Mir_type.Lanes.t * v
       (** sequence: [lanes] (sixteen or thirty-two) bfloat16 cells by [vle16.v]
           into the narrow scratch group at half the result's LMUL, widened by
           [vfwcvtbf16.f.f.v] to binary32 lanes, keeping VL; the configuration
-          restored. Zvfbfmin. *)
+          restored. Zvfbfmin. The same instructions either way: [Canonical] is
+          the widening's ISA NaN (form [Widen_v_nan_canonical]), [Kept] an
+          executor approved to keep NaN bits ([Widen_v]). *)
   | Vle_int of Mir_width.t * Mir_type.Lanes.t * v
       (** sequence: [lanes] i8 or i16 lanes ([vle8.v], [vle16.v]), a whole
           register, or sixteen or thirty-two 16-bit lanes (half a group, at LMUL
@@ -130,7 +136,7 @@ let uses = function
       [ a; b ]
   | Vcast (_, a)
   | Vext { src = a; _ }
-  | Vle_bf16 (_, a)
+  | Vle_bf16 (_, _, a)
   | Vle_int (_, _, a)
   | Vshift (_, _, a)
   | Vfcvt_f_x a
@@ -162,6 +168,11 @@ let ordered = function
   | _ -> false
 
 let constraints = function
+  | Vfmacc (acc, _, _) when Mir_type.equal acc.Mir_value.ty Mir_type.F32 ->
+      [
+        Mir_target.Constraint.Early_clobber
+          (Mir_target.Constraint.Result_position.of_int 0);
+      ]
   | Vfmacc _ ->
       [
         Mir_target.Constraint.Tied
@@ -182,6 +193,18 @@ let f32x4 = Mir_type.Vec (Mir_type.Elem.F32, lanes4)
 let i32x4 = Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, lanes4)
 let mask4 = Mir_type.Mask lanes4
 
+(* The lane counts a form may have: one register (four), a group of four
+   (sixteen) or of eight (thirty-two), or a partial vector: fewer lanes than
+   thirty-two in a whole group of eight, run at a vector length of its lanes
+   (a loop's remainder), but not eight, the lanes of a register of 16-bit
+   integers ({!int_register}). *)
+let lane_counts = List.map Mir_type.Lanes.of_int [ 4; 16; 32 ]
+
+let partial n =
+  let k = Mir_type.Lanes.to_int n in
+  k >= 1 && k < 32 && k <> 8
+  && not (List.exists (Mir_type.Lanes.equal n) lane_counts)
+
 (* sixteen 16-bit lanes: half a group, only ever widened or narrowed into
    and stored *)
 let i16x16 =
@@ -191,18 +214,22 @@ let i16x16 =
 let i16x32 =
   Mir_type.Vec (Mir_type.Elem.Int Mir_width.W16, Mir_type.Lanes.of_int 32)
 
-(* Half a group of 16-bit lanes, and the int32 group it widens into. *)
-let half_group t = Mir_type.equal t i16x16 || Mir_type.equal t i16x32
+(* Half a group of 16-bit lanes, and the int32 group it widens into. A
+   partial vector's 16-bit lanes are half a group of eight at its length. *)
+let half_group t =
+  Mir_type.equal t i16x16 || Mir_type.equal t i16x32
+  ||
+  match t with
+  | Mir_type.Vec (Mir_type.Elem.Int Mir_width.W16, n) -> partial n
+  | _ -> false
 
 let widened t =
-  if Mir_type.equal t i16x32 then
-    Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, Mir_type.Lanes.of_int 32)
-  else Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, Mir_type.Lanes.of_int 16)
+  match t with
+  | Mir_type.Vec (Mir_type.Elem.Int Mir_width.W16, n) when half_group t ->
+      Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, n)
+  | _ -> Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, Mir_type.Lanes.of_int 16)
 
-(* The lane counts a form may have: one register, or a group of four or of
-   eight. *)
-let lane_counts = List.map Mir_type.Lanes.of_int [ 4; 16; 32 ]
-let counted n = List.exists (Mir_type.Lanes.equal n) lane_counts
+let counted n = List.exists (Mir_type.Lanes.equal n) lane_counts || partial n
 let f32v n = Mir_type.Vec (Mir_type.Elem.F32, n)
 let i32v n = Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, n)
 
@@ -235,10 +262,12 @@ let int_register = function
 let narrow_int w = w = Mir_width.W8 || w = Mir_width.W16
 
 (* The lane counts a bfloat16 conversion takes: a group of four or eight
-   registers, so the narrow half is a whole group of two or four. *)
+   registers, so the narrow half is a whole group of two or four, or a partial
+   vector in a group of eight, whose narrow half is four registers at its
+   length. *)
 let bf16_group n =
-  let n = Mir_type.Lanes.to_int n in
-  n = 16 || n = 32
+  let k = Mir_type.Lanes.to_int n in
+  k = 16 || k = 32 || partial n
 
 let ( let* ) = Result.bind
 let ty (v : v) = v.Mir_value.ty
@@ -310,9 +339,15 @@ let typing op =
   | Vfcvt_x_f a ->
       let* () = need (fv a) "binary32 lanes" in
       Ok [ i32v (Option.get (lanes_of (ty a))) ]
-  | Vfmacc (acc, a, b) ->
-      let* () = need (fv acc && same acc a && same acc b) "vfmacc operands" in
-      Ok [ ty acc ]
+  | Vfmacc (acc, a, b) -> (
+      (* a binary32 scalar accumulator, or one multiplicand, or both; the
+         vectors binary32 and alike *)
+      let scalar v = is (ty v) Mir_type.F32 in
+      match List.filter (fun v -> not (scalar v)) [ acc; a; b ] with
+      | v :: _ as vs
+        when fv v && List.for_all (same v) vs && not (scalar a && scalar b) ->
+          Ok [ ty v ]
+      | _ -> need false "vfmacc operands" |> Result.map (fun () -> []))
   | Vfredosum (seed, a) ->
       let* () =
         need (is (ty seed) Mir_type.F32 && is_f32v (ty a)) "ordered reduction"
@@ -355,7 +390,7 @@ let typing op =
       let* () = need (is (ty base) Mir_type.Ptr) "vle32 address" in
       let* () = need (is_f32v t || is_i32v t) "vle32 lanes" in
       Ok [ t ]
-  | Vle_bf16 (n, base) ->
+  | Vle_bf16 (_, n, base) ->
       let* () = need (is (ty base) Mir_type.Ptr) "vle16 address" in
       let* () = need (bf16_group n) "bfloat16 group lanes" in
       Ok [ f32v n ]
@@ -411,10 +446,21 @@ let typing op =
   | Vnsrl16 a ->
       let* () =
         need
-          (is (ty a) (widened i16x16) || is (ty a) (widened i16x32))
+          (is (ty a) (widened i16x16)
+          || is (ty a) (widened i16x32)
+          ||
+          match ty a with
+          | Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, n) -> partial n
+          | _ -> false)
           "a group's int32 lanes"
       in
-      Ok [ (if is (ty a) (widened i16x32) then i16x32 else i16x16) ]
+      Ok
+        [
+          (match ty a with
+          | Mir_type.Vec (_, n) ->
+              Mir_type.Vec (Mir_type.Elem.Int Mir_width.W16, n)
+          | _ -> i16x16);
+        ]
   | Vnsrl16_pair (a, b) ->
       let* () = need (is (ty a) i32x4 && is (ty b) i32x4) "int32 lanes" in
       Ok [ int_register Mir_width.W16 ]
@@ -487,7 +533,13 @@ let pp pv fmt op =
       Fmt.pf fmt "%s.merge %a" (Fcmp.vname cmp) vs [ a; b; other; chosen ]
   | Vfcvt_f_x a -> Fmt.pf fmt "vfcvt.f.x.v %a" pv a
   | Vfcvt_x_f a -> Fmt.pf fmt "vfcvt.rtz.x.f.v %a" pv a
-  | Vfmacc (acc, a, b) -> Fmt.pf fmt "vfmacc.vv %a" vs [ acc; a; b ]
+  | Vfmacc (acc, a, b) ->
+      Fmt.pf fmt "%s %a"
+        ((if is (ty acc) Mir_type.F32 then "splat." else "")
+        ^
+        if is (ty a) Mir_type.F32 || is (ty b) Mir_type.F32 then "vfmacc.vf"
+        else "vfmacc.vv")
+        vs [ acc; a; b ]
   | Vfmv_f_s (k, a) ->
       Fmt.pf fmt "vfmv.f.s %a[%d]" pv a (Mir_type.Lane.to_int k)
   | Vfmv_v_f (t, a) -> Fmt.pf fmt "vfmv.v.f.%a %a" Mir_type.pp t pv a
@@ -496,8 +548,12 @@ let pp pv fmt op =
   | Vinsert (k, a, x) ->
       Fmt.pf fmt "vinsert %a[%d], %a" pv a (Mir_type.Lane.to_int k) pv x
   | Vle32 (t, base) -> Fmt.pf fmt "vle32.v.%a (%a)" Mir_type.pp t pv base
-  | Vle_bf16 (n, base) ->
-      Fmt.pf fmt "vle16.bf16 x%d (%a)" (Mir_type.Lanes.to_int n) pv base
+  | Vle_bf16 (nan, n, base) ->
+      Fmt.pf fmt "vle16.bf16%s x%d (%a)"
+        (match nan with
+        | Mir_op.Widen_nan.Canonical -> ".canonical"
+        | Mir_op.Widen_nan.Kept -> "")
+        (Mir_type.Lanes.to_int n) pv base
   | Vle_int (w, n, base) ->
       Fmt.pf fmt "vle%d.v x%d (%a)"
         (Mir_width.bits w :> int)

@@ -101,6 +101,9 @@ type st = {
   mutation : Mutation.t option;
   bf16 : Mir_bf16.Forms.t;
       (** the bfloat16 forms emitted natively; every other stays expanded *)
+  planned_lanes : Mir_type.Lanes.t;
+      (** the logical vector width planned: an access of fewer lanes is a
+          partial vector, a loop's remainder *)
 }
 
 let mutated st m = st.mutation = Some m

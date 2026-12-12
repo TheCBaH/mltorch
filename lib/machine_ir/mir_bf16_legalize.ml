@@ -4,7 +4,9 @@
    and the forms its executor is approved for: every other operation, a lane
    count, stride or register choice outside the table or a form not approved,
    becomes exactly the sequence [Mir_lower] would have emitted, so splitting
-   and selection see only what they already take. *)
+   and selection see only what they already take. A partial vector's
+   operation (fewer lanes than planned, filling no whole register) is no
+   exception: [Mir_lower] gives it the same sequences. *)
 
 (* A native operation's shape: its lanes and its stride in bytes. *)
 module Shape = struct
@@ -130,8 +132,15 @@ let func ~native ~(forms : Mir_bf16.Forms.t)
     let id, next = Mir_id.Value.Next.alloc next in
     ({ Mir_value.id; ty }, next)
   in
-  let keep_load acc =
-    Mir_bf16.Forms.mem Mir_bf16.Form.Widen_v forms && native (shape acc)
+  (* a canonical widening the target cannot run natively is expanded with
+     its NaN bits kept, which the policy that permitted it accepts too *)
+  let keep_load nan acc =
+    Mir_bf16.Forms.mem
+      (match nan with
+      | Mir_op.Widen_nan.Canonical -> Mir_bf16.Form.Widen_v_nan_canonical
+      | Mir_op.Widen_nan.Kept -> Mir_bf16.Form.Widen_v)
+      forms
+    && native (shape acc)
   and keep_store acc =
     Option.is_some (Mir_bf16.Forms.narrowing forms) && native (shape acc)
   in
@@ -165,7 +174,7 @@ let func ~native ~(forms : Mir_bf16.Forms.t)
       ((next_value, next_instr), is)
     in
     match (i.Mir_instr.op, i.Mir_instr.results) with
-    | Mir_op.Load_bf16 acc, [ r ] when not (keep_load acc) ->
+    | Mir_op.Load_bf16 (nan, acc), [ r ] when not (keep_load nan acc) ->
         expanded (fun nv -> Expand.load fresh nv acc r)
     | Mir_op.Store_bf16 (acc, v), [] when not (keep_store acc) ->
         expanded (fun nv -> Expand.store fresh nv acc v)

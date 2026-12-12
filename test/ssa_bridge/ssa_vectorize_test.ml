@@ -639,3 +639,57 @@ let%expect_test "an overlapping tail recomputes cells from the same inputs" =
     scalar tail              lanes 4, scalar loops 1, cells true
     remainder below least    lanes 4, scalar loops 1, cells true
     in place: scalar tail    lanes 4, scalar loops 1, cells true |}]
+
+(* A partial tail: the remainder as one vector of the lanes left, on a target
+   that asks for one, before an overlapping tail. Nothing is computed twice,
+   so the in-place loop takes it too; every case is cell for cell the scalar
+   program, and the loads are at the full width and at the remainder's. *)
+let%expect_test "a partial tail is the remainder's own lanes" =
+  let rec loads acc (r : Ssa_region.t) =
+    List.fold_left
+      (fun acc -> function
+        | Ssa_stmt.Instr { Ssa_instr.op = Ssa_op.Vec_load { lanes; _ }; _ } ->
+            let n = Ssa_type.Lanes.to_int lanes in
+            if List.mem n acc then acc else n :: acc
+        | Ssa_stmt.For { body; _ } | Ssa_stmt.Ordered_sum { body; _ } ->
+            loads acc body
+        | Ssa_stmt.If { then_; else_; _ } -> loads (loads acc then_) else_
+        | Ssa_stmt.Instr _ -> acc)
+      acc r.Ssa_region.body
+  in
+  let run name p =
+    let target =
+      {
+        forced with
+        Ssa_target.partial_tail = (fun _ -> true);
+        overlap_tail = Some 1L;
+      }
+    in
+    let scalar = prepared p in
+    let vec = fst (Ssa_opt.run ~alias ~target p) in
+    Fmt.pr "%-12s load lanes [%s], cells %b@." name
+      (String.concat "; "
+         (List.map string_of_int
+            (List.sort compare (loads [] vec.Ssa_program.entry))))
+      (same_cells (run_cells scalar input) (run_cells vec input))
+  in
+  let scale bld w =
+    store_at bld 1 w
+      (B.f64_binary bld Expr.Value.Mul (load_at bld 0 w) (B.f64 bld 2.))
+  in
+  let in_place bld w =
+    store_at bld 1 w
+      (B.f64_binary bld Expr.Value.Add
+         (B.f64_binary bld Expr.Value.Mul (load_at bld 1 w) (B.f64 bld 2.))
+         (B.f64 bld 1.))
+  in
+  run "rest 3" (loop ~trips:11 scale);
+  run "rest 1" (loop ~trips:9 scale);
+  run "no rest" (loop ~trips:8 scale);
+  run "in place" (loop ~trips:11 in_place);
+  [%expect
+    {|
+    rest 3       load lanes [3; 4], cells true
+    rest 1       load lanes [1; 4], cells true
+    no rest      load lanes [4], cells true
+    in place     load lanes [3; 4], cells true |}]

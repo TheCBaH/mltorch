@@ -874,11 +874,16 @@ declared and every class the lowering can feed it is bitwise;
 | `fcvt.bf16.s` (`Scalar_narrow`) | bitwise | bitwise | bitwise, undeclared | bitwise |
 | `flh` (`Flh`) | bitwise | bitwise | bitwise, undeclared | bitwise |
 | `vfwmaccbf16.vv`/`.vf` | bitwise, fused | bitwise, fused | bitwise, fused | bitwise, fused |
-| approved | all but widening | all but widening | `Narrow_v`, `Wmacc_vv`, `Wmacc_vf` | all but widening |
+| approved | all but `Widen_v`, `Scalar_widen` | the same | `Narrow_v`, `Widen_v_nan_canonical`, `Wmacc_vv`, `Wmacc_vf` | all but `Widen_v`, `Scalar_widen` |
 
 - Widening returns the canonical NaN `0x7FC00000` for every NaN, as the ISA
-  says, where our decode keeps sign and payload: it is approved nowhere, and
-  a loaded operand can always be a NaN.
+  says, where our decode keeps sign and payload: as `Widen_v` (every class
+  bitwise) it is approved nowhere, since a loaded operand can always be a
+  NaN. As `Widen_v_nan_canonical` (every class but NaN) it is approved
+  wherever Zvfbfmin is declared, and the lowering uses it only under a policy
+  that leaves NaN bits unspecified (`Fp32_relaxed`, through the planning
+  summary's `Canonical_nan`), as a `Load_bf16 (Canonical, _)` whose
+  interpretation makes each NaN canonical too.
 - Narrowing agrees with `Encode.Bf16_round` everywhere, NaNs included (the
   RISC-V canonical NaN is ours), and flushes no subnormal; every executor
   honors `frm` in all four other modes, vector and scalar.

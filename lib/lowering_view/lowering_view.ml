@@ -125,6 +125,7 @@ let wat_loop spec inv : (made, Refusal.t) result =
 let ssa_numerics : Loop_numerics.t -> Ssa_ir.Ssa_numerics.t = function
   | Loop_numerics.Fp32_contracted -> Ssa_ir.Ssa_numerics.Fp32_contracted
   | Loop_numerics.Fp32_ordered -> Ssa_ir.Ssa_numerics.Fp32_ordered
+  | Loop_numerics.Fp32_relaxed -> Ssa_ir.Ssa_numerics.Fp32_relaxed
   | Loop_numerics.Reference_f64 -> Ssa_ir.Ssa_numerics.Reference_f64
   | Loop_numerics.Simd_fp32_ordered -> Ssa_ir.Ssa_numerics.Simd_fp32_ordered
   | Loop_numerics.Simd_fp32_relaxed -> Ssa_ir.Ssa_numerics.Simd_fp32_relaxed

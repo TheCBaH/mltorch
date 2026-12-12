@@ -98,8 +98,12 @@ let vector st (i : Mir_op.t Mir_instr.t) =
       def (V.Vnsrl16_pair (source a, source b))
   | Mir_op.Itrunc (Mir_width.W16, a)
     when Mir_type.equal (ty a) (V.widened V.i16x16)
-         || Mir_type.equal (ty a) (V.widened V.i16x32) ->
-      (* a group's lanes into half a group *)
+         || Mir_type.equal (ty a) (V.widened V.i16x32)
+         ||
+         match ty a with
+         | Mir_type.Vec (Mir_type.Elem.Int Mir_width.W32, n) -> V.partial n
+         | _ -> false ->
+      (* a group's lanes into half a group, or a partial vector's *)
       def (V.Vnsrl16 (u a))
   | Mir_op.Iarith (Mir_op.Iarith.Add, a, b) when V.is_i32v (ty a) ->
       def (V.Vadd (u a, u b))
@@ -179,7 +183,10 @@ let vector st (i : Mir_op.t Mir_instr.t) =
       | Mir_op.Fcmp.Lt -> def (V.Vfcmp (Rv32_kind.Fcmp.Lt, a, b))
       | Mir_op.Fcmp.Unordered -> def (V.Vnot (ordered st a b)))
   | Mir_op.Fconvert (Mir_op.Fconvert.S32_to_f32, a) -> def (V.Vfcvt_f_x (u a))
-  | Mir_op.Ffma (a, b, c) -> def (V.Vfmacc (u c, u a, u b))
+  | Mir_op.Ffma (a, b, c) ->
+      (* a splat read as its scalar ({!Rv32_select_st.scalar_splats}): at
+         most one of the three *)
+      def (V.Vfmacc (lane_or_scalar c, lane_or_scalar a, lane_or_scalar b))
   | Mir_op.Funary (o, a) -> (
       let a = u a in
       match o with
@@ -286,11 +293,11 @@ let vector st (i : Mir_op.t Mir_instr.t) =
             [ r () ]
             (Mir_sel.Op.Machine (Rv32_op.Vec (V.Vlse32 (t, addr, stride))))
       | _ -> refuse st (Refusal.Width t))
-  | Mir_op.Load_bf16 { Mir_op.Vaccess.addr; stride = 2L; lanes; _ }
+  | Mir_op.Load_bf16 (nan, { Mir_op.Vaccess.addr; stride = 2L; lanes; _ })
     when V.bf16_group lanes ->
       push st ?order
         [ r () ]
-        (Mir_sel.Op.Machine (Rv32_op.Vec (V.Vle_bf16 (lanes, u addr))))
+        (Mir_sel.Op.Machine (Rv32_op.Vec (V.Vle_bf16 (nan, lanes, u addr))))
   | Mir_op.Store_bf16 ({ Mir_op.Vaccess.addr; stride = 2L; lanes; _ }, x)
     when V.bf16_group lanes ->
       let fixup =

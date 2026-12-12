@@ -168,4 +168,4 @@ let%expect_test "the activation axis is the Loop planner's" =
   Fmt.pr "same names, identities and admission: %b (%d rows)@."
     (List.for_all (fun r -> r = (true, true, true)) rows)
     (List.length rows);
-  [%expect {| same names, identities and admission: true (15 rows) |}]
+  [%expect {| same names, identities and admission: true (18 rows) |}]

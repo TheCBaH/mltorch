@@ -193,14 +193,15 @@ let ordered = function
   | _ -> false
 
 (* The group a bfloat16 conversion of [n] binary32 lanes holds its sixteen-bit
-   half in: v24, two registers for sixteen lanes and four for thirty-two. The
+   half in: v24, two registers for sixteen lanes and four for thirty-two or a
+   partial vector. The
    grouped choices allocate nothing there (it is their copy scratch, free
    within a form); elsewhere the form's clobber keeps values off it. *)
 let bf16_scratch n =
   Err.or_raise ~pp_error:Rv32_reg.pp_group_error
     (Rv32_reg.group
-       (if Mir_type.Lanes.to_int n = 32 then Mir_target.Span.Four
-        else Mir_target.Span.Two)
+       (if Mir_type.Lanes.to_int n = 16 then Mir_target.Span.Two
+        else Mir_target.Span.Four)
        (Rv32_reg.Num.of_int 24))
 
 (* The forms whose sequence writes v0 on its way (see [Rv32_mir_form]): a
@@ -209,7 +210,7 @@ let bf16_scratch n =
    mask. *)
 let vector_scratch (x : Rv32_vop.t) =
   match x with
-  | Rv32_vop.Vle_bf16 (n, _) -> [ bf16_scratch n ]
+  | Rv32_vop.Vle_bf16 (_, n, _) -> [ bf16_scratch n ]
   | Rv32_vop.Vse_bf16 { fixup; x; _ } ->
       let n =
         match Rv32_vop.lanes_of x.Mir_value.ty with
@@ -315,7 +316,10 @@ let test_flags_read _ = 0L
 (* The bfloat16 form a selected operation is, if any: what an artifact's
    recorded forms are read from, after legalization. *)
 let bf16_form = function
-  | Vec (Rv32_vop.Vle_bf16 _) -> Some Mir_bf16.Form.Widen_v
+  | Vec (Rv32_vop.Vle_bf16 (Mir_op.Widen_nan.Canonical, _, _)) ->
+      Some Mir_bf16.Form.Widen_v_nan_canonical
+  | Vec (Rv32_vop.Vle_bf16 (Mir_op.Widen_nan.Kept, _, _)) ->
+      Some Mir_bf16.Form.Widen_v
   | Vec (Rv32_vop.Vse_bf16 { fixup = true; _ }) ->
       Some Mir_bf16.Form.Narrow_v_nan_fixup
   | Vec (Rv32_vop.Vse_bf16 { fixup = false; _ }) -> Some Mir_bf16.Form.Narrow_v

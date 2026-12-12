@@ -109,8 +109,40 @@ let attempt ~policy ~elements ~(target : Ssa_target.t) info t
               body = { f.body with Ssa_region.body };
             }
         in
+        let rest = Int64.sub hi_c full_hi in
         let tail_stmts =
           if not tail then []
+          else if
+            target.Ssa_target.partial_tail
+              (Ssa_type.Lanes.of_int (Int64.to_int rest))
+            && not (has_loop f.body)
+          then (
+            (* one vector of the [rest] lanes left, run at that length: the
+               body built again at those lanes, each lane its own iteration *)
+            let cx' =
+              make_ctx ~esc ~t ~program:info.program ~kinds ~consts:info.consts
+                ~lanes:(Ssa_type.Lanes.of_int (Int64.to_int rest))
+                ~trips:(fun id ->
+                  Option.value ~default:16L
+                    (Ssa_id.Region.Tbl.find_opt info.loop_trips id))
+            in
+            let body', () =
+              in_region cx' (fun () ->
+                  List.iter (emit_stmt cx') f.body.Ssa_region.body)
+            in
+            check_elements esc elements body';
+            let cl = Ssa_clone.create t ~subst:[] in
+            [
+              Ssa_stmt.For
+                {
+                  f with
+                  lo = hi_v;
+                  step = rest;
+                  inits = [ eff_v ];
+                  body =
+                    Ssa_clone.region cl { f.body with Ssa_region.body = body' };
+                };
+            ])
           else if
             (match target.Ssa_target.overlap_tail with
               | Some least -> Int64.compare (Int64.sub hi_c full_hi) least >= 0

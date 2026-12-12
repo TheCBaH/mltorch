@@ -194,11 +194,16 @@ let rec vexec env (op : Rv32_vop.t) =
                let x = Mir_width.normalize from l.(first + j) in
                if signed then m32 (Mir_width.signed from x) else x));
       ]
-  | V.Vle_bf16 (n, base) ->
+  | V.Vle_bf16 (nan, n, base) ->
+      let widen =
+        match nan with
+        | Mir_op.Widen_nan.Canonical -> Mir_bf16.f32_of_bf16_canonical
+        | Mir_op.Widen_nan.Kept -> Mir_bf16.f32_of_bf16
+      in
       [
         vec
           (Array.init (Mir_type.Lanes.to_int n) (fun j ->
-               Mir_bf16.f32_of_bf16
+               widen
                  (E.load env
                     (addr env base (Int64.of_int (2 * j)))
                     ~bytes:2L ~align:1L)));
@@ -261,7 +266,22 @@ let rec vexec env (op : Rv32_vop.t) =
   | V.Vfcvt_f_x a -> [ lanewise env (fun x -> N.s64_to_f32 (s32 x)) a ]
   | V.Vfcvt_x_f a -> [ lanewise env (fun x -> fcvt_w_s (N.f32 x)) a ]
   | V.Vfmacc (acc, a, b) ->
-      let c = lanes env acc and x = lanes env a and y = lanes env b in
+      (* one operand may be a scalar, every lane's *)
+      let n =
+        List.fold_left
+          (fun n v ->
+            match env.E.get v with
+            | Mir_datum.Lanes x -> Array.length x
+            | _ -> n)
+          0 [ acc; a; b ]
+      in
+      let get v =
+        match env.E.get v with
+        | Mir_datum.Lanes x -> x
+        | Mir_datum.Bits f -> Array.make n (m32 f)
+        | _ -> env.E.defect Mir_observation.Defect.Invalid_program
+      in
+      let c = get acc and x = get a and y = get b in
       [
         vec
           (Array.init (Array.length c) (fun k ->

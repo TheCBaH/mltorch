@@ -202,19 +202,19 @@ let%expect_test "matrix products: contracted against ordered Zve32f" =
     {|
     linear 9x32 k64, ordered (1 invocations): bitwise
     linear 9x32 k64, contracted (1 invocations): bitwise
-      cycles 31122 -> 27656 (1.13x); 1.184 -> 1.333 ops/cycle
+      cycles 31122 -> 26380 (1.18x); 1.184 -> 1.397 ops/cycle
     linear 9x32 k64 bias, ordered (1 invocations): bitwise
     linear 9x32 k64 bias, contracted (1 invocations): bitwise
-      cycles 31254 -> 27818 (1.12x); 1.179 -> 1.325 ops/cycle
+      cycles 31254 -> 26510 (1.18x); 1.179 -> 1.391 ops/cycle
     linear 7x29 k63 bias, ordered (1 invocations): bitwise
     linear 7x29 k63 bias, contracted (1 invocations): bitwise
-      cycles 75607 -> 55763 (1.36x); 0.338 -> 0.459 ops/cycle
+      cycles 75607 -> 54678 (1.38x); 0.338 -> 0.468 ops/cycle
     bmm 1x9x32 k64, ordered (1 invocations): bitwise
     bmm 1x9x32 k64, contracted (1 invocations): bitwise
-      cycles 25673 -> 20577 (1.25x); 1.436 -> 1.792 ops/cycle
+      cycles 25673 -> 20163 (1.27x); 1.436 -> 1.828 ops/cycle
     bmm 3x7x29 k63, ordered (1 invocations): bitwise
     bmm 3x7x29 k63, contracted (1 invocations): bitwise
-      cycles 233273 -> 160255 (1.46x); 0.329 -> 0.479 ops/cycle |}]
+      cycles 233273 -> 161551 (1.44x); 0.329 -> 0.475 ops/cycle |}]
 
 (* Sixteen-lane vectors in groups of four registers (LMUL 4) against one
    register of four lanes, the same Zve32f plan: bitwise against the oracle,
@@ -271,22 +271,22 @@ let%expect_test "register groups against single registers" =
       cycles 1348 -> 728 (1.85x)
     conv, batch norm, relu to C=32, contracted, m1 (3 invocations): bitwise
     conv, batch norm, relu to C=32, contracted, m4 (3 invocations): bitwise
-      cycles 21254 -> 19491 (1.09x)
+      cycles 21161 -> 18405 (1.15x)
     linear 9x32 k64, contracted, m1 (1 invocations): bitwise
     linear 9x32 k64, contracted, m4 (1 invocations): bitwise
-      cycles 27656 -> 22102 (1.25x)
+      cycles 26380 -> 20566 (1.28x)
     linear 9x32 k64 bias, contracted, m1 (1 invocations): bitwise
     linear 9x32 k64 bias, contracted, m4 (1 invocations): bitwise
-      cycles 27818 -> 20709 (1.34x)
+      cycles 26510 -> 20637 (1.28x)
     linear 7x29 k63 bias, contracted, m1 (1 invocations): bitwise
     linear 7x29 k63 bias, contracted, m4 (1 invocations): bitwise
-      cycles 55763 -> 51180 (1.09x)
+      cycles 54678 -> 51180 (1.07x)
     bmm 1x9x32 k64, contracted, m1 (1 invocations): bitwise
     bmm 1x9x32 k64, contracted, m4 (1 invocations): bitwise
-      cycles 20577 -> 14603 (1.41x)
+      cycles 20163 -> 13942 (1.45x)
     bmm 3x7x29 k63, contracted, m1 (1 invocations): bitwise
     bmm 3x7x29 k63, contracted, m4 (1 invocations): bitwise
-      cycles 160255 -> 147484 (1.09x) |}]
+      cycles 161551 -> 146790 (1.10x) |}]
 
 (* The matrix products as generated RVV functions against the planned
    Zve32f loops, both under the contracted policy: bitwise against its
@@ -319,19 +319,19 @@ let%expect_test "generated contractions against planned loops" =
     {|
     linear 9x32 k64, loops (1 invocations): bitwise
     linear 9x32 k64, generated (1 invocations): bitwise
-      cycles 27656 -> 9238 (2.99x); 1.333 -> 3.990 ops/cycle
+      cycles 26380 -> 9233 (2.86x); 1.397 -> 3.993 ops/cycle
     linear 9x32 k64 bias, loops (1 invocations): bitwise
     linear 9x32 k64 bias, generated (1 invocations): bitwise
-      cycles 27818 -> 8568 (3.25x); 1.325 -> 4.303 ops/cycle
+      cycles 26510 -> 8563 (3.10x); 1.391 -> 4.305 ops/cycle
     linear 7x29 k63 bias, loops (1 invocations): bitwise
     linear 7x29 k63 bias, generated (1 invocations): bitwise
-      cycles 55763 -> 7462 (7.47x); 0.459 -> 3.428 ops/cycle
+      cycles 54678 -> 7452 (7.34x); 0.468 -> 3.432 ops/cycle
     bmm 1x9x32 k64, loops (1 invocations): bitwise
     bmm 1x9x32 k64, generated (1 invocations): bitwise
-      cycles 20577 -> 3903 (5.27x); 1.792 -> 9.445 ops/cycle
+      cycles 20163 -> 3888 (5.19x); 1.828 -> 9.481 ops/cycle
     bmm 3x7x29 k63, loops (1 invocations): bitwise
     bmm 3x7x29 k63, generated (1 invocations): bitwise
-      cycles 160255 -> 10518 (15.24x); 0.479 -> 7.295 ops/cycle |}]
+      cycles 161551 -> 10508 (15.37x); 0.475 -> 7.302 ops/cycle |}]
 
 (* Transformer operations with register groups: LMUL 1 against LMUL 4, with
    binary32 and bfloat16 inputs (sixteen bfloat16 lanes are half a group,
@@ -449,7 +449,7 @@ let%expect_test "groups of eight" =
             g
         in
         let c8, _ =
-          measure ~registers:grouped8 Ssa_ir.Ssa_target.zve32f128_x32
+          measure ~registers:grouped8 Ssa_ir.Ssa_target.zve32f128_m8
             (name ^ ", m8") g
         in
         Cycle_report.pr "  cycles %Ld -> %Ld (%.2fx)@." c4 c8
@@ -462,7 +462,7 @@ let%expect_test "groups of eight" =
       cycles 448 -> 398 (1.13x)
     residual add 1x67, m4 (1 invocations): bitwise
     residual add 1x67, m8 (1 invocations): bitwise
-      cycles 193 -> 208 (0.93x)
+      cycles 193 -> 174 (1.11x)
     residual add 1x33, m4 (1 invocations): bitwise
     residual add 1x33, m8 (1 invocations): bitwise
       cycles 144 -> 139 (1.04x)
@@ -471,7 +471,7 @@ let%expect_test "groups of eight" =
       cycles 2062 -> 1707 (1.21x)
     rms norm 1x67, m4 (1 invocations): bitwise
     rms norm 1x67, m8 (1 invocations): bitwise
-      cycles 610 -> 579 (1.05x)
+      cycles 610 -> 539 (1.13x)
     rms norm 1x33, m4 (1 invocations): bitwise
     rms norm 1x33, m8 (1 invocations): bitwise
       cycles 395 -> 364 (1.09x) |}]
@@ -486,6 +486,7 @@ let%expect_test "relaxed sums, register groups" =
   let oracle =
     Machine_model_test.Plan_oracle.make
       ~pipeline:(Ssa_backends.Pipeline.Planned { numerics; target })
+      ()
   in
   List.iter
     (fun (name, g) ->
@@ -502,7 +503,7 @@ let%expect_test "relaxed sums, register groups" =
     rms norm 1x67, m4 (1 invocations): bitwise
       cycles 466
     rms norm 1x33, m4 (1 invocations): bitwise
-      cycles 395 |}]
+      cycles 371 |}]
 
 (* The relaxed combine as one vector form on sums whose adjacent-pair tree is
    bit-sensitive (Machine_model_test.Lane_sum_fixtures: the pattern at every
@@ -515,7 +516,7 @@ let%expect_test "relaxed lane trees" =
       let registers, target =
         if lanes = 32 then
           ( Machine_rivet_riscv32_mir.Rv32_mir_route.Registers.Grouped8,
-            Ssa_ir.Ssa_target.zve32f128_x32 )
+            Ssa_ir.Ssa_target.zve32f128_m8 )
         else
           ( Machine_rivet_riscv32_mir.Rv32_mir_route.Registers.Grouped,
             Ssa_ir.Ssa_target.zve32f128 )
@@ -527,7 +528,7 @@ let%expect_test "relaxed lane trees" =
       T.check
         ~route:(C.route ~registers config)
         ~pipeline
-        ~oracle:(Machine_model_test.Plan_oracle.make ~pipeline)
+        ~oracle:(Machine_model_test.Plan_oracle.make ~pipeline ())
         ~input ~calls:(lanes - 3) name g)
     Machine_model_test.Lane_sum_fixtures.cases;
   [%expect

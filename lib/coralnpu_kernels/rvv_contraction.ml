@@ -223,7 +223,7 @@ let staging esc ?mutation (d : C.t) ~name (st : T.t) =
     in
     (code, data))
 
-let items esc ?mutation ?plan ~mac (d : C.t) () =
+let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
   let stage = stage_of esc ?plan d in
   let wmacc, flh =
     match mac with
@@ -571,23 +571,37 @@ let items esc ?mutation ?plan ~mac (d : C.t) () =
         i "vmerge.vxm" [ r "v4"; r "v4"; r "t2"; r "v0" ];
       ]
     in
+    (* where the executor is approved for the vector narrowing, which rounds
+       to nearest even and makes every NaN 0x7FC0 as the sequence does: one
+       [vfncvtbf16] an accumulator, the configuration switched once *)
+    let store16 j =
+      add_from "t0" "a6" (c_at j)
+      @
+      if c_col = 2 then [ i "vse16.v" [ r "v4"; A.mem "t0" 0 ] ]
+      else [ i "vsse16.v" [ r "v4"; A.mem "t0" 0; r "s2" ] ]
+    in
+    let native_stores () =
+      vtype "e16" "m4"
+      :: List.concat
+           (List.mapi
+              (fun j v -> i "vfncvtbf16.f.f.w" [ r "v4"; r v ] :: store16 j)
+              accs)
+      @ [ vtype "e32" "m8" ]
+    in
     let stores =
-      (if bf16_c then A.load_imm "t1" 0x7FFF @ A.load_imm "t2" 0x7FC0 else [])
-      @ List.concat
-          (List.mapi
-             (fun j v ->
-               if bf16_c then
-                 narrow v
-                 @ add_from "t0" "a6" (c_at j)
-                 @ (if c_col = 2 then [ i "vse16.v" [ r "v4"; A.mem "t0" 0 ] ]
-                    else [ i "vsse16.v" [ r "v4"; A.mem "t0" 0; r "s2" ] ])
-                 @ [ vtype "e32" "m8" ]
-               else
-                 add_from "t0" "a6" (c_at j)
-                 @
-                 if c_col = 4 then [ i "vse32.v" [ r v; A.mem "t0" 0 ] ]
-                 else [ i "vsse32.v" [ r v; A.mem "t0" 0; r "s2" ] ])
-             accs)
+      if bf16_c && narrow_v then native_stores ()
+      else
+        (if bf16_c then A.load_imm "t1" 0x7FFF @ A.load_imm "t2" 0x7FC0 else [])
+        @ List.concat
+            (List.mapi
+               (fun j v ->
+                 if bf16_c then narrow v @ store16 j @ [ vtype "e32" "m8" ]
+                 else
+                   add_from "t0" "a6" (c_at j)
+                   @
+                   if c_col = 4 then [ i "vse32.v" [ r v; A.mem "t0" 0 ] ]
+                   else [ i "vsse32.v" [ r v; A.mem "t0" 0; r "s2" ] ])
+               accs)
     in
     let steps () =
       if wmacc then [ vtype "e16" "m4" ] @ steps () @ [ vtype "e32" "m8" ]
@@ -946,39 +960,39 @@ let items esc ?mutation ?plan ~mac (d : C.t) () =
         advance_slot ~from:slot_batch slot_batch (bytes esc batch)
   in
   let stage_code, stage_data = staging esc ?mutation d ~name stage in
-  (* s4 widens A's bfloat16 scalars; s5-s11 run the ring *)
-  let saved =
-    [ "s0"; "s1"; "s2"; "s3" ]
-    @ (if bf16 || Option.is_some int8 then [ "s4" ] else [])
-    @ (if wmacc && not flh then [ "s5" ] else [])
-    @
-    if Option.is_some streamed then
-      [ "s5"; "s6"; "s7"; "s8"; "s9"; "s10"; "s11" ]
-    else []
+  (* s0 holds VL, s1 B's and s2 C's strides, s3 a large offset, s4 widens
+     A's bfloat16 scalars and s5-s11 run the ring: each saved, and its
+     constant loaded, only where the body reads it (a call's fixed cost) *)
+  let core = stage_code @ loop batch ~counter:"t6" per_batch in
+  let reads = A.registers_read core in
+  let constants =
+    List.filter
+      (fun (s, _) -> List.mem s reads)
+      ([ ("s1", b_outer); ("s2", c_col) ]
+      @ if wmacc && not flh then [ ("s5", -65536) ] else [])
   in
+  let saved = reads in
   let frame = (slots + (4 * List.length saved) + 15) land lnot 15 in
+  let adjust by =
+    if frame = 0 then [] else [ i "addi" [ r "sp"; r "sp"; A.imm by ] ]
+  in
   [ A.text; A.align 4; A.global name; A.label name ]
-  @ [ i "addi" [ r "sp"; r "sp"; A.imm (-frame) ] ]
+  @ adjust (-frame)
   @ List.mapi (fun j s -> i "sw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
   @ (if slots > 0 then [ i "sw" [ r "a3"; A.mem "sp" slot_batch ] ] else [])
-  @ A.load_imm "s1" b_outer @ A.load_imm "s2" c_col
-  @ (if wmacc && not flh then A.load_imm "s5" (-65536) else [])
-  @ stage_code
-  @ loop batch ~counter:"t6" per_batch
+  @ List.concat_map (fun (s, v) -> A.load_imm s v) constants
+  @ core
   @ List.mapi (fun j s -> i "lw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
-  @ [
-      i "addi" [ r "sp"; r "sp"; A.imm frame ];
-      i "li" [ r "a0"; A.imm 0 ];
-      i "ret" [];
-    ]
+  @ adjust frame
+  @ [ i "li" [ r "a0"; A.imm 0 ]; i "ret" [] ]
   @ (match streamed with
     | Some (_, fail) -> [ A.label fail; i "unimp" [] ]
     | None -> [])
   @ stage_data @ ring_data
 
-let module_ ?mutation ?plan ?(mac = Mac.Widened) d =
+let module_ ?mutation ?plan ?narrow_v ?(mac = Mac.Widened) d =
   Kernel_refusal.generate @@ fun esc ->
-  let items = items esc ?mutation ?plan ~mac d () in
+  let items = items esc ?mutation ?plan ?narrow_v ~mac d () in
   match A.module_ (symbol d) (fun () -> items) with
   | Ok m -> m
   | Error what -> Kernel_refusal.refuse esc (Assembler what)

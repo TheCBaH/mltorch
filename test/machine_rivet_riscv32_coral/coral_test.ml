@@ -275,7 +275,7 @@ let%expect_test "groups of eight on MPACT" =
                ~registers:
                  Machine_rivet_riscv32_mir.Rv32_mir_route.Registers.Grouped8
                (config "mpact-m3"))
-          ~pipeline:(planned Ssa_ir.Ssa_target.zve32f128_x32)
+          ~pipeline:(planned Ssa_ir.Ssa_target.zve32f128_m8)
           ~oracle:T.Fp32 ~constant:T.positive ~calls:1
           (Fmt.str "mpact-m3, m8, %s" name)
           g)
@@ -320,7 +320,7 @@ let%expect_test "a forced DMA plan on MPACT" =
     ~oracle:T.Fp32 ~constant:T.positive ~calls:1 "forced DMA"
     (List.assoc "linear 9x32 k64" T.contraction_fixtures);
   [%expect
-    {| forced DMA (1 invocations): invocation 0 (n0): unsupported(guest trap: mcause 7 mepc 0x0000068c mtval 0x40050008) |}]
+    {| forced DMA (1 invocations): invocation 0 (n0): unsupported(guest trap: mcause 7 mepc 0x00000684 mtval 0x40050008) |}]
 
 (* Recognized contractions on cores with neither engine are expanded to their
    reference loops: recognition on does not make a scalar configuration refuse. *)

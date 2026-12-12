@@ -29,6 +29,9 @@ module Mutation = struct
     | Halves_first
         (** a lane pair sum's slides by half the lanes, then a quarter, ...:
             lanes [i] and [i + n/2] first, another tree *)
+    | Partial_full_vl
+        (** a partial vector's configuration at VL 32 rather than its lanes: its
+            store writes past its last lane *)
     | Shifted_slot  (** a region's base read from the next slot of the table *)
     | Select_arms  (** a select's two arms exchanged *)
     | Stale_vtype
@@ -186,6 +189,8 @@ module Vconfig = struct
     | M1  (** LMUL 1, vl 4 *)
     | M4  (** LMUL 4, vl 16 *)
     | M8  (** LMUL 8, vl 32: past [vsetivli]'s immediate *)
+    | M8_part of Mir_type.Lanes.t
+        (** LMUL 8 at a partial vector's lanes, below thirty-two *)
 end
 
 let vsetivli ?(config = Vconfig.M1) ?vl ?(tail = "ta") () =
@@ -194,6 +199,7 @@ let vsetivli ?(config = Vconfig.M1) ?vl ?(tail = "ta") () =
     | Vconfig.M1 -> (Option.value vl ~default:(Mir_type.Lanes.of_int 4), "m1")
     | Vconfig.M4 -> (Option.value vl ~default:(Mir_type.Lanes.of_int 16), "m4")
     | Vconfig.M8 -> (Option.value vl ~default:(Mir_type.Lanes.of_int 32), "m8")
+    | Vconfig.M8_part n -> (Option.value vl ~default:n, "m8")
   in
   i "vsetivli"
     [
@@ -223,10 +229,11 @@ let vconfig (c : Vconfig.t) =
             A.sym "ma";
           ];
       ]
-  | Vconfig.M1 | Vconfig.M4 -> [ vsetivli ~config:c () ]
+  | Vconfig.M1 | Vconfig.M4 | Vconfig.M8_part _ -> [ vsetivli ~config:c () ]
 
-(* The configuration a vector form runs under: LMUL 8 when any of its vector
-   values has thirty-two lanes, LMUL 4 when one has sixteen. *)
+(* The configuration a vector form runs under: LMUL 8 at a partial vector's
+   lanes when one of its vector values is partial, LMUL 8 when one has
+   thirty-two lanes, LMUL 4 when one has sixteen. *)
 let form_config (op : Rv32_vop.t) =
   let has k (t : Mir_type.t) =
     match Rv32_vop.lanes_of t with
@@ -234,14 +241,26 @@ let form_config (op : Rv32_vop.t) =
     | None -> false
   in
   let sixteen = has 16
-  and thirty_two t = has 32 t || Mir_type.equal t Rv32_vop.i16x32 in
+  and thirty_two t = has 32 t || Mir_type.equal t Rv32_vop.i16x32
+  and partial t =
+    match Rv32_vop.lanes_of t with
+    | Some n when Rv32_vop.partial n -> Some n
+    | _ when Rv32_vop.half_group t -> (
+        match t with
+        | Mir_type.Vec (_, n) when Rv32_vop.partial n -> Some n
+        | _ -> None)
+    | _ -> None
+  in
   let tys =
     List.map (fun (v : Mir_value.t) -> v.Mir_value.ty) (Rv32_vop.uses op)
     @ match Rv32_vop.typing op with Ok ts -> ts | Error _ -> []
   in
-  if List.exists thirty_two tys then Vconfig.M8
-  else if List.exists sixteen tys then Vconfig.M4
-  else Vconfig.M1
+  match List.find_map partial tys with
+  | Some n -> Vconfig.M8_part n
+  | None ->
+      if List.exists thirty_two tys then Vconfig.M8
+      else if List.exists sixteen tys then Vconfig.M4
+      else Vconfig.M1
 
 let v0 = Rv32_reg.vector_scratch.Mir_target.View.name
 
@@ -279,11 +298,11 @@ let gmove4 env rd s =
 
 (* The bfloat16 conversions' narrow group ({!Rv32_op.bf16_scratch}), and the
    half and whole LMUL of [n] lanes: m2 and m4 for sixteen, m4 and m8 for
-   thirty-two. *)
+   thirty-two or a partial vector (whose length VL keeps). *)
 let bf16_narrow = "v24"
 
 let bf16_lmuls n =
-  if Mir_type.Lanes.to_int n = 32 then ("m4", "m8") else ("m2", "m4")
+  if Mir_type.Lanes.to_int n = 16 then ("m2", "m4") else ("m4", "m8")
 
 (* [vsetvli] keeping VL, at another SEW and LMUL of the same ratio *)
 let keep_vl ~sew ~lmul =
@@ -363,7 +382,7 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
           vsetivli ();
           i ext [ rd 0; A.reg v0 ];
         ]
-  | V.Vle_bf16 (n, _) ->
+  | V.Vle_bf16 (_, n, _) ->
       let half, whole = bf16_lmuls n in
       bf16_sew env ~sew:Mir_width.W16 ~lmul:half
       @ [
@@ -371,8 +390,9 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
           i "vfwcvtbf16.f.f.v" [ rd 0; A.reg bf16_narrow ];
         ]
       @ bf16_sew env ~sew:Mir_width.W32 ~lmul:whole
-  | V.Vle_int (w, n, _) when Mir_type.Lanes.to_int n = 32 ->
-      (* half a group of eight at LMUL 4 *)
+  | V.Vle_int (w, n, _) when Mir_type.Lanes.to_int n = 32 || Rv32_vop.partial n
+    ->
+      (* half a group of eight at LMUL 4, at the form's length *)
       at_e16m4
         [
           i
@@ -432,7 +452,14 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
       ]
   | V.Vfcvt_f_x _ -> [ i "vfcvt.f.x.v" [ rd 0; ru 0 ] ]
   | V.Vfcvt_x_f _ -> [ i "vfcvt.rtz.x.f.v" [ rd 0; ru 0 ] ]
-  | V.Vfmacc _ -> [ i "vfmacc.vv" [ rd 0; ru 1; ru 2 ] ]
+  | V.Vfmacc (acc, a, b) ->
+      (* a scalar accumulator's splat made in the result, which no
+         multiplicand shares *)
+      (if scalar acc then [ i "vfmv.v.f" [ rd 0; ru 0 ] ] else [])
+      @
+      if scalar a then [ i "vfmacc.vf" [ rd 0; ru 1; ru 2 ] ]
+      else if scalar b then [ i "vfmacc.vf" [ rd 0; ru 2; ru 1 ] ]
+      else [ i "vfmacc.vv" [ rd 0; ru 1; ru 2 ] ]
   | V.Vfredosum _ ->
       [
         i "vfmv.s.f" [ A.reg v0; ru 0 ];
@@ -518,8 +545,11 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
   | V.Vmv_v_x _ -> [ i "vmv.v.x" [ rd 0; ru 0 ] ]
   | V.Vnot _ -> [ i "vxor.vi" [ rd 0; ru 0; A.imm (-1) ] ]
   | V.Vnsrl16 a
-    when Mir_type.equal a.Mir_value.ty (Rv32_vop.widened Rv32_vop.i16x32) ->
-      (* a group of eight's int32 lanes to half of it, 16-bit *)
+    when Mir_type.equal a.Mir_value.ty (Rv32_vop.widened Rv32_vop.i16x32)
+         || Option.fold ~none:false ~some:Rv32_vop.partial
+              (Rv32_vop.lanes_of a.Mir_value.ty) ->
+      (* a group of eight's int32 lanes to half of it, 16-bit, at the form's
+         length *)
       at_e16m4 [ i "vnsrl.wi" [ rd 0; ru 0; A.imm 0 ] ]
   | V.Vnsrl16 _ ->
       (* a group's int32 lanes to half a group of 16-bit ones *)
@@ -578,7 +608,8 @@ let vitems env (op : Rv32_vop.t) ~(uses : Loc.t list) ~(defs : Loc.t list) :
       @
       if short then vconfig Vconfig.M8
       else bf16_sew env ~sew:Mir_width.W32 ~lmul:whole
-  | V.Vse_int (w, n, _, _) when Mir_type.Lanes.to_int n = 32 ->
+  | V.Vse_int (w, n, _, _)
+    when Mir_type.Lanes.to_int n = 32 || Rv32_vop.partial n ->
       at_e16m4
         [
           i

@@ -132,6 +132,16 @@ let half32 st op (e : L.Entry.t) ~at ~steps ~lanes (d : Ssa_op.Decode.t) =
       in
       as_f (ia Mir_op.Iarith.Or (as_i r) sign)
 
+(* A partial vector: contiguous cells, fewer lanes than the plan's width (a
+   loop's remainder, {!Ssa_ir.Ssa_target.partial_tail}). Its 16-bit cells take
+   the whole-register sequences, as the target that planned it runs it in a
+   whole register at its own length. *)
+let partial st op (e : L.Entry.t) ~steps ~lanes =
+  Int64.equal (stride st op e steps) e.L.Entry.elem_bytes
+  && Ssa_type.Lanes.to_int lanes < Mir_type.Lanes.to_int st.planned_lanes
+
+let widening st = Mir_bf16.Forms.widening st.bf16
+
 let load st op (e : L.Entry.t) ~at ~steps ~lanes ~decode ~channel
     (d : Ssa_op.Decode.t) =
   let vload elem =
@@ -144,21 +154,26 @@ let load st op (e : L.Entry.t) ~at ~steps ~lanes ~decode ~channel
     Int64.equal (stride st op e steps) e.L.Entry.elem_bytes
     && Ssa_type.Lanes.to_int lanes * Int64.to_int (Mir_width.bytes w) mod 16 = 0
   in
+  (* or a partial vector's, which a target runs in a whole register *)
+  let halves = whole Mir_width.W16 || partial st op e ~steps ~lanes in
   match d with
   | Ssa_op.Decode.I8_dequant32 when whole Mir_width.W8 ->
       dequant32 st op e ~at ~steps ~lanes ~channel Mir_width.W8
   | Ssa_op.Decode.I16_dequant32 when whole Mir_width.W16 ->
       dequant32 st op e ~at ~steps ~lanes ~channel Mir_width.W16
-  | Ssa_op.Decode.Bf16_to_f32
-    when whole Mir_width.W16 && Mir_bf16.Forms.mem Mir_bf16.Form.Widen_v st.bf16
-    ->
+  | Ssa_op.Decode.Bf16_to_f32 when halves && Option.is_some (widening st) ->
       let acc =
         vaccess st op e at steps lanes (Mir_type.Elem.Int Mir_width.W16)
       in
       with_role st Mir_origin.Role.Decode;
-      emit st (Mir_op.Load_bf16 acc)
-  | (Ssa_op.Decode.Bf16_to_f32 | Ssa_op.Decode.F16_to_f32)
-    when whole Mir_width.W16 ->
+      emit st
+        (Mir_op.Load_bf16
+           ( (match widening st with
+             | Some Mir_bf16.Form.Widen_v_nan_canonical ->
+                 Mir_op.Widen_nan.Canonical
+             | _ -> Mir_op.Widen_nan.Kept),
+             acc ))
+  | (Ssa_op.Decode.Bf16_to_f32 | Ssa_op.Decode.F16_to_f32) when halves ->
       half32 st op e ~at ~steps ~lanes d
   | Ssa_op.Decode.F32_to_f64 ->
       let v = vload Mir_type.Elem.F32 in
@@ -227,7 +242,8 @@ let store st op (e : L.Entry.t) ~at ~steps ~lanes ~encode
   match enc with
   | Ssa_op.Encode.Bf16_round
     when Int64.equal (stride st op e steps) e.L.Entry.elem_bytes
-         && Ssa_type.Lanes.to_int lanes * 2 mod 16 = 0 -> (
+         && (Ssa_type.Lanes.to_int lanes * 2 mod 16 = 0
+            || partial st op e ~steps ~lanes) -> (
       match Mir_bf16.Forms.narrowing st.bf16 with
       | Some _ ->
           let acc =

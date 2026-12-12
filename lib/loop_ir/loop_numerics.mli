@@ -26,6 +26,11 @@ type t =
       (** every kernel binary32, each output's operation order unchanged,
           contraction disabled; vectorization only where that order is kept:
           bitwise against the binary32 oracle *)
+  | Fp32_relaxed
+      (** every kernel binary32, as [Fp32_ordered], with contraction permitted
+          everywhere and sums reassociated, as [Simd_fp32_relaxed] permits; the
+          approximate and coarse activations are admitted. Planned here as
+          [Fp32_ordered]: only the Machine IR route runs it. *)
   | Reference_f64
       (** every kernel binary64, no contraction, no reassociation: the default
           everywhere, the oracle and the debugging path *)
@@ -62,10 +67,10 @@ val reassociation_permitted : t -> bool
 
 (** Which tanh tanh GELU computes: the policy's activation axis
     ({!Activation_policy}). [Approximate] is admitted only with a policy under
-    which every kernel is binary32 or a typed refusal ([Fp32_ordered],
-    [Fp32_contracted]): no kernel then computes the approximation in binary64,
-    which would be a different function again. [Coarse] is admitted where
-    [Approximate] is. *)
+    which every kernel is binary32 or a typed refusal ([Fp32_contracted],
+    [Fp32_ordered], [Fp32_relaxed]): no kernel then computes the approximation
+    in binary64, which would be a different function again. [Coarse] is admitted
+    where [Approximate] is. *)
 module Activation : sig
   (* @alphabetical *)
   type t = Activation_policy.t = Approximate | Coarse | Reference
@@ -81,8 +86,8 @@ val pp_activation_refused : Format.formatter -> [< activation_refused ] -> unit
 
 val check_activation :
   t -> Activation.t -> (Activation.t, [> activation_refused ]) Err.t
-(** [Reference] under every policy; [Approximate] under [Fp32_ordered] and
-    [Fp32_contracted] only. *)
+(** [Reference] under every policy; [Approximate] and [Coarse] under
+    [Fp32_contracted], [Fp32_ordered] and [Fp32_relaxed] only. *)
 
 val identity : ?activation:Activation.t -> t -> string
 (** A stable text for artifact identity and manifests: policy name, the
@@ -104,8 +109,9 @@ val pp_unsupported : Format.formatter -> [< unsupported ] -> unit
 
 val check : backend:Backend.t -> t -> (t, [> unsupported ]) Err.t
 (** [Reference_f64] everywhere; an fp32 policy for C, Wasm and the Machine IR
-    route, not for the interpreter or JavaScript; [Fp32_contracted] for the
-    Machine IR route alone, the one that fuses its sums. *)
+    route, not for the interpreter or JavaScript; [Fp32_contracted] and
+    [Fp32_relaxed] for the Machine IR route alone, the one that fuses their
+    sums. *)
 
 (** Why a kernel stays binary64 under an fp32 policy (an error under
     [Fp32_ordered], which has no binary64 kernels). *)

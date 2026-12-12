@@ -407,6 +407,26 @@ its own name becomes its interface and hides its siblings (the lowering is
   1,183 → 1,143, 164 → 142, 645 → 610; bfloat16 linear 7x29 on the vector
   core 11,444 → 9,182. Wasm, NEON and the C host keep the scalar tail, so
   their goldens and gates are unchanged.
+  **Partial tail** (`Ssa_target.partial_tail`, `zve32f128_m8` only), taken
+  before the overlapping one: the remainder runs as one vector of just the
+  lanes left, the body emitted again at that lane count, each lane its own
+  iteration. Nothing is recomputed, so it is bitwise by construction and an
+  in-place loop takes it too; a body with an inner loop does not. It needs a
+  backend that runs a short vector at its own length in a whole register (RVV:
+  VL = remainder, so a 3-lane divide costs a 3-lane divide), which is a
+  property of the route, not of the plan: `zve32f128_x32` is also run as
+  eight single registers, so the partial tail is its own target, the one the
+  Coral model plans for LMUL 8. Remainders of 4, 8 and 16 keep the
+  overlapping tail, since those lane counts name the backend's other vector
+  types, and a remainder of 1 stays scalar. Measured on Coral's RTL core at
+  LMUL 8 (cycles; old tail, then partial): coarse tanh GELU 1x67 735 → 630
+  (bfloat16 815 → 670), residual add 1x67 208 → 174, RMS norm 1x67 579 →
+  539. A remainder of 1 measured worse as a partial vector: GELU 1x33 355 →
+  400, residual add and RMS norm +2. Solving the two GELU points gives about
+  75 cycles per scalar lane against about 120 for the partial vector, so two
+  lanes already pay; the least is 2, an estimate that no fixture measures
+  directly. A lowering tells a partial vector apart by its lanes being fewer than
+  the planned width (`Mir_planning.lanes`).
 - **Scheduled sums** (`Ssa_vector_sum`, relaxed policy only). A sum no enclosing
   loop's lanes took is rewritten along its own axis. An enclosing loop took
   them only if it is itself a vector loop: a step above one and a vector
@@ -441,6 +461,20 @@ its own name becomes its interface and hides its siblings (the lowering is
   carries a mark like a tree's (`Rv32_select_st.ordered_chains`, ranked after
   the trees), so traced windows bracket it. The test oracle spells it out;
   keeping the tree on Zve32f, or the lanes in reverse order, turns it red.
+  **How long, how many accumulators.** A sum needs four full vectors, so the
+  combine is a small part of it, except on an ordered-lanes target, where it
+  needs two: a sum kept sequential there is reduced in order chunk by chunk
+  (below), one ordered reduction per vector, which the schedule's one combine
+  replaces. It takes half its full vectors as accumulators, at most four and
+  at most the target's `sum_parts`, which is one for `zve32f128_m8`: two LMUL 8
+  accumulators and the loaded vector fill all three groups, so the zero that
+  seeds them was spilled and reloaded per row, and the combine cost one more
+  add. On Coral's RTL core (relaxed, m8) RMS norm 1x67 went 488 to 412 cycles
+  and 2x160 911 to 886 (bf16 544 to 524, 1,121 to 1,087), 1x640 1,682 to
+  1,130 (four accumulators had spilled), and LMUL 8 became
+  the faster grouping on every shape measured, which retired the route's
+  per-kernel grouping order. The short-sum test fails with the old minimum and
+  the candidates test with two accumulators at LMUL 8.
 - **Strict sums as ordered vector reductions** (`Ssa_vector_sum.ordered_program`,
   `Fp32_ordered`, only where the target's `Ordered_reduce` is `Native`:
   Zve32f). A binary32 sum's terms are taken in chunks of the target's lanes:

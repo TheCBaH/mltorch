@@ -9,7 +9,11 @@ type t =
           the canonical [0x7FC0] *)
   | Scalar_narrow
   | Scalar_widen
-  | Widen_v  (** the vector widening *)
+  | Widen_v  (** the vector widening, every NaN's bits kept *)
+  | Widen_v_nan_canonical
+      (** the vector widening, bitwise but on NaN, which it makes the canonical
+          [0x7FC00000]: emitted only under a policy that leaves NaN bits
+          unspecified *)
   | Wmacc_vf  (** the widening multiply-add, a scalar operand *)
   | Wmacc_vv  (** the widening multiply-add, two vectors *)
 
@@ -21,6 +25,7 @@ let all =
     Scalar_narrow;
     Scalar_widen;
     Widen_v;
+    Widen_v_nan_canonical;
     Wmacc_vf;
     Wmacc_vv;
   ]
@@ -32,6 +37,7 @@ let to_string = function
   | Scalar_narrow -> "scalar_narrow"
   | Scalar_widen -> "scalar_widen"
   | Widen_v -> "widen_v"
+  | Widen_v_nan_canonical -> "widen_v_nan_canonical"
   | Wmacc_vf -> "wmacc_vf"
   | Wmacc_vv -> "wmacc_vv"
 

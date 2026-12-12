@@ -50,8 +50,10 @@ let%expect_test "approved forms per executor, and admission" =
   [%expect
     {|
     core-mini-axi: []
-    rvv-core-mini-highmem-axi: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]
-    vme-core-mini-axi: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]
+    rvv-core-mini-highmem-axi: [flh, narrow_v, scalar_narrow,
+                                widen_v_nan_canonical, wmacc_vf, wmacc_vv]
+    vme-core-mini-axi: [flh, narrow_v, scalar_narrow, widen_v_nan_canonical,
+                        wmacc_vf, wmacc_vv]
     unqualified: [], extensions the same
     approved, narrow_v: admitted
     approved, widen_v: configuration rvv-core-mini-highmem-axi: bf16 form not approved: widen_v
@@ -94,12 +96,16 @@ let%expect_test "a traced run is approved by the traced build's row" =
   [%expect
     {|
     rvv-core-mini-highmem-axi: traced build its own, same configuration true
-      fast: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]; narrow_v: admitted
-      traced: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]; narrow_v: admitted
+      fast: [flh, narrow_v, scalar_narrow, widen_v_nan_canonical, wmacc_vf,
+             wmacc_vv]; narrow_v: admitted
+      traced: [flh, narrow_v, scalar_narrow, widen_v_nan_canonical, wmacc_vf,
+               wmacc_vv]; narrow_v: admitted
       unknown traced: []; narrow_v: configuration rvv-core-mini-highmem-axi: bf16 form not approved: narrow_v
     vme-core-mini-axi: traced build its own, same configuration true
-      fast: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]; narrow_v: admitted
-      traced: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]; narrow_v: admitted
+      fast: [flh, narrow_v, scalar_narrow, widen_v_nan_canonical, wmacc_vf,
+             wmacc_vv]; narrow_v: admitted
+      traced: [flh, narrow_v, scalar_narrow, widen_v_nan_canonical, wmacc_vf,
+               wmacc_vv]; narrow_v: admitted
       unknown traced: []; narrow_v: configuration vme-core-mini-axi: bf16 form not approved: narrow_v |}]
 
 (* The forms each kernel's code uses on the route and the profile they derive,

@@ -1,14 +1,15 @@
 (* A policy's own schedule as the oracle: the same plan on the generic Machine
    IR route. For a policy whose sums are reassociated (relaxed), where no
-   sequential oracle applies, a target route must equal this bitwise. *)
+   sequential oracle applies, a target route must equal this bitwise. The
+   [activation] is the bundle's, as the checked one's. *)
 
 module M = Machine_model.Mir_model
 
-let make ~pipeline =
+let make ?activation ~pipeline () =
   Model_test.Custom
     (fun g constants inputs ->
       let m =
-        match M.prepare ~pipeline (Model_test.bundle g) with
+        match M.prepare ~pipeline (Model_test.bundle ?activation g) with
         | Ok m -> m
         | Error _ -> failwith "the generic route refused the plan"
       in

@@ -29,6 +29,15 @@ type t =
       (** every kernel binary32, each output's operation order unchanged,
           contraction disabled; vectorization only where that order is kept:
           bitwise against the binary32 oracle *)
+  | Fp32_relaxed
+      (** every kernel binary32, as [Fp32_ordered], with contraction permitted
+          everywhere (a multiply feeding an add becomes one fused operation
+          where the target guarantees one) and sums reassociated into the
+          deterministic relaxed schedule ({!Ssa_vector_sum}); the approximate
+          and coarse activations are admitted; a NaN's sign and payload are
+          unspecified ({!canonical_nan_permitted}). Bitwise against its own plan
+          but for NaN bits, not against the binary32 oracle. Only the Machine IR
+          route runs it. *)
   | Reference_f64
       (** every kernel binary64, no contraction, no reassociation: the default
           everywhere, the oracle and the debugging path *)
@@ -63,6 +72,12 @@ val contraction_permitted : t -> bool
 
 val reassociation_permitted : t -> bool
 
+val canonical_nan_permitted : t -> bool
+(** Whether a NaN may lose its sign and payload, becoming the executor's
+    canonical NaN where an operation would otherwise carry its bits (a bfloat16
+    widening, a copy): [Fp32_relaxed] alone. Arithmetic on a NaN gives an
+    executor's own NaN under every policy. *)
+
 (** Which tanh tanh GELU computes, restated from the Loop planner's axis (the
     bridge suite checks the two agree). The approximation is already in a
     program when it reaches this library; the axis is what a policy admits and
@@ -82,8 +97,9 @@ val pp_activation_refused : Format.formatter -> [< activation_refused ] -> unit
 
 val check_activation :
   t -> Activation.t -> (Activation.t, [> activation_refused ]) Err.t
-(** [Reference] under every policy; [Approximate] under [Fp32_ordered] and
-    [Fp32_contracted] only, under which every kernel is binary32. *)
+(** [Reference] under every policy; [Approximate] and [Coarse] under
+    [Fp32_contracted], [Fp32_ordered] and [Fp32_relaxed] only, under which every
+    kernel is binary32. *)
 
 val identity : ?activation:Activation.t -> t -> string
 (** A stable text for artifact identity: policy name, the permissions it grants
@@ -103,8 +119,9 @@ val pp_unsupported : Format.formatter -> [< unsupported ] -> unit
 
 val check : backend:Backend.t -> t -> (t, [> unsupported ]) Err.t
 (** [Reference_f64] everywhere; an fp32 policy for C, Wasm and the Machine IR
-    route, not for the interpreter or JavaScript; [Fp32_contracted] for the
-    Machine IR route alone, the one that fuses its sums. *)
+    route, not for the interpreter or JavaScript; [Fp32_contracted] and
+    [Fp32_relaxed] for the Machine IR route alone, the one that fuses their
+    sums. *)
 
 (** Why a kernel stays binary64 under an fp32 policy (an error under
     [Fp32_ordered], which has no binary64 kernels). *)

@@ -934,19 +934,19 @@ let%expect_test "Coral: a contraction has a plan and two kernels" =
     predicted cycles: 2937
     note: DTCM budget: 32768 bytes
     == coral:rvv_kernel
-    [gnu_asm, 224 lines]
+    [gnu_asm, 215 lines]
     ~.section~.text,"ax",@progbits
     ~.balign~4
     ~.globl~mlt_contract_c368bda497694a48
     mlt_contract_c368bda497694a48:
-    ~addi x2, x2, -48
+    ~addi x2, x2, -32
     ~sw x8, 0(x2)
     ~sw x9, 4(x2)
-    ~sw x18, 8(x2)
-    ~sw x19, 12(x2)
-    ~sw x21, 16(x2)
-    ~sw x22, 20(x2)
-    ~sw x23, 24(x2)
+    ~sw x22, 8(x2)
+    ~sw x23, 12(x2)
+    ~sw x24, 16(x2)
+    ~sw x25, 20(x2)
+    ~sw x26, 24(x2)
     note: DTCM budget: 32768 bytes
     == coral:zvt_kernel
     [gnu_asm, 109 lines]

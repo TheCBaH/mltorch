@@ -76,7 +76,7 @@ let%expect_test "op and helper windows on the RTL core" =
   let g = List.assoc "residual add 2x160" T.transformer_fixtures in
   windows ~dir ~select ~registers:R.Grouped8
     ~numerics:Ssa_ir.Ssa_numerics.Fp32_ordered ~oracle:T.Fp32
-    ~target:Ssa_ir.Ssa_target.zve32f128_x32 ~functions:"^kernel$"
+    ~target:Ssa_ir.Ssa_target.zve32f128_m8 ~functions:"^kernel$"
     "residual_add_2x160_m8" g;
   Array.iter (fun f -> Sys.remove (Filename.concat dir f)) (Sys.readdir dir);
   Sys.rmdir dir;
@@ -84,11 +84,11 @@ let%expect_test "op and helper windows on the RTL core" =
     {|
     bmm_2x4x1024 (1 invocations): bitwise
      call  function                                      start        end    cycles      self   instrs     self
-        1  kernel                                         2774       5778      3004        30     1505       14
-        2    mlt_contract_d52f7fa0572e6983                2795       5769      2974      2974     1491     1491
+        1  kernel                                         2774       5768      2994        30     1499       14
+        2    mlt_contract_d52f7fa0572e6983                2795       5759      2964      2964     1485     1485
     function                                   calls     cycles       self    instrs      self
-    kernel                                         1       3004         30      1505        14
-    mlt_contract_d52f7fa0572e6983                  1       2974       2974      1491      1491
+    kernel                                         1       2994         30      1499        14
+    mlt_contract_d52f7fa0572e6983                  1       2964       2964      1485      1485
     residual_add_2x160_m8 (1 invocations): bitwise
      call  function                                      start        end    cycles      self   instrs     self
         1  kernel                                         1462       1809       347       347      138      138

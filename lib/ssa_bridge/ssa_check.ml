@@ -236,7 +236,9 @@ let run_planned ?(alias = Ssa_effects.Distinct_buffers) ?resolve ?reference
                     Disagree
                       (Disagreement.Reference_only_failed "loop_unsupported")
                 | Some f32 -> compare ~reference:f32 ~ssa:result)
-            | Ssa_numerics.Precision.F32, Ssa_numerics.Simd_fp32_relaxed ->
+            | ( Ssa_numerics.Precision.F32,
+                (Ssa_numerics.Fp32_relaxed | Ssa_numerics.Simd_fp32_relaxed) )
+              ->
                 within_tolerance ~atol:1e-4 ~rtol:1e-4
                   (Lazy.force reference.binary64)
                   result)

@@ -25,9 +25,8 @@
    [fuse])
    [--registers=auto|single|grouped|grouped8]   (the vector registers a
    kernel takes on a Zve32f core: one register, groups of four (LMUL 4) or
-   of eight (LMUL 8); [auto], the default, tries the order
-   [Rv32_mir_route.Registers.auto] gives from each grouping's plan, taking
-   the first that compiles) *)
+   of eight (LMUL 8); [auto], the default, tries
+   [Rv32_mir_route.Registers.auto]'s order, taking the first that compiles) *)
 
 open Loop_ir
 module M = Machine_model.Mir_model
@@ -203,7 +202,7 @@ let () =
             Ssa_backends.Pipeline.Planned { numerics; target }
           in
           let target_of = function
-            | R.Grouped8 -> Ssa_ir.Ssa_target.zve32f128_x32
+            | R.Grouped8 -> Ssa_ir.Ssa_target.zve32f128_m8
             | R.Grouped | R.Single -> target
           in
           let pipeline = planned target in
@@ -214,21 +213,11 @@ let () =
             (route registers, planned (target_of registers))
           in
           (* a scalar core plans no vector, so its route takes one register *)
-          let candidates (inv : Loop_bundle.invocation) =
+          let candidates (_ : Loop_bundle.invocation) =
             if not vector then []
             else
               List.map candidate
-                (match registers with
-                | Some r -> [ r ]
-                | None ->
-                    R.auto ~reassociated:(fun r ->
-                        match
-                          Ssa_backends.plan ~numerics ~target:(target_of r) inv
-                        with
-                        | Ok p ->
-                            Ssa_ir.Ssa_vector_sum.reassociated
-                              p.Ssa_ir.Ssa_plan.sums
-                        | Error _ -> 0))
+                (match registers with Some r -> [ r ] | None -> R.auto)
           in
           let t0 = Unix.gettimeofday () in
           match

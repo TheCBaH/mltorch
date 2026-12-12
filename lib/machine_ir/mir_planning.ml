@@ -28,6 +28,7 @@ end
 
 module Capability = struct
   type t =
+    | Canonical_nan
     | Contraction_engine of Contraction_engine.t
     | Fused_multiply_add
     | Helper of string
@@ -36,6 +37,7 @@ module Capability = struct
   let compare = Stdlib.compare
 
   let to_string = function
+    | Canonical_nan -> "canonical_nan"
     | Contraction_engine c ->
         "contraction:"
         ^ Contraction.Select.Engine.name c.engine
@@ -46,6 +48,7 @@ module Capability = struct
 
   let of_string s =
     if s = "fma" then Some Fused_multiply_add
+    else if s = "canonical_nan" then Some Canonical_nan
     else
       match String.index_opt s ':' with
       | None -> None

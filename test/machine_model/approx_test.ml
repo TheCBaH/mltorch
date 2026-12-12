@@ -332,3 +332,80 @@ let%expect_test "the C and Wasm builders refuse a policy that is not binary32" =
     wasm simd_fp32_relaxed: the simd_fp32_relaxed policy does not run the approx activation: it is admitted only where every kernel is binary32
     c reference_f64: the reference_f64 policy does not run the approx activation: it is admitted only where every kernel is binary32
     wasm reference_f64: the reference_f64 policy does not run the approx activation: it is admitted only where every kernel is binary32 |}]
+
+(* [Fp32_relaxed]: the coarse activation contracted, bitwise its own
+   hand-written oracle on every target with a fused operation and route, and
+   not the uncontracted oracle, so the contraction happened. On the scalar
+   target, which guarantees no fused operation, nothing is contracted. *)
+let%expect_test "Fp32_relaxed: the coarse activation contracted" =
+  let module M = Machine_model.Mir_model in
+  let relaxed = A.pipeline Ssa_ir.Ssa_numerics.Fp32_relaxed in
+  List.iter
+    (fun (target_name, target, routes) ->
+      List.iter
+        (fun (route_name, route) ->
+          List.iter
+            (fun (name, g) ->
+              List.iter
+                (fun (input_name, input) ->
+                  A.check ?route ~activation:Activation_policy.Coarse ~input
+                    ~oracle:A.coarse_relaxed_oracle ~pipeline:(relaxed target)
+                    ( Fmt.str "%s, %s, %s, %s" name target_name route_name
+                        input_name,
+                      g ))
+                [ ("wide", A.wide); ("dense", A.dense) ])
+            A.fixtures)
+        routes)
+    [
+      ( "neon128",
+        Ssa_ir.Ssa_target.neon128,
+        [
+          ("generic", None); ("aarch64", Some (M.Route.Aarch64 M.Stage.Scanned));
+        ] );
+      ( "zve32f128",
+        Ssa_ir.Ssa_target.zve32f128,
+        [
+          ("generic", None); ("riscv32", Some (M.Route.Riscv32 M.Stage.Scanned));
+        ] );
+    ];
+  List.iter
+    (fun (name, g) ->
+      A.check ~activation:Activation_policy.Coarse ~oracle:A.coarse_oracle
+        ~pipeline:(relaxed Ssa_ir.Ssa_target.neon128)
+        (name ^ ", against the uncontracted oracle", g);
+      A.check ~activation:Activation_policy.Coarse ~oracle:A.coarse_oracle
+        ~pipeline:(relaxed Ssa_ir.Ssa_target.scalar)
+        (name ^ ", scalar target, against the uncontracted oracle", g))
+    A.fixtures;
+  [%expect
+    {|
+    tanh gelu mul 2x160, neon128, generic, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, neon128, generic, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, neon128, generic, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, neon128, generic, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, neon128, generic, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, neon128, generic, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, neon128, aarch64, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, neon128, aarch64, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, neon128, aarch64, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, neon128, aarch64, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, neon128, aarch64, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, neon128, aarch64, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, zve32f128, generic, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, zve32f128, generic, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, zve32f128, generic, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, zve32f128, generic, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, zve32f128, generic, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, zve32f128, generic, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, zve32f128, riscv32, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, zve32f128, riscv32, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, zve32f128, riscv32, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, zve32f128, riscv32, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, zve32f128, riscv32, wide, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, zve32f128, riscv32, dense, coarse (2 invocations): bitwise
+    tanh gelu mul 2x160, against the uncontracted oracle, coarse (2 invocations): DIFFERS
+    tanh gelu mul 2x160, scalar target, against the uncontracted oracle, coarse (2 invocations): bitwise
+    tanh gelu mul 1x67, against the uncontracted oracle, coarse (2 invocations): DIFFERS
+    tanh gelu mul 1x67, scalar target, against the uncontracted oracle, coarse (2 invocations): bitwise
+    tanh gelu mul 1x33, against the uncontracted oracle, coarse (2 invocations): DIFFERS
+    tanh gelu mul 1x33, scalar target, against the uncontracted oracle, coarse (2 invocations): bitwise |}]

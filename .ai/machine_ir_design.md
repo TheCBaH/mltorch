@@ -105,9 +105,11 @@ little-endian load/store of a width with an alignment; predicate logic;
 `load.bf16` and `store.bf16` are memory operations on a vector access of
 16-bit cells (the access's `elem` is `i16`, checked as the `bf16_cell`
 immediate): the load widens each cell to the high half of a binary32 lane, so
-every NaN keeps its bits; the store narrows binary32 lanes to nearest, ties to
+every NaN keeps its bits, or, as `load.bf16.canonical` (`Widen_nan.Canonical`),
+makes every NaN `0x7FC00000`, RVV's `vfwcvtbf16` NaN; the store narrows binary32 lanes to nearest, ties to
 even, a NaN lane the canonical `0x7FC0`. Both are exactly the expanded integer
-sequences below. They are memory operations rather than value conversions, so
+sequences below (the canonical load but for NaN bits, so legalization may
+expand one the target cannot run natively). They are memory operations rather than value conversions, so
 the narrowed lanes are never a value and no use but a store or a load can
 exist. `Mir_vsplit` passes one through only when its binary32 vector is a
 single slice, and refuses any wider (`Lanes`); a target's legalization expands
@@ -400,7 +402,10 @@ census slice that will admit it.
   through the scalar encode. `Mir_lower.program ~bf16` takes the route's approved
   forms (`Mir_bf16.Forms`, none by default). In those two contiguous branches
   only, it emits `store.bf16` when a vector narrowing (`narrow_v` or
-  `narrow_v_nan_fixup`) is approved and `load.bf16` when `widen_v` is; the
+  `narrow_v_nan_fixup`) is approved and `load.bf16` when `widen_v` is, or
+  `load.bf16.canonical` when `widen_v_nan_canonical` is and the planning
+  summary carries `Canonical_nan` (the policy leaves NaN bits unspecified;
+  without it the form is dropped from the offer); the
   per-lane paths for every other layout are unchanged, since a native 16-bit
   access steps two bytes a lane. Integer vectors take `iarith` lane by lane (a shift's count
   a splatted constant, which the verifier requires and
@@ -502,14 +507,12 @@ routes and pipelines, of which the first that lowers is taken (a refusal of
 every one reports the last). The Coral model driver uses it for register
 grouping (`--registers=auto`, its default on a Zve32f core,
 `Rv32_mir_route.Registers.auto`): groups of eight, then four, then one
-register, unless the plan for groups of four (sixteen lanes) schedules more sums
-with several accumulators than the plan for groups of eight does, when four
-go first.
-The rule follows the transformer kernels measured on Coral's RTL core once
-LMUL 8 had its third group: every kernel is fastest at LMUL 8 (ordered RMS
-norm 2x160 1654 cycles against 2009) except a relaxed sum too short to
-reassociate across thirty-two lanes (RMS norm 1x67: one accumulator, 525
-against 426 for two at LMUL 4), while a kernel LMUL 8 cannot
+register. Every transformer kernel measured on Coral's RTL core is fastest at
+LMUL 8 (ordered RMS norm 2x160 1654 cycles against 2009). A relaxed sum too
+short to schedule across thirty-two lanes once put four first (RMS norm 1x67,
+525 against 426); since an ordered-lanes target schedules two vectors with
+one accumulator (see the SSA record), LMUL 8 wins there too (412 against
+415), and the order is fixed. A kernel LMUL 8 cannot
 allocate (a masked form whose two vector operands outlive it) still
 compiles at LMUL 4.
 Evidence: `test/machine_rivet_riscv32_mir/candidates_test.ml` (a fallback
@@ -790,7 +793,20 @@ forms take the scalar itself (`vfadd.vf`, `vfrsub.vf`/`vfrdiv.vf` when it is
 the left operand, `vmflt.vf`, `vmfgt.vf`/`vmfge.vf` reversed, `vfmerge.vfm`),
 so a kernel's constants sit in floating-point registers instead of vector
 groups. Under LMUL 4 only five groups are allocatable, and tanh GELU's
-coefficients held as groups were spilled and reloaded every trip. An ordered
+coefficients held as groups were spilled and reloaded every trip. A fused
+multiply-add takes them too: a splat multiplicand is `vfmacc.vf`'s scalar
+(the other multiplicand not a splat), and a splat accumulator is made in the
+result by the form itself (`vfmv.v.f`, then the multiply-add), the result
+early-clobbered so the splat overwrites no multiplicand. RVV has no form with
+a scalar addend, so without this every constant addend (the coarse GELU's
+27, 9 and its inner coefficient) was a whole group held live: at LMUL 8, with
+three groups, the contracted GELU spilled and ran slower than the
+uncontracted one (2x160: 3,361 cycles against 2,333; now 2,263). Without the
+early-clobber the allocator puts the result on a dying multiplicand, and the
+contracted GELU under qemu goes wrong at LMUL 4 and 8. A matrix product's
+broadcast operand is a splat too, so its accumulation is now `vfmacc.vf`:
+on the RTL core most matmul goldens move 1-7% faster, and three by under
+1% slower. An ordered
 binary32 compare read only as the mask of one select in its block is made by
 that select (`Rv32_select_st.fused_compares`, `Rv32_vop.Vfcmp_merge`):
 `vmf<cmp>` into v0, then `vmerge.vvm` or `vfmerge.vfm`, where a separate
@@ -847,6 +863,21 @@ between an operand's read and the result's write. Mutations: a conversion withou
 own `vsetvli` traps; dropping the fixup's v0 constraint gives wrong lanes;
 a legalization that admits every shape is refused by the splitter; a
 thirty-two-lane form that does not restore e32/m8 traps.
+
+**Partial vectors at LMUL 8.** A plan with a partial tail (see the SSA IR
+record) holds vectors of fewer lanes than thirty-two. `Mir_vsplit ~partial`,
+which `Rv32_select` passes at 128-byte registers only, keeps such a vector as
+one slice of its own lanes. `Rv32_vop.partial` names the counts 1-31 other
+than 4, 8 and 16 (those name a register's binary32 lanes, a register's
+16-bit lanes and a group of four). A partial vector's binary32, int32, mask
+or 16-bit lanes live in a whole group of eight (`Rv32.shape`), and its forms
+run under `Vconfig.M8_part n`: `vsetivli zero, n, e32, m8`. The configuration
+tracker re-establishes it like any other. The bfloat16 forms and the 16-bit
+integer path (`Vle_int`, `Vnsrl16`, `Vse_int`, `Vext`) keep VL across their
+e16/m4 switch, so they run at the remainder's length unchanged. `Mir_lower`
+gives a partial vector's 16-bit cells the whole-register sequences (native
+form, `half32`, `bf16_round`) rather than lane-by-lane inserts and extracts,
+which selection takes only on a single register.
 
 ## Allocated stage, checking and reference allocation
 

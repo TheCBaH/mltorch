@@ -75,5 +75,5 @@ form wmacc_vv
   class overflow 4/4
   class signed_zero 4/4
   class underflow 6/6
-approved: narrow_v
+approved: narrow_v widen_v_nan_canonical
 approval table: not contradicted

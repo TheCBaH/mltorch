@@ -86,12 +86,13 @@ let%expect_test "the executor's identity decides the offered forms" =
     ];
   [%expect
     {|
-    table -cpu: a row, approved [flh, narrow_v, scalar_narrow, wmacc_vf,
-                                 wmacc_vv]
+    table -cpu: a row, approved [flh, narrow_v, scalar_narrow,
+                                 widen_v_nan_canonical, wmacc_vf, wmacc_vv]
     another digest: no row, approved []
     vlen 1024: no row, approved []
     no -cpu: no identity, approved []
-    route, table -cpu: [flh, narrow_v, scalar_narrow, wmacc_vf, wmacc_vv]
+    route, table -cpu: [flh, narrow_v, scalar_narrow, widen_v_nan_canonical,
+                        wmacc_vf, wmacc_vv]
     route, vlen 1024: []
     route, no -cpu: []
     route, vlen 1024, synthetic narrow_v: [narrow_v] |}]
@@ -175,3 +176,49 @@ let%expect_test "a run launches the hashed executable on the executor's -cpu" =
     residual add bf16->bf16 1x33: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
     residual add bf16->bf16 1x33 (1 invocations): bitwise
     1 runs; executable the hashed path; -cpu the executor's |}]
+
+(* The canonical widening ([widen_v_nan_canonical], approved for the table's
+   qemu) only under the policy that leaves NaN bits unspecified: the kernel
+   published under [Fp32_relaxed] records it, under [Fp32_ordered] the
+   integer sequence keeps every NaN's bits. Both run under qemu on inputs
+   with NaN cells, equal to their own plan, NaNs compared as one value. *)
+let%expect_test "the canonical widening only where the policy permits it" =
+  let qualified = resolve ~cpu:table_cpu () in
+  let approved = R.Executor.approved qualified in
+  let route = R.route ~cpu:table_cpu ~registers () in
+  let input ~salt _ (sg : Tensor_sig.t) =
+    Tensor.materialize sg.Tensor_sig.shape (fun c ->
+        let k = (Vec6.offset sg.Tensor_sig.shape c :> int) + salt in
+        if k mod 5 = 2 then Float.nan else float_of_int (k mod 7) -. 2.5)
+  in
+  List.iter
+    (fun numerics ->
+      let pipeline = Ssa_backends.Pipeline.Planned { numerics; target } in
+      let forms =
+        match M.prepare ~route ~pipeline (T.bundle (g ())) with
+        | Error _ -> "refused"
+        | Ok m ->
+            String.concat "; "
+              (List.map
+                 (fun (v : M.Kernel_view.t) ->
+                   match
+                     R.publish ~bf16:approved ~registers
+                       ~allocation:R.Allocation.Scanned
+                       ~sites:(M.sites v.M.Kernel_view.invocation)
+                       v.M.Kernel_view.program
+                   with
+                   | Error e -> "publish: " ^ e
+                   | Ok p -> Fmt.str "%a" F.Forms.pp (R.bf16_forms p.R.artifact))
+                 (M.kernel_views m))
+      in
+      Fmt.pr "%s: %s@." (Ssa_ir.Ssa_numerics.name numerics) forms;
+      T.check ~route ~pipeline
+        ~oracle:(Machine_model_test.Plan_oracle.make ~pipeline ())
+        ~input name g)
+    [ Ssa_ir.Ssa_numerics.Fp32_ordered; Ssa_ir.Ssa_numerics.Fp32_relaxed ];
+  [%expect
+    {|
+    fp32_ordered: [narrow_v]
+    residual add bf16->bf16 1x33 (1 invocations): bitwise, bitwise
+    fp32_relaxed: [narrow_v, widen_v_nan_canonical]
+    residual add bf16->bf16 1x33 (1 invocations): bitwise, bitwise |}]

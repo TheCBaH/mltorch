@@ -60,7 +60,12 @@ let summary ?target ?fma (plan : Ssa_plan.t) =
     ~subject:(subject plan.Ssa_plan.program)
     ~policy:(Ssa_numerics.identity plan.Ssa_plan.numerics)
     ~schedule ~precision ~lanes ~fma
-    ~capabilities:(capabilities @ contraction_capabilities plan.program)
+    ~capabilities:
+      ((if Ssa_numerics.canonical_nan_permitted plan.Ssa_plan.numerics then
+          [ Mir_planning.Capability.Canonical_nan ]
+        else [])
+      @ capabilities
+      @ contraction_capabilities plan.program)
 
 (* [0 <= x < extent] for an index [x], in i64 so any extent compares. *)
 let within st x extent =
@@ -890,7 +895,14 @@ let program ?mutation ?(bf16 = Mir_bf16.Forms.empty) ~planning
       cur = entry;
       origin = Mir_origin.unknown;
       mutation;
-      bf16;
+      (* the summary says whether the policy lets a NaN lose its bits *)
+      bf16 =
+        Mir_bf16.Forms.permitted
+          ~canonical_nan:
+            (List.mem Mir_planning.Capability.Canonical_nan
+               planning.Mir_planning.capabilities)
+          bf16;
+      planned_lanes = planning.Mir_planning.lanes;
     }
   in
   let rpo =

@@ -53,12 +53,8 @@ module Registers = struct
 
   let bytes = function Grouped -> 64L | Grouped8 -> 128L | Single -> 16L
 
-  (* the preference order a kernel tries; [Grouped] first only where it
-     reassociates more sums *)
-  let auto ~reassociated =
-    if reassociated Grouped > reassociated Grouped8 then
-      [ Grouped; Grouped8; Single ]
-    else [ Grouped8; Grouped; Single ]
+  (* the preference order a kernel tries *)
+  let auto = [ Grouped8; Grouped; Single ]
 end
 
 type published = {
@@ -210,6 +206,8 @@ let mir_form : Coral_bf16_approval.Form.t -> Mir_bf16.Form.t = function
   | Coral_bf16_approval.Form.Scalar_narrow -> Mir_bf16.Form.Scalar_narrow
   | Coral_bf16_approval.Form.Scalar_widen -> Mir_bf16.Form.Scalar_widen
   | Coral_bf16_approval.Form.Widen_v -> Mir_bf16.Form.Widen_v
+  | Coral_bf16_approval.Form.Widen_v_nan_canonical ->
+      Mir_bf16.Form.Widen_v_nan_canonical
   | Coral_bf16_approval.Form.Wmacc_vf -> Mir_bf16.Form.Wmacc_vf
   | Coral_bf16_approval.Form.Wmacc_vv -> Mir_bf16.Form.Wmacc_vv
 
@@ -306,9 +304,9 @@ let emitted_bf16
        m.Rivet_asm_core.Normalized_ast.items)
 
 (* The RVV function, its refusal rendered for this route's text errors. *)
-let rvv_module ?mutation ?plan ?mac d =
+let rvv_module ?mutation ?plan ?narrow_v ?mac d =
   Result.map_error Coralnpu_kernels.Kernel_refusal.to_string
-    (Coralnpu_kernels.Rvv_contraction.module_ ?mutation ?plan ?mac d)
+    (Coralnpu_kernels.Rvv_contraction.module_ ?mutation ?plan ?narrow_v ?mac d)
 
 module Helpers = struct
   type 'm t = { modules : 'm list; bf16 : Mir_bf16.Form.t list }
@@ -335,7 +333,8 @@ let helpers ?kernel_mutation ?(bf16 = Mir_bf16.Forms.empty)
       (Ok []) (attentions artifact)
   in
   (* the RVV function, with Zvfbfwma's multiply-add where the executor is
-     approved for it and the product takes it *)
+     approved for it and the product takes it, and a bfloat16 C narrowed by
+     the vector narrowing where it is approved *)
   let rvv d =
     let* plan = plan d in
     let mac =
@@ -344,10 +343,15 @@ let helpers ?kernel_mutation ?(bf16 = Mir_bf16.Forms.empty)
         ~flh:(Mir_bf16.Forms.mem Mir_bf16.Form.Flh bf16)
         ?plan d
     in
-    let* m = rvv_module ?mutation:kernel_mutation ?plan ~mac d in
+    let narrow_v = Mir_bf16.Forms.mem Mir_bf16.Form.Narrow_v bf16 in
+    let* m = rvv_module ?mutation:kernel_mutation ?plan ~narrow_v ~mac d in
     let predicted =
       Mir_bf16.Forms.of_list
-        (match mac with
+        ((if narrow_v && d.Contraction.c_format = Contraction.C_format.Bf16 then
+            [ Mir_bf16.Form.Narrow_v ]
+          else [])
+        @
+        match mac with
         | Coralnpu_kernels.Rvv_contraction.Mac.Widened -> []
         | Coralnpu_kernels.Rvv_contraction.Mac.Wmacc_vf ->
             [ Mir_bf16.Form.Wmacc_vf ]

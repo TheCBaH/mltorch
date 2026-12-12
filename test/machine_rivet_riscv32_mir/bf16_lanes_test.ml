@@ -227,9 +227,10 @@ let census ~bf16 ~registers ~target n =
 
 let cases =
   [
-    ("m8, 32 lanes", R.Registers.Grouped8, Ssa_ir.Ssa_target.zve32f128_x32, 32);
+    ("m8, 32 lanes", R.Registers.Grouped8, Ssa_ir.Ssa_target.zve32f128_m8, 32);
     ("m4, 16 lanes", R.Registers.Grouped, Ssa_ir.Ssa_target.zve32f128, 16);
-    ("m8, 33 lanes", R.Registers.Grouped8, Ssa_ir.Ssa_target.zve32f128_x32, 33);
+    ("m8, 33 lanes", R.Registers.Grouped8, Ssa_ir.Ssa_target.zve32f128_m8, 33);
+    ("m8, 35 lanes", R.Registers.Grouped8, Ssa_ir.Ssa_target.zve32f128_m8, 35);
   ]
 
 let narrowings = [ F.Form.Narrow_v; F.Form.Narrow_v_nan_fixup ]
@@ -259,6 +260,10 @@ let%expect_test "every lane of the native bfloat16 store" =
     m8, 33 lanes, narrow_v: [narrow_v], vfncvtbf16 1, vse16 1
       every lane, before kept, after kept
     m8, 33 lanes, narrow_v_nan_fixup: [narrow_v_nan_fixup], vfncvtbf16 1, vse16 1
+      every lane, before kept, after kept
+    m8, 35 lanes, narrow_v: [narrow_v], vfncvtbf16 2, vse16 2
+      every lane, before kept, after kept
+    m8, 35 lanes, narrow_v_nan_fixup: [narrow_v_nan_fixup], vfncvtbf16 2, vse16 2
       every lane, before kept, after kept |}]
 
 let%expect_test "the m8 store at VL 31 is caught" =
@@ -273,4 +278,22 @@ let%expect_test "the m8 store at VL 31 is caught" =
     {|
     m8, 32 lanes: lane 31 dead (expected 407c), before kept, after kept
     m4, 16 lanes: every lane, before kept, after kept
-    m8, 33 lanes: lane 31 dead (expected 407c), before kept, after kept |}]
+    m8, 33 lanes: lane 31 dead (expected 407c), before kept, after kept
+    m8, 35 lanes: lane 31 dead (expected 407c), before kept, after kept |}]
+
+(* A partial tail run at the whole group's length: its store writes the cells
+   past the output. *)
+let%expect_test "a partial tail at VL 32 is caught" =
+  List.iter
+    (fun (name, registers, target, n) ->
+      Fmt.pr "%s: %a@." name pp_verdict
+        (run ~mutation:Form.Mutation.Partial_full_vl
+           ~bf16:(F.Forms.of_list [ F.Form.Narrow_v ])
+           ~registers ~target n))
+    cases;
+  [%expect
+    {|
+    m8, 32 lanes: every lane, before kept, after kept
+    m4, 16 lanes: every lane, before kept, after kept
+    m8, 33 lanes: every lane, before kept, after kept
+    m8, 35 lanes: every lane, before kept, after overwritten |}]

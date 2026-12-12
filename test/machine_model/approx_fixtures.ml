@@ -19,6 +19,14 @@ let wide ~salt _ (sg : Tensor_sig.t) =
 
 let r = F32_math.round32
 
+(* Dense binary32 inputs over [-3, 3], where the tanh is not clamped and the
+   squares are inexact: they tell one contraction from another, which the
+   quarter steps of [wide] mostly cannot. *)
+let dense ~salt _ (sg : Tensor_sig.t) =
+  Tensor.materialize sg.Tensor_sig.shape (fun c ->
+      let k = (Vec6.offset sg.Tensor_sig.shape c :> int) + salt in
+      r ((float_of_int (((k * 7919) + 13) mod 10007) /. 10007. *. 6.) -. 3.))
+
 (* [Pointwise_activation.Gelu]'s tanh form, operation for operation, with
    [tanh] for its inner tanh. *)
 let gelu32 ~tanh x =
@@ -63,6 +71,41 @@ let coarse_oracle =
       | _ ->
           invalid_arg "Approx_fixtures.coarse_oracle: not a tanh_gelu_mul graph")
 
+(* The coarse GELU contracted where a policy that contracts everywhere fuses
+   it ([Fp32_relaxed] on a target with a fused operation): every add with a
+   product operand is one fused operation, the product kept for its other
+   uses. Inside the tanh, [27 + y^2] fuses the square and [27 + 9 y^2] the
+   multiply by nine; outside, [CA + CB x^2] and [h + h * tanh]. *)
+let coarse_relaxed_gelu32 x =
+  let fma = F32_math.fma32 in
+  let tanh y =
+    let hi = r F32_math.tanh_coarse_clamp in
+    let upper = if y < hi then y else hi in
+    let yc = if -.hi < upper then upper else -.hi in
+    let s = r (yc *. yc) in
+    r (r (yc *. fma yc yc 27.) /. fma s 9. 27.)
+  in
+  let v = r x in
+  let z = r (v *. fma (r 0.035677408) (r (v *. v)) (r 0.79788456)) in
+  let h = r (0.5 *. v) in
+  fma h (tanh z) h
+
+let coarse_relaxed_oracle =
+  T.Custom
+    (fun (g : graph) _constants inputs ->
+      match (g.Graph.inputs, g.Graph.outputs) with
+      | [ gate; up ], [ out ] ->
+          let gate = List.assoc gate inputs and up = List.assoc up inputs in
+          let (Tensor.Tensor t) = gate in
+          Tensor_id.Map.singleton out
+            (Tensor.materialize t.Tensor.shape (fun c ->
+                 r
+                   (coarse_relaxed_gelu32 (Tensor.read gate c)
+                   *. Tensor.read up c)))
+      | _ ->
+          invalid_arg
+            "Approx_fixtures.coarse_relaxed_oracle: not a tanh_gelu_mul graph")
+
 (* The same with the reference tanh's meaning, rounded once: what a bundle
    that kept the reference activation would be near. Approximate results
    must differ from it. *)
@@ -81,9 +124,9 @@ let pipeline numerics target =
   Ssa_backends.Pipeline.Planned { numerics; target }
 
 (* One fixture on a route under a policy, against the hand-written oracle. *)
-let check ?route ?(activation = activation) ?(oracle = oracle) ~pipeline
-    (name, g) =
-  T.check ?route ~pipeline ~activation ~oracle ~input:wide ~calls:1
+let check ?route ?(activation = activation) ?(oracle = oracle) ?(input = wide)
+    ~pipeline (name, g) =
+  T.check ?route ~pipeline ~activation ~oracle ~input ~calls:1
     (name ^ ", " ^ Activation_policy.name activation)
     g
 

@@ -108,10 +108,14 @@ val symbol : Contraction.t -> string
 val module_ :
   ?mutation:Mutation.t ->
   ?plan:Coral_transfer.Transfer_plan.Witness.t ->
+  ?narrow_v:bool ->
   ?mac:Mac.t ->
   Contraction.t ->
   ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Kernel_refusal.t )
   result
 (** The function under {!symbol}, or why it cannot be made (a seed the kernel
-    does not take, an offset past 32 bits). *)
+    does not take, an offset past 32 bits). A bfloat16 C is narrowed by
+    [vfncvtbf16.f.f.w] where [narrow_v] (the executor is approved for it;
+    default [false]), else by integer operations any Zve32f core runs: the same
+    bits, NaNs included. *)

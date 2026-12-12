@@ -105,7 +105,9 @@ type t = {
   fuse_reductions : bool;
   ordered_lane_combine : bool;
   overlap_tail : int64 option;
+  partial_tail : Ssa_type.Lanes.t -> bool;
   row_tail : bool;
+  sum_parts : Ssa_blocking.Parts.t;
   unroll : Ssa_blocking.Unroll.t;
   support : Op.t -> support;
   cost : Op.t -> float;
@@ -156,8 +158,9 @@ let expansion_overhead = 1.
    record). *)
 let rec make ?(inner_loops = fun _ -> true) ?(point_uniform = false)
     ?(fma = false) ?(fuse_reductions = false) ?(ordered_lane_combine = false)
-    ?(relaxed_madd = false) ?overlap_tail
+    ?(relaxed_madd = false) ?overlap_tail ?(partial_tail = fun _ -> false)
     ?(row_block = Ssa_blocking.Rows.of_int 1) ?(row_tail = false)
+    ?(sum_parts = Ssa_blocking.Parts.of_int 4)
     ?(unroll = Ssa_blocking.Unroll.of_int 1) ~name ~vector_bits ~f64_lanes
     ~f32_lanes ~native ~native_cost precision =
   let lanes =
@@ -189,16 +192,18 @@ let rec make ?(inner_loops = fun _ -> true) ?(point_uniform = false)
     fuse_reductions;
     ordered_lane_combine;
     overlap_tail;
+    partial_tail;
     row_block;
     row_tail;
+    sum_parts;
     unroll;
     support;
     cost;
     at =
       (fun p ->
         make ~inner_loops ~point_uniform ~fma ~fuse_reductions
-          ~ordered_lane_combine ~relaxed_madd ?overlap_tail ~row_block ~row_tail
-          ~unroll
+          ~ordered_lane_combine ~relaxed_madd ?overlap_tail ~partial_tail
+          ~row_block ~row_tail ~sum_parts ~unroll
           ~name:
             (match precision with
             | Ssa_numerics.Precision.F32 ->
@@ -286,7 +291,7 @@ let neon ~f32_lanes ~name =
    expanded and nothing vectorizes. Not measured: qemu's timing means nothing
    for an RV32 core, so the planning numbers are neon128's binary32 ones until
    the Coral NPU simulators measure them. *)
-let zve32f ~f32_lanes ~unroll ~name =
+let zve32f ?(partial = false) ?sum_parts ~f32_lanes ~unroll ~name () =
   let vector_bits = Ssa_type.Bits.of_int 128 in
   let native = function
     | Op.Bool_store | Op.Transcendental -> false
@@ -321,20 +326,32 @@ let zve32f ~f32_lanes ~unroll ~name =
          | Ssa_numerics.Precision.F64 -> false)
        ~fma:true ~fuse_reductions:true ~ordered_lane_combine:true
        ~overlap_tail:(Int64.of_int (f32_lanes / 8))
+       ~partial_tail:(fun rest ->
+         let n = Ssa_type.Lanes.to_int rest in
+         partial && n >= 2 && not (List.mem n [ 4; 8; 16 ]))
        ~row_block:(Ssa_blocking.Rows.of_int 2)
-       ~unroll ~name ~vector_bits ~f64_lanes:4 ~f32_lanes ~native ~native_cost
-       Ssa_numerics.Precision.F64)
+       ?sum_parts ~unroll ~name ~vector_bits ~f64_lanes:4 ~f32_lanes ~native
+       ~native_cost Ssa_numerics.Precision.F64)
 
 let neon128 = neon ~f32_lanes:16 ~name:"neon128"
 let neon128_x32 = neon ~f32_lanes:32 ~name:"neon128_x32"
 
 let zve32f128 =
-  zve32f ~f32_lanes:16 ~unroll:(Ssa_blocking.Unroll.of_int 2) ~name:"zve32f128"
+  zve32f ~f32_lanes:16
+    ~unroll:(Ssa_blocking.Unroll.of_int 2)
+    ~name:"zve32f128" ()
 
 let zve32f128_x32 =
   zve32f ~f32_lanes:32
     ~unroll:(Ssa_blocking.Unroll.of_int 1)
-    ~name:"zve32f128_x32"
+    ~name:"zve32f128_x32" ()
+
+let zve32f128_m8 =
+  zve32f ~partial:true
+    ~sum_parts:(Ssa_blocking.Parts.of_int 1)
+    ~f32_lanes:32
+    ~unroll:(Ssa_blocking.Unroll.of_int 1)
+    ~name:"zve32f128_m8" ()
 
 let rec scalar =
   {
@@ -349,8 +366,10 @@ let rec scalar =
     fuse_reductions = false;
     ordered_lane_combine = false;
     overlap_tail = None;
+    partial_tail = (fun _ -> false);
     row_block = Ssa_blocking.Rows.of_int 1;
     row_tail = false;
+    sum_parts = Ssa_blocking.Parts.of_int 1;
     unroll = Ssa_blocking.Unroll.of_int 1;
     support = (fun _ -> Expanded);
     cost =

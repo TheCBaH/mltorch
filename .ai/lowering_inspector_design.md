@@ -46,7 +46,8 @@ and the CLI (`Me_export.handle ?lower ?summary ?bundle`).
   activation the key names (`Me_export.canonical_bundle_with`, `--activation` to
   override), and `Lowering_view.of_invocation` refuses a key naming the other one
   (`Activation_mismatch`) and a family whose resolved policy does not admit it
-  (`Unsupported_activation`: only `fp32_ordered` and `fp32_contracted` do). The
+  (`Unsupported_activation`: only `fp32_contracted`, `fp32_ordered` and
+  `fp32_relaxed` do). The
   browser worker builds the reference bundle, so an `approx` key there is refused.
 - **The key carries the node, so the family is derived from the variant**; a family with
   another family's axes is unrepresentable.

@@ -45,6 +45,7 @@ recurrence is not a sum and is never reordered.
 | `Simd_fp32_ordered` | f32 | f64 | each output's source order | no |
 | `Simd_fp32_relaxed` | f32 | f64 | scheduled along their own axis | where the target has it |
 | `Fp32_ordered` | f32 | f32 | each output's source order | no |
+| `Fp32_relaxed` | f32 | f32 | scheduled along their own axis | where the target has it |
 
 Generated C, Wasm and the Machine IR route accept an fp32 policy
 (`Loop_numerics.check` is a typed refusal for the interpreter and JavaScript).
@@ -452,8 +453,8 @@ twelve). The form is exactly 1 at the clamp (`f y - 1 = (y - 3)^3 / (27 +
 9 y^2)`). Around it, GELU takes the kernel's own form too: `h + h * tanh z`
 with `h = x / 2` and `z = x (CA + CB x^2)` in its binary32 constants (two
 operations fewer than the reference form's inner cubic and outer `0.5 x (1 +
-t)`). The kernel fuses both adds; no policy here contracts a pointwise add
-in binary32 (`Fp32_contracted` contracts dots only), so they stay two
+t)`). The kernel fuses both adds; of the binary32 policies only `Fp32_relaxed`
+does (`Fp32_contracted` contracts dots only), so elsewhere they stay two
 roundings each. On the RTL core, fused bf16 GELU times up at LMUL 8 is 3,657
 cycles over the three shapes against Coral's 3,316 (f32 3,423 against
 3,192). Everything else is `Approximate`'s: the same admission
@@ -490,6 +491,49 @@ Fusing the approximation's multiply-adds does not pay on RVV: `vfmacc` takes
 its addend in a vector, so each constant term costs a splat and a copy, and
 the extra live groups spill (7,613 against 6,535 cycles for GELU and its
 `mul`, LMUL 4, measured with the relaxed policy admitting the activation).
+
+## Binary32, relaxed (`Fp32_relaxed`)
+
+`Fp32_relaxed` grants `Simd_fp32_relaxed`'s permissions with `Fp32_ordered`'s
+precision: every kernel binary32 (a kernel admission refuses is a typed
+error, never a binary64 kernel), a multiply feeding an add contracted where
+the target guarantees a fused operation (`Ssa_opt_contract`, scalar and
+vector), sums reassociated into the relaxed schedule (`Ssa_vector_sum`, with
+its fused lane accumulation and ordered lane combine), recognized matrix
+products fused as under `Fp32_contracted`, the approximate and coarse
+activations admitted, and a NaN's sign and payload unspecified
+(`Ssa_numerics.canonical_nan_permitted`): an operation that would carry a
+NaN's bits may give the executor's canonical NaN instead. Arithmetic on a
+NaN gives the executor's own NaN under every policy, and the route checks
+compare NaNs as one value, so what this grants is a widening (RVV's
+`vfwcvtbf16`, which canonicalizes) where the other policies need the integer
+sequence that keeps the bits. On the RTL core (m8, the three shapes summed) it took
+bfloat16 RMS norm 1,960 to 1,866 cycles (Coral 1,627) and residual add 701 to
+674 (Coral 701); GELU is unchanged. It exists because `Simd_fp32_relaxed` plans every
+kernel that does not vectorize in binary64, which is soft-float on an FPU
+without D (Coral), and refuses the activations for that reason; and because
+Coral's released GELU fuses both of its adds, which no other policy does in
+binary32. `Ssa_plan.fp32_vector ~relaxed` and the `Simd_fp32_*` plan share
+the one step (`scheduled_sums`). Only the Machine IR route runs it
+(`check ~backend`); the Loop planner plans it as `Fp32_ordered`, as it does
+`Fp32_contracted`.
+
+Its oracle is its own plan (the plan oracle on the generic route, given the
+bundle's activation), not the binary32 oracle, and the contracted coarse
+GELU is also checked bitwise against a hand-written oracle that places every
+fused operation by the contraction rule (any add with a product operand, the
+right operand first): generic, AArch64 and RV32 routes, on the quarter-step
+inputs and on dense inputs over `[-3, 3]`, where the squares are inexact. On
+the quarter steps, unfusing one inner add changes no output; on the dense
+inputs it does (8 and 12 outputs). On the scalar target, which guarantees no
+fused operation, nothing is contracted.
+
+On the RTL core at LMUL 8 (fused GELU times up, coarse, cycles over 2x160,
+1x67 and 1x33): binary32 3,318 under `Fp32_ordered`, 3,207 under
+`Fp32_relaxed`, against Coral's 3,192; bfloat16 3,512 and 3,378 against
+3,316. The gain needs the RV32 fused multiply-add to take a constant as its
+scalar (see the Machine IR record): with every constant held as a group it
+was slower than `Fp32_ordered`.
 
 ## Limits
 

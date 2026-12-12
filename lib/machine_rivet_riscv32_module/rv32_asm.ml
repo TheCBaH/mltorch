@@ -66,3 +66,33 @@ let load_imm rd v =
     let hi = ((v - lo) asr 12) land 0xFFFFF in
     insn "lui" [ reg rd; imm hi ]
     :: (if lo = 0 then [] else [ insn "addi" [ reg rd; reg rd; imm lo ] ])
+
+(* The callee-saved registers [items] read or write, by ABI name in register
+   order (s0, s1, then s2-s11): from each instruction's printed operands,
+   which name registers [xN]. *)
+let registers_read items =
+  let saved n = n = 8 || n = 9 || (n >= 18 && n <= 27) in
+  let abi = function
+    | 8 -> "s0"
+    | 9 -> "s1"
+    | n -> Printf.sprintf "s%d" (n - 16)
+  in
+  List.map abi
+  @@ List.sort_uniq Int.compare
+       (List.concat_map
+          (function
+            | N.Instruction { insn; _ } ->
+                List.filter_map
+                  (fun tok ->
+                    if String.length tok > 1 && tok.[0] = 'x' then
+                      Option.bind
+                        (int_of_string_opt
+                           (String.sub tok 1 (String.length tok - 1)))
+                        (fun n -> if saved n then Some n else None)
+                    else None)
+                  (String.split_on_char ' '
+                     (String.map
+                        (function ',' | '(' | ')' -> ' ' | c -> c)
+                        (Fmt.str "%a" E.Instruction.pp insn)))
+            | _ -> [])
+          items)

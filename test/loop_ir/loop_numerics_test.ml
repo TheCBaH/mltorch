@@ -9,6 +9,7 @@ let%expect_test "policies have distinct identities" =
     {|
     numerics=fp32_contracted vectorized=f32 other=f32 fma=dots reassociation=none
     numerics=fp32_ordered vectorized=f32 other=f32 fma=none reassociation=none
+    numerics=fp32_relaxed vectorized=f32 other=f32 fma=permitted reassociation=permitted
     numerics=reference_f64 vectorized=f64 other=f64 fma=none reassociation=none
     numerics=simd_fp32_ordered vectorized=f32 other=f64 fma=none reassociation=none
     numerics=simd_fp32_relaxed vectorized=f32 other=f64 fma=permitted reassociation=permitted |}];
@@ -38,26 +39,31 @@ let%expect_test "only C, Machine IR and Wasm run a fp32 policy" =
     {|
     the c backend does not run the fp32_contracted policy
     c fp32_ordered: ok
+    the c backend does not run the fp32_relaxed policy
     c reference_f64: ok
     c simd_fp32_ordered: ok
     c simd_fp32_relaxed: ok
     the interpreter backend does not run the fp32_contracted policy
     the interpreter backend does not run the fp32_ordered policy
+    the interpreter backend does not run the fp32_relaxed policy
     interpreter reference_f64: ok
     the interpreter backend does not run the simd_fp32_ordered policy
     the interpreter backend does not run the simd_fp32_relaxed policy
     the javascript backend does not run the fp32_contracted policy
     the javascript backend does not run the fp32_ordered policy
+    the javascript backend does not run the fp32_relaxed policy
     javascript reference_f64: ok
     the javascript backend does not run the simd_fp32_ordered policy
     the javascript backend does not run the simd_fp32_relaxed policy
     machine fp32_contracted: ok
     machine fp32_ordered: ok
+    machine fp32_relaxed: ok
     machine reference_f64: ok
     machine simd_fp32_ordered: ok
     machine simd_fp32_relaxed: ok
     the wasm backend does not run the fp32_contracted policy
     wasm fp32_ordered: ok
+    the wasm backend does not run the fp32_relaxed policy
     wasm reference_f64: ok
     wasm simd_fp32_ordered: ok
     wasm simd_fp32_relaxed: ok |}]
@@ -249,6 +255,7 @@ let%expect_test "Fp32_ordered admits a dequantizing read" =
     {|
     fp32_contracted: f32, admitted
     fp32_ordered: f32, admitted
+    fp32_relaxed: f32, admitted
     reference_f64: f64, admitted
     simd_fp32_ordered: f64, admitted
     simd_fp32_relaxed: f64, admitted |}]
@@ -293,6 +300,9 @@ let%expect_test "the activation axis: names, admission, identity" =
     fp32_ordered approx: ok
     fp32_ordered coarse: ok
     fp32_ordered reference: ok
+    fp32_relaxed approx: ok
+    fp32_relaxed coarse: ok
+    fp32_relaxed reference: ok
     the reference_f64 policy does not run the approx activation: it is admitted only where every kernel is binary32
     the reference_f64 policy does not run the coarse activation: it is admitted only where every kernel is binary32
     reference_f64 reference: ok

@@ -40,8 +40,12 @@ let reassociated (report : report) =
        report)
 
 (* At least this many full vectors, so the horizontal combine is a small part of
-   the sum. *)
-let min_vectors = 4
+   the sum. Where the lanes combine in order, two: a sum kept sequential there
+   reduces each vector in order ({!ordered_program}), so the schedule's one
+   combine replaces as many reductions as there are vectors. *)
+let min_vectors (target : Ssa_target.t) =
+  if target.Ssa_target.ordered_lane_combine then 2 else 4
+
 let max_parts = 4
 
 (* A sum that stays sequential exits its attempt with the reason. *)
@@ -111,7 +115,7 @@ let schedule ~fuse ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t)
       if
         Int64.compare
           (Int64.div n (Int64.of_int width))
-          (Int64.of_int min_vectors)
+          (Int64.of_int (min_vectors target))
         < 0
       then keep esc (Reason.Too_short { trips = n; lanes });
       if
@@ -165,7 +169,12 @@ let schedule ~fuse ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t)
         keep esc Reason.Contiguous_load_missing;
       cx.ops <- [];
       let full = Int64.to_int (Int64.div n (Int64.of_int width)) in
-      let parts = Stdlib.min max_parts (Stdlib.max 1 (full / 2)) in
+      let parts =
+        Stdlib.min
+          (Stdlib.min max_parts
+             (Ssa_blocking.Parts.to_int target.Ssa_target.sum_parts))
+          (Stdlib.max 1 (full / 2))
+      in
       let rounds = full / parts and extra = full mod parts in
       let tail = Int64.to_int n - (full * width) in
       let vec_ty =

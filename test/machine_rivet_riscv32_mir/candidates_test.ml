@@ -18,7 +18,7 @@ let planned target =
 let candidate registers =
   let target =
     match registers with
-    | R.Registers.Grouped8 -> Ssa_ir.Ssa_target.zve32f128_x32
+    | R.Registers.Grouped8 -> Ssa_ir.Ssa_target.zve32f128_m8
     | R.Registers.Grouped | R.Registers.Single -> Ssa_ir.Ssa_target.zve32f128
   in
   let route =
@@ -68,48 +68,49 @@ let%expect_test "the first candidate that compiles is taken" =
       grouped
       ran (1 invocations): bitwise |}]
 
-(* [Registers.auto] from each grouping's plan: groups of eight first, except
-   where only groups of four give a sum several accumulators (a relaxed RMS
-   norm of sixty-seven terms, one accumulator across thirty-two lanes) *)
-let%expect_test "the automatic order follows the plans' accumulators" =
+(* The accumulators of RMS norm's sum under each grouping's plan: one at
+   LMUL 8, whose three groups two accumulators and a loaded vector exhausted
+   (the zero seeding them was spilled and reloaded per row), up to four at
+   LMUL 4. A sum kept in ordered chunks reports one part too; the short-sum
+   test tells the two apart by value. *)
+let%expect_test "each grouping's sum schedule" =
   List.iter
-    (fun (name, numerics) ->
+    (fun (rows, hidden) ->
+      let g =
+        Machine_model_test.Transformer_fixtures.rms_norm_graph ~narrow:false
+          ~rows ~hidden ()
+      in
       List.iter
-        (fun (rows, hidden) ->
-          let g =
-            Machine_model_test.Transformer_fixtures.rms_norm_graph ~narrow:false
-              ~rows ~hidden ()
-          in
+        (fun inv ->
           List.iter
-            (fun inv ->
-              let order =
-                R.Registers.auto ~reassociated:(fun r ->
-                    match
-                      Ssa_backends.plan ~numerics
-                        ~target:
-                          (match r with
-                          | R.Registers.Grouped8 ->
-                              Ssa_ir.Ssa_target.zve32f128_x32
-                          | R.Registers.Grouped | R.Registers.Single ->
-                              Ssa_ir.Ssa_target.zve32f128)
-                        inv
-                    with
-                    | Ok p -> Ssa_ir.Ssa_vector_sum.reassociated p.sums
-                    | Error e -> failwith e)
-              in
-              Fmt.pr "%s %dx%d: %s@." name rows hidden
-                (String.concat ", " (List.map R.Registers.name order)))
-            (T.bundle g).Loop_ir.Loop_bundle.invocations)
-        [ (1, 33); (1, 67); (2, 160) ])
-    [
-      ("ordered", Ssa_ir.Ssa_numerics.Fp32_ordered);
-      ("relaxed", Ssa_ir.Ssa_numerics.Simd_fp32_relaxed);
-    ];
+            (fun (name, target) ->
+              match
+                Ssa_backends.plan
+                  ~numerics:Ssa_ir.Ssa_numerics.Simd_fp32_relaxed ~target inv
+              with
+              | Error e -> Fmt.pr "%dx%d %s: %s@." rows hidden name e
+              | Ok p ->
+                  Fmt.pr "%dx%d %s: %a@." rows hidden name
+                    Fmt.(list ~sep:comma string)
+                    (List.map
+                       (fun (d : Ssa_ir.Ssa_vector_sum.Decision.t) ->
+                         match d.outcome with
+                         | Ssa_ir.Ssa_vector_sum.Decision.Scheduled { parts } ->
+                             Fmt.str "%d parts" (parts :> int)
+                         | Ssa_ir.Ssa_vector_sum.Decision.Kept_sequential r ->
+                             Ssa_ir.Ssa_vector_sum.Reason.name r)
+                       p.Ssa_ir.Ssa_plan.sums))
+            [
+              ("grouped8", Ssa_ir.Ssa_target.zve32f128_m8);
+              ("grouped", Ssa_ir.Ssa_target.zve32f128);
+            ])
+        (T.bundle g).Loop_ir.Loop_bundle.invocations)
+    [ (1, 33); (1, 67); (2, 160) ];
   [%expect
     {|
-    ordered 1x33: grouped8, grouped, single
-    ordered 1x67: grouped8, grouped, single
-    ordered 2x160: grouped8, grouped, single
-    relaxed 1x33: grouped8, grouped, single
-    relaxed 1x67: grouped, grouped8, single
-    relaxed 2x160: grouped8, grouped, single |}]
+    1x33 grouped8: 1 parts
+    1x33 grouped: 1 parts
+    1x67 grouped8: 1 parts
+    1x67 grouped: 2 parts
+    2x160 grouped8: 1 parts
+    2x160 grouped: 4 parts |}]

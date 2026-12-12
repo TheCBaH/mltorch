@@ -87,7 +87,7 @@ let residual_adds =
 let groups =
   [
     (R.Registers.Grouped, Ssa_ir.Ssa_target.zve32f128, "m4");
-    (R.Registers.Grouped8, Ssa_ir.Ssa_target.zve32f128_x32, "m8");
+    (R.Registers.Grouped8, Ssa_ir.Ssa_target.zve32f128_m8, "m8");
   ]
 
 let%expect_test "native bfloat16 conversions under qemu" =
@@ -162,8 +162,8 @@ let%expect_test "native bfloat16 conversions under qemu" =
       vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
       vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
     m8, none, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
     m8, none, residual add bf16->bf16 1x33: refused
       vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
       vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
@@ -189,8 +189,8 @@ let%expect_test "native bfloat16 conversions under qemu" =
       vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
       vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
     m8, widen_v, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
     m8, widen_v, residual add bf16->bf16 1x33: refused
       vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
       vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
@@ -304,14 +304,14 @@ let%expect_test "every bfloat16 fixture under groups of eight" =
     (fun (name, g) ->
       Fmt.pr "%s: %s@." name
         (census ~bf16 ~registers:R.Registers.Grouped8
-           ~target:Ssa_ir.Ssa_target.zve32f128_x32 g);
+           ~target:Ssa_ir.Ssa_target.zve32f128_m8 g);
       List.iter
         (fun vlen ->
           T.check
             ~route:
               (R.route ~approvals:(R.Approvals.Synthetic bf16) ~cpu:(cpu vlen)
                  ~registers:R.Registers.Grouped8 ())
-            ~pipeline:(planned Ssa_ir.Ssa_target.zve32f128_x32)
+            ~pipeline:(planned Ssa_ir.Ssa_target.zve32f128_m8)
             ~oracle:T.Fp32 ~constant:T.positive ~calls:1
             (Fmt.str "  vlen %d" vlen) g)
         [ 128; 1024 ])
@@ -340,8 +340,8 @@ let%expect_test "every bfloat16 fixture under groups of eight" =
       vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
       vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
     tanh gelu mul bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
     tanh gelu mul bf16->bf16 1x33: refused
       vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
       vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot |}]

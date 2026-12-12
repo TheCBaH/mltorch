@@ -106,10 +106,25 @@ type t = {
           inner loop (a recomputed cell costs one lane, not a whole sum). A
           measured parameter: on Coral's RTL core a smaller remainder is cheaper
           scalar, a heavier body raising the break-even *)
+  partial_tail : Ssa_type.Lanes.t -> bool;
+      (** whether a vector loop's remainder of that many lanes runs as one
+          vector of just the lanes left (the body built at that many lanes, run
+          at that vector length), taken before [overlap_tail] for a loop with no
+          inner loop: nothing is recomputed, so a loop that reads what it writes
+          takes it too. Only {!zve32f128_m8} takes it, whose backend runs a
+          short vector in a whole LMUL 8 group, and not for four, eight or
+          sixteen lanes, which name its other vectors, nor for one, which
+          measured cheaper as the scalar iteration on Coral's RTL core *)
   row_tail : bool;
       (** whether a row loop whose vector loop is followed by a scalar tail is
           blocked too, the tail repeated per row (code grows by the row factor:
           paid by a host target, not by an embedded one) *)
+  sum_parts : Ssa_blocking.Parts.t;
+      (** the most accumulator vectors a scheduled sum uses ({!Ssa_vector_sum}:
+          half its full vectors, at most this). Four by default; one for
+          {!zve32f128_m8}, whose three register groups two accumulators and a
+          loaded vector exhaust: the zero that seeds them was spilled and
+          reloaded per row, and the combine is one more add *)
   unroll : Ssa_blocking.Unroll.t;
       (** how many consecutive trips of a vector loop one unrolled trip covers,
           its copies interleaved ({!Ssa_opt_unroll}); 1 is no unrolling. A
@@ -151,6 +166,11 @@ val neon128_x32 : t
 val zve32f128_x32 : t
 (** {!zve32f128} planning thirty-two binary32 lanes: eight registers, or one
     group of eight (LMUL 8) where a route allocates them; not unrolled. *)
+
+val zve32f128_m8 : t
+(** {!zve32f128_x32} for a route holding the thirty-two lanes in one group of
+    eight (LMUL 8): a remainder runs as one partial vector at its own length
+    ([partial_tail]), which only a whole group can hold. *)
 
 val scalar : t
 (** A target with no vector unit: every operation [Expanded] at the scalar cost,

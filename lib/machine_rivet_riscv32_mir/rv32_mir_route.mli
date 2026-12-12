@@ -26,15 +26,12 @@ module Registers : sig
   val name : t -> string
   val bytes : t -> int64
 
-  val auto : reassociated:(t -> int) -> t list
+  val auto : t list
   (** The groupings a kernel tries on a Zve32f core, in order: groups of eight,
-      then four, then one register, except that groups of four go first when
-      they reassociate more sums ([reassociated]: how many of the kernel's sums
-      the plan at that grouping's lanes schedules with several accumulators). A
-      reassociated sum beats an ordered one, and otherwise the wider grouping is
-      the faster, on every transformer kernel measured on Coral's RTL core: only
-      RMS norm at 1x67 under the relaxed policy, sixty-seven terms too few to
-      schedule across thirty-two lanes, prefers four. *)
+      then four, then one register. The wider grouping is the faster on every
+      transformer kernel measured on Coral's RTL core. A relaxed RMS norm of
+      sixty-seven terms preferred four while two vectors were too few to
+      schedule its sum; at LMUL 8 two now schedule, with one accumulator. *)
 end
 
 type published = {
@@ -128,6 +125,7 @@ val profile : ('a, 'b) Art.t -> Profile.t
 val rvv_module :
   ?mutation:Coralnpu_kernels.Rvv_contraction.Mutation.t ->
   ?plan:Coral_transfer.Transfer_plan.Witness.t ->
+  ?narrow_v:bool ->
   ?mac:Coralnpu_kernels.Rvv_contraction.Mac.t ->
   Contraction.t ->
   ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,

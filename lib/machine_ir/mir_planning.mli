@@ -39,6 +39,10 @@ end
 (** A capability the plan assumed of its executor. Closed and alphabetical. *)
 module Capability : sig
   type t =
+    | Canonical_nan
+        (** The policy leaves a NaN's sign and payload unspecified, so an
+            operation that would carry them (a bfloat16 widening) may give the
+            executor's canonical NaN instead. *)
     | Contraction_engine of Contraction_engine.t
         (** An implementation chosen in final SSA, not a late backend choice. *)
     | Fused_multiply_add

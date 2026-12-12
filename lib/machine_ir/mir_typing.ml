@@ -231,7 +231,7 @@ let check ~(signature : Mir_op.Callee.t -> Signature.t option)
       | Some w0 when Mir_width.bits w0 > Mir_width.bits w ->
           Ok [ Mir_type.Int w ]
       | _ -> Error (Error.Bad_immediate Immediate.Width_order))
-  | Load_bf16 acc ->
+  | Load_bf16 (_, acc) ->
       let* () = vaccess acc in
       let* () = bf16_cells acc in
       Ok [ Mir_type.Vec (Mir_type.Elem.F32, acc.Vaccess.lanes) ]

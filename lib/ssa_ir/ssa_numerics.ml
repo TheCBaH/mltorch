@@ -8,6 +8,7 @@ end
 type t =
   | Fp32_contracted
   | Fp32_ordered
+  | Fp32_relaxed
   | Reference_f64
   | Simd_fp32_ordered
   | Simd_fp32_relaxed
@@ -16,6 +17,7 @@ let all =
   [
     Fp32_contracted;
     Fp32_ordered;
+    Fp32_relaxed;
     Reference_f64;
     Simd_fp32_ordered;
     Simd_fp32_relaxed;
@@ -24,6 +26,7 @@ let all =
 let name = function
   | Fp32_contracted -> "fp32_contracted"
   | Fp32_ordered -> "fp32_ordered"
+  | Fp32_relaxed -> "fp32_relaxed"
   | Reference_f64 -> "reference_f64"
   | Simd_fp32_ordered -> "simd_fp32_ordered"
   | Simd_fp32_relaxed -> "simd_fp32_relaxed"
@@ -42,13 +45,19 @@ end
 let contraction = function
   | Fp32_contracted -> Contraction.Dots
   | Fp32_ordered | Reference_f64 | Simd_fp32_ordered -> Contraction.Forbidden
-  | Simd_fp32_relaxed -> Contraction.Everywhere
+  | Fp32_relaxed | Simd_fp32_relaxed -> Contraction.Everywhere
 
 let contraction_permitted p = contraction p = Contraction.Everywhere
 
 let reassociation_permitted = function
   | Fp32_contracted | Fp32_ordered | Reference_f64 | Simd_fp32_ordered -> false
-  | Simd_fp32_relaxed -> true
+  | Fp32_relaxed | Simd_fp32_relaxed -> true
+
+let canonical_nan_permitted = function
+  | Fp32_contracted | Fp32_ordered | Reference_f64 | Simd_fp32_ordered
+  | Simd_fp32_relaxed ->
+      false
+  | Fp32_relaxed -> true
 
 module Activation = struct
   type t = Approximate | Coarse | Reference
@@ -74,7 +83,8 @@ let pp_activation_refused ppf : [< activation_refused ] -> unit = function
 
 let check_activation p a =
   match (p, a) with
-  | _, Activation.Reference | (Fp32_contracted | Fp32_ordered), _ ->
+  | _, Activation.Reference | (Fp32_contracted | Fp32_ordered | Fp32_relaxed), _
+    ->
       Err.return a
   | ( (Reference_f64 | Simd_fp32_ordered | Simd_fp32_relaxed),
       (Activation.Approximate | Activation.Coarse) ) ->
@@ -91,12 +101,12 @@ let identity ?(activation = Activation.Reference) p =
     (Precision.name
        (match p with
        | Reference_f64 -> Precision.F64
-       | Fp32_contracted | Fp32_ordered | Simd_fp32_ordered | Simd_fp32_relaxed
-         ->
+       | Fp32_contracted | Fp32_ordered | Fp32_relaxed | Simd_fp32_ordered
+       | Simd_fp32_relaxed ->
            Precision.F32))
     (Precision.name
        (match p with
-       | Fp32_contracted | Fp32_ordered -> Precision.F32
+       | Fp32_contracted | Fp32_ordered | Fp32_relaxed -> Precision.F32
        | Reference_f64 | Simd_fp32_ordered | Simd_fp32_relaxed -> Precision.F64))
     (Contraction.name (contraction p))
     (if reassociation_permitted p then "permitted" else "none")
@@ -123,7 +133,7 @@ let pp_unsupported ppf : [< unsupported ] -> unit = function
 let check ~backend p =
   match (backend, p) with
   | _, Reference_f64 | Backend.Machine, _ -> Err.return p
-  | (Backend.C | Backend.Wasm), Fp32_contracted ->
+  | (Backend.C | Backend.Wasm), (Fp32_contracted | Fp32_relaxed) ->
       Err.fail (`Unsupported_policy (backend, p))
   | (Backend.C | Backend.Wasm), _ -> Err.return p
   | (Backend.Interpreter | Backend.Javascript), _ ->

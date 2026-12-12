@@ -146,7 +146,8 @@ let%expect_test "forms of the matrix products" =
 
 (* The fused vector multiply-add under each binary32 policy, on the Zve32f
    plans of the matrix products: the ordered policy never fuses; the
-   contracted one fuses each single-product sum's accumulation. *)
+   contracted one fuses each single-product sum's accumulation, the
+   broadcast operand as its scalar ([vfmacc.vf]). *)
 let%expect_test "vfmacc by policy" =
   List.iter
     (fun (name, g) ->
@@ -159,9 +160,12 @@ let%expect_test "vfmacc by policy" =
         with
         | Error e -> e
         | Ok c ->
-            string_of_int
-              (Option.value ~default:0
-                 (List.assoc_opt "vfmacc.vv" c.C.Census.vector))
+            let n m =
+              Option.value ~default:0 (List.assoc_opt m c.C.Census.vector)
+            in
+            Fmt.str "%d (.vf %d)"
+              (n "vfmacc.vv" + n "vfmacc.vf")
+              (n "vfmacc.vf")
       in
       Fmt.pr "%s: fp32_ordered %s, fp32_contracted %s@." name
         (count Ssa_ir.Ssa_numerics.Fp32_ordered)
@@ -169,11 +173,11 @@ let%expect_test "vfmacc by policy" =
     T.contraction_fixtures;
   [%expect
     {|
-    linear 9x32 k64: fp32_ordered 0, fp32_contracted 12
-    linear 9x32 k64 bias: fp32_ordered 0, fp32_contracted 12
-    linear 7x29 k63 bias: fp32_ordered 0, fp32_contracted 4
-    bmm 1x9x32 k64: fp32_ordered 0, fp32_contracted 12
-    bmm 3x7x29 k63: fp32_ordered 0, fp32_contracted 4 |}]
+    linear 9x32 k64: fp32_ordered 0 (.vf 0), fp32_contracted 12 (.vf 12)
+    linear 9x32 k64 bias: fp32_ordered 0 (.vf 0), fp32_contracted 12 (.vf 12)
+    linear 7x29 k63 bias: fp32_ordered 0 (.vf 0), fp32_contracted 4 (.vf 4)
+    bmm 1x9x32 k64: fp32_ordered 0 (.vf 0), fp32_contracted 12 (.vf 12)
+    bmm 3x7x29 k63: fp32_ordered 0 (.vf 0), fp32_contracted 4 (.vf 4) |}]
 
 (* The same plans with sixteen-lane vectors in groups of four registers: the
    LMUL 4 configurations, group copies ([vmv4r.v]) and the group spills five
@@ -232,6 +236,8 @@ let%expect_test "configuration settings" =
               | Some V.M1 -> "m1"
               | Some V.M4 -> "m4"
               | Some V.M8 -> "m8"
+              | Some (V.M8_part n) ->
+                  Printf.sprintf "m8/%d" (Machine_ir.Mir_type.Lanes.to_int n)
               | None -> "-")
             (Machine_rivet_riscv32_mir.Rv32_mir_module.configurations ?mutation
                items)))

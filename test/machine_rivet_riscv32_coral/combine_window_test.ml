@@ -83,7 +83,7 @@ let traced ~dir ~select ~markers ~registers ~target tag g =
   T.check
     ~route:(C.route ~markers ~registers ~on_elf config)
     ~pipeline
-    ~oracle:(Machine_model_test.Plan_oracle.make ~pipeline)
+    ~oracle:(Machine_model_test.Plan_oracle.make ~pipeline ())
     ~constant:T.positive ~calls:1 tag g;
   (file ".elf", file ".fst")
 
@@ -97,7 +97,7 @@ let window ~dir (elf, fst) =
 let widths =
   [
     ("m4", R.Grouped, Ssa_ir.Ssa_target.zve32f128);
-    ("m8", R.Grouped8, Ssa_ir.Ssa_target.zve32f128_x32);
+    ("m8", R.Grouped8, Ssa_ir.Ssa_target.zve32f128_m8);
   ]
 
 let%expect_test "the combine's share of a relaxed RMS norm" =
@@ -135,19 +135,19 @@ let%expect_test "the combine's share of a relaxed RMS norm" =
     mlt_mark_0               kernel                             1377       1        52        3       463   11.2%
     rms_1x128_m8 sums: scheduled
     rms_1x128_m8 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1361       1        97        3       405   24.0%
+    mlt_mark_0               kernel                             1361       1       102        5       407   25.1%
     rms_2x160_m4 sums: scheduled
     rms_2x160_m4 (1 invocations): bitwise
     mlt_mark_0               kernel                             1501       2       102        6      1089    9.4%
     rms_2x160_m8 sums: scheduled
     rms_2x160_m8 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1485       2       194        6       911   21.3%
+    mlt_mark_0               kernel                             1485       2       196       10       886   22.1%
     rms_1x640_m4 sums: scheduled
     rms_1x640_m4 (1 invocations): bitwise
     mlt_mark_0               kernel                             1774       1        52        3      1538    3.4%
     rms_1x640_m8 sums: scheduled
     rms_1x640_m8 (1 invocations): bitwise
-    mlt_mark_0               kernel                             1790       1        97        3      1682    5.8% |}]
+    mlt_mark_0               kernel                             1758       1       102        5      1130    9.0% |}]
 
 (* The markers are symbols only: with them and without, the same text bytes,
    the same function symbols (value and size) and the same per-function
@@ -156,7 +156,7 @@ let%expect_test "markers change no code" =
   let dir = fresh_dir () in
   let select = plan dir in
   let g () = F.rms_norm_graph ~narrow:false ~rows:2 ~hidden:160 () in
-  let registers = R.Grouped8 and target = Ssa_ir.Ssa_target.zve32f128_x32 in
+  let registers = R.Grouped8 and target = Ssa_ir.Ssa_target.zve32f128_m8 in
   let off = traced ~dir ~select ~markers:false ~registers ~target "off" g in
   let on = traced ~dir ~select ~markers:true ~registers ~target "on" g in
   let text (elf, _) =
@@ -212,6 +212,6 @@ let%expect_test "markers change no code" =
     function profile: equal
     markers without: 0, with: 2
     function                  count  cycles  share     d->r
-    _start                     1121    2175  62.3%     5.38
-    kernel                      325     911  26.1%    23.71
-    mir_entry                    10      21   0.6%     7.00 |}]
+    _start                     1121    2175  62.7%     5.38
+    kernel                      338     886  25.6%    21.74
+    mir_entry                    10      21   0.6%     5.70 |}]

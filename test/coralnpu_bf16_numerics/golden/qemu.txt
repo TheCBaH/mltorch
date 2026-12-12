@@ -76,5 +76,5 @@ form wmacc_vv
   class overflow 4/4
   class signed_zero 4/4
   class underflow 6/6
-approved: flh narrow_v scalar_narrow wmacc_vf wmacc_vv
+approved: flh narrow_v scalar_narrow widen_v_nan_canonical wmacc_vf wmacc_vv
 approval table: not contradicted

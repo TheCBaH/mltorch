@@ -12,7 +12,9 @@
    found from the value that makes it, so a mask whose elements cannot be found
    (a parameter no edge feeds a known mask) is refused, as are vectors that
    fill no whole number of registers and vectors crossing a call, return or
-   failure payload. *)
+   failure payload. With [partial], a vector of fewer lanes than one register
+   holds is one slice of its own lanes, for a target that runs a short vector
+   in a whole register ([vl] below the register's lanes). *)
 
 module Refusal = struct
   type t =
@@ -43,7 +45,8 @@ let is_vector (v : Mir_value.t) =
   | Mir_type.Vec _ | Mir_type.Mask _ -> true
   | _ -> false
 
-let program ?mutation ~register_bytes (g : Mir_verify.Generic.t) =
+let program ?mutation ?(partial = false) ~register_bytes
+    (g : Mir_verify.Generic.t) =
   let mutated m = mutation = Some m in
   Err.Escape.with_escape @@ fun esc ->
   let refuse r = Err.Escape.throw esc r in
@@ -56,7 +59,9 @@ let program ?mutation ~register_bytes (g : Mir_verify.Generic.t) =
     match ty with
     | Mir_type.Vec (e, n) ->
         let k = per e and n = Mir_type.Lanes.to_int n in
-        if k < 1 || n mod k <> 0 then refuse (Refusal.Lanes ty)
+        if k < 1 then refuse (Refusal.Lanes ty)
+        else if partial && n < k then (ty, 1, n)
+        else if n mod k <> 0 then refuse (Refusal.Lanes ty)
         else (Mir_type.Vec (e, Mir_type.Lanes.of_int k), n / k, k)
     | Mir_type.Mask _ -> refuse (Refusal.Mask ty)
     | _ -> invalid_arg "Mir_vsplit: a scalar has no slices"
@@ -212,8 +217,9 @@ let program ?mutation ~register_bytes (g : Mir_verify.Generic.t) =
           | None -> refuse (Refusal.Mask v.Mir_value.ty)
           | Some e ->
               let k = per e and n = Mir_type.Lanes.to_int n in
-              if k < 1 || n mod k <> 0 then
-                refuse (Refusal.Lanes v.Mir_value.ty)
+              if k < 1 then refuse (Refusal.Lanes v.Mir_value.ty)
+              else if partial && n < k then (v.Mir_value.ty, 1, n)
+              else if n mod k <> 0 then refuse (Refusal.Lanes v.Mir_value.ty)
               else (Mir_type.Mask (Mir_type.Lanes.of_int k), n / k, k))
       | ty -> shape ty
     in
@@ -450,14 +456,14 @@ let program ?mutation ~register_bytes (g : Mir_verify.Generic.t) =
                            Mir_op.Vaccess.lanes = Mir_type.Lanes.of_int k;
                            addr;
                          }))
-            | Mir_op.Load_bf16 acc -> (
+            | Mir_op.Load_bf16 (nan, acc) -> (
                 (* a native widening of one slice re-emitted at it; more is
                    legalization's to expand, never split here *)
                 match shape (List.hd i.Mir_instr.results).Mir_value.ty with
                 | _, 1, _ ->
                     emit ?order:i.Mir_instr.order i
                       [ (result ()).(0) ]
-                      (Mir_op.Load_bf16 acc)
+                      (Mir_op.Load_bf16 (nan, acc))
                 | _ ->
                     refuse
                       (Refusal.Lanes (List.hd i.Mir_instr.results).Mir_value.ty)

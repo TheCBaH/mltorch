@@ -297,7 +297,13 @@ let func_items ?markers env relocations
                (List.mapi
                   (fun ii (i, set) ->
                     labels_at "begin" fst (bi, ii)
-                    @ (match set with Some c -> F.vconfig c | None -> [])
+                    @ (match set with
+                      | Some (F.Vconfig.M8_part _)
+                        when outer.F.mutation = Some F.Mutation.Partial_full_vl
+                        ->
+                          F.vconfig F.Vconfig.M8
+                      | Some c -> F.vconfig c
+                      | None -> [])
                     @ of_instr i
                     @ labels_at "end" snd (bi, ii))
                   (List.combine body settings))

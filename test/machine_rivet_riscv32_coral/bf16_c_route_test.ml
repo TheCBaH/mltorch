@@ -90,40 +90,40 @@ let%expect_test "bfloat16 products on the vector, matrix and scalar cores" =
     {|
     rvv-core-mini-highmem-axi, contracted, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       1 contract, 0 scratch
-      cycles 8757
+      cycles 8572
     rvv-core-mini-highmem-axi, contracted, linear bf16 7x29 k63 bias ->bf16 (1 invocations): bitwise
       1 contract, 0 scratch
-      cycles 7618
+      cycles 7464
     rvv-core-mini-highmem-axi, contracted, bmm bf16 3x7x29 k63 ->bf16 (1 invocations): bitwise
       1 contract, 0 scratch
-      cycles 8792
+      cycles 8354
     rvv-core-mini-highmem-axi, ordered, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       1 contract, 0 scratch
-      cycles 13187
+      cycles 13003
     rvv-core-mini-highmem-axi, ordered, linear bf16 7x29 k63 bias ->bf16 (1 invocations): bitwise
       1 contract, 0 scratch
-      cycles 10973
+      cycles 10823
     rvv-core-mini-highmem-axi, ordered, bmm bf16 3x7x29 k63 ->bf16 (1 invocations): bitwise
       1 contract, 0 scratch
-      cycles 21736
+      cycles 21306
     vme-core-mini-axi, contracted, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 10551
+      cycles 10546
     vme-core-mini-axi, contracted, linear bf16 7x29 k63 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 9182
+      cycles 9167
     vme-core-mini-axi, contracted, bmm bf16 3x7x29 k63 ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 12702
+      cycles 12687
     vme-core-mini-axi, ordered, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
       cycles 6166
     vme-core-mini-axi, ordered, linear bf16 7x29 k63 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 12538
+      cycles 12528
     vme-core-mini-axi, ordered, bmm bf16 3x7x29 k63 ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 25631
+      cycles 25621
     core-mini-axi, contracted, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       0 contract, 0 scratch
       cycles 2232242

@@ -128,6 +128,14 @@ module Vaccess = struct
   }
 end
 
+(* What a bfloat16 widening makes of a NaN cell: its bits kept (the high
+   half of the lane, as every other cell), or the canonical [0x7FC00000],
+   which only a policy that leaves NaN bits unspecified permits. *)
+module Widen_nan = struct
+  (* @alphabetical *)
+  type t = Canonical | Kept
+end
+
 type t =
   | Addr of Mir_id.View.t
   | Bitcast of Mir_type.t * Mir_value.t
@@ -150,10 +158,11 @@ type t =
   | Iext of Iext.t * Mir_width.t * Mir_value.t
   | Itrunc of Mir_width.t * Mir_value.t
   | Load of Access.t
-  | Load_bf16 of Vaccess.t
+  | Load_bf16 of Widen_nan.t * Vaccess.t
       (** bfloat16 cells widened to binary32 lanes: each cell's sixteen bits the
           high half of its lane's, the low half zero, so every NaN keeps its
-          bits. The access's [elem] is [Int W16]. *)
+          bits unless [Canonical], which makes each NaN [0x7FC00000]. The
+          access's [elem] is [Int W16]. *)
   | Narrow of Mir_width.t * Mir_value.t
       (** signed narrowing, defined only when the value fits the narrower width:
           the realization of a proof (an in-domain index), so no guard precedes
@@ -241,7 +250,7 @@ let operands = function
   | Call (_, args) | Vconcat args -> args
   | Ffma (a, b, c) | Select (a, b, c) -> [ a; b; c ]
   | Load { Access.addr; _ }
-  | Load_bf16 { Vaccess.addr; _ }
+  | Load_bf16 (_, { Vaccess.addr; _ })
   | Vload { Vaccess.addr; _ } ->
       [ addr ]
   | Store ({ Access.addr; _ }, v)
@@ -279,7 +288,8 @@ let map_operands f = function
   | Iext (k, w, a) -> Iext (k, w, f a)
   | Itrunc (w, a) -> Itrunc (w, f a)
   | Load acc -> Load { acc with Access.addr = f acc.Access.addr }
-  | Load_bf16 acc -> Load_bf16 { acc with Vaccess.addr = f acc.Vaccess.addr }
+  | Load_bf16 (nan, acc) ->
+      Load_bf16 (nan, { acc with Vaccess.addr = f acc.Vaccess.addr })
   | Narrow (w, a) -> Narrow (w, f a)
   | Pbinary (o, a, b) ->
       let a = f a in
@@ -329,7 +339,8 @@ let name = function
   | Iext (k, w, _) -> Iext.name k ^ "." ^ Mir_width.name w
   | Itrunc (w, _) -> "trunc." ^ Mir_width.name w
   | Load { Access.width; _ } -> "load." ^ Mir_width.name width
-  | Load_bf16 _ -> "load.bf16"
+  | Load_bf16 (Widen_nan.Canonical, _) -> "load.bf16.canonical"
+  | Load_bf16 (Widen_nan.Kept, _) -> "load.bf16"
   | Narrow (w, _) -> "narrow." ^ Mir_width.name w
   | Pbinary (o, _, _) -> "p" ^ Pbinary.name o
   | Pnot _ -> "pnot"

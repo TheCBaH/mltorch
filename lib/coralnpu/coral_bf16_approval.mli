@@ -15,7 +15,11 @@ module Form : sig
             must rewrite to the canonical [0x7FC0]. *)
     | Scalar_narrow  (** [fcvt.bf16.s]. *)
     | Scalar_widen  (** [fcvt.s.bf16]. *)
-    | Widen_v  (** [vfwcvtbf16.f.f.v]. *)
+    | Widen_v  (** [vfwcvtbf16.f.f.v], bitwise on every class. *)
+    | Widen_v_nan_canonical
+        (** [vfwcvtbf16.f.f.v], bitwise on every class but NaN, which it makes
+            the canonical [0x7FC00000]: offered only under a policy that leaves
+            NaN bits unspecified. *)
     | Wmacc_vf  (** [vfwmaccbf16.vf]. *)
     | Wmacc_vv  (** [vfwmaccbf16.vv]. *)
 
@@ -88,11 +92,12 @@ end
 
 val required : Form.t -> Probe_class.t list
 (** The classes the lowering can feed the form, all of which must be bitwise for
-    it to be approved. [Narrow_v_nan_fixup] needs [Narrow_v]'s but NaN. *)
+    it to be approved. [Narrow_v_nan_fixup] needs [Narrow_v]'s but NaN, and
+    [Widen_v_nan_canonical] [Widen_v]'s. *)
 
 val probed : Form.t -> Form.t
 (** The form whose probe rows decide [form]: [Narrow_v] for
-    [Narrow_v_nan_fixup], else itself. *)
+    [Narrow_v_nan_fixup], [Widen_v] for [Widen_v_nan_canonical], else itself. *)
 
 val derive :
   declared:string list ->
@@ -103,7 +108,8 @@ val derive :
     [declared] its {!Form.extension} (a declaration is necessary, not
     sufficient) and every class it {!required} was bitwise; a form with no
     results (it trapped, or was not probed) is not. [Narrow_v_nan_fixup] only
-    when [Narrow_v] itself is not. In {!Form.all}'s order. *)
+    when [Narrow_v] itself is not, [Widen_v_nan_canonical] when [Widen_v] is
+    not. In {!Form.all}'s order. *)
 
 val declared_by_cpu : string -> string list
 (** The extensions a qemu [-cpu] string switches on ([name=true]). *)
