@@ -600,3 +600,21 @@ as follows:
 
 `softmax over W 16x16` goes from -6.7% to -7.9%, so its limit widens from 7 to
 8. The other held-out limits are unchanged.
+
+Window sum terms (2026-12-13). When loops whose bounds prove a trip came to
+test at the bottom, the reductions with a loop-carried vector sum (sum over C
+and W, the norms' sums) ran faster, and the refit lowered `Vec_sum_step`
+from 2.04 to 1.19. The depthwise windows share that class and did not get
+faster: in the waveform of "depthwise 3x3 8x8x32, in DTCM" vector memory takes
+39.1 k cycles (priced 39.4 k) and vector arithmetic 24.5 k, of which the
+census priced 10.9 k, each tap's `vfmul` waiting about 6 cycles on its strided
+load. So a sum's term operations are now their own class, `Vec_sum_term`
+(one per lanewise operation of the term, a trip and register group), and
+`Vec_sum_step` is the accumulate alone. The term fits at 5.46, the
+accumulate at 0.67. Fit-set mean error falls from 5.96% to 5.38%; held-out
+depthwise errors from -12.9 to -18.0% (3x3) and -5.3, -7.5% (7x7) to -6.8 to
+-10.8% and +2.9, +1.8%, and their limits tighten. Sums over C come from +15 to
++18% to +7 to +9%. The average pools in DTCM go from -3% to -13 and -14%: a
+pool's term is its load alone, so its add, which also waits on the load, is
+now priced at the accumulate's rate. Counting that add as a term instead
+drove the term's rate to 0 and the fit-set mean to 6.22%.

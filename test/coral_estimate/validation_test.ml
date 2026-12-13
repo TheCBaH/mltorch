@@ -65,7 +65,13 @@ let gaps =
    RAM 12 -> 13 (-12.8%) and staged 14 -> 16.5 (-16.0%), 7x7 in RAM 2 -> 5.5
    (-5.1%) and staged 5 -> 8 (-7.7%), 3x3 28x28x48 in RAM 12.5 -> 14.5
    (-14.3%) and staged 15.5 -> 18 (-17.9%); softmax over C 6 -> 6.5 (-6.4%)
-   and over W 8 -> 8.5 (-8.1%). *)
+   and over W 8 -> 8.5 (-8.1%). Then a window sum's term operations (its
+   multiply, waiting on the load) got their own class apart from the
+   accumulate, which the faster reductions had pulled down for both (2.04 ->
+   1.19); the term fits at 5.46, the accumulate at 0.67, and the depthwise
+   limits tighten: 3x3 14x14x32 in RAM 13 -> 8 (-6.8%) and staged 16.5 -> 10.5
+   (-9.3%), 7x7 in RAM 5.5 -> 4 (+2.9%) and staged 8 -> 3 (+1.8%), 3x3
+   28x28x48 in RAM 14.5 -> 9.5 (-8.2%) and staged 18 -> 12 (-10.8%). *)
 let limits =
   [
     ("exp 64x64", 3.);
@@ -77,12 +83,12 @@ let limits =
     ("layer, all flags", 9.);
     ("layer, pre layer norm, rope", 30.);
     ("layer, post rms", 10.);
-    ("depthwise 3x3 14x14x32, in RAM", 13.);
-    ("depthwise 3x3 14x14x32, staged", 16.5);
-    ("depthwise 7x7 10x10x32, in RAM", 5.5);
-    ("depthwise 7x7 10x10x32, staged", 8.);
-    ("depthwise 3x3 28x28x48, in RAM", 14.5);
-    ("depthwise 3x3 28x28x48, staged", 18.);
+    ("depthwise 3x3 14x14x32, in RAM", 8.);
+    ("depthwise 3x3 14x14x32, staged", 10.5);
+    ("depthwise 7x7 10x10x32, in RAM", 4.);
+    ("depthwise 7x7 10x10x32, staged", 3.);
+    ("depthwise 3x3 28x28x48, in RAM", 9.5);
+    ("depthwise 3x3 28x28x48, staged", 12.);
   ]
 
 let case name = List.find (fun (c : Cases.t) -> c.name = name) Cases.all
@@ -196,24 +202,24 @@ let%expect_test "held-out accuracy domain and known gaps" =
     refused;
   [%expect
     {|
-    exp 64x64: -0.6%, limit 3.0%
-    softmax over C 64x64: -6.2%, limit 6.5%
-    softmax over W 16x16: -8.2%, limit 8.5%
-    linear 32x96 k48: +0.7%, limit 2.0%
+    exp 64x64: -1.1%, limit 3.0%
+    softmax over C 64x64: -5.0%, limit 6.5%
+    softmax over W 16x16: -8.1%, limit 8.5%
+    linear 32x96 k48: +0.6%, limit 2.0%
     sdpa bf16 41x61 d32: -10.3%, limit 11.0%
     layer, bare: -3.4%, limit 15.0%
     layer, all flags: -4.9%, limit 9.0%
-    layer, pre layer norm, rope: -8.5%, limit 30.0%
-    layer, post rms: -6.2%, limit 10.0%
-    depthwise 3x3 14x14x32, in RAM: -12.9%, limit 13.0%
-    depthwise 3x3 14x14x32, staged: -16.2%, limit 16.5%
-    depthwise 7x7 10x10x32, in RAM: -5.3%, limit 5.5%
-    depthwise 7x7 10x10x32, staged: -7.5%, limit 8.0%
-    depthwise 3x3 28x28x48, in RAM: -14.4%, limit 14.5%
-    depthwise 3x3 28x28x48, staged: -18.0%, limit 18.0%
-    layer norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +53.7%
-    rms norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +49.0%
-    layer decomposed, bare: outside accuracy gate (data-dependent control flow counted heuristically), error -26.3% |}]
+    layer, pre layer norm, rope: -9.5%, limit 30.0%
+    layer, post rms: -6.6%, limit 10.0%
+    depthwise 3x3 14x14x32, in RAM: -6.8%, limit 8.0%
+    depthwise 3x3 14x14x32, staged: -9.3%, limit 10.5%
+    depthwise 7x7 10x10x32, in RAM: +2.9%, limit 4.0%
+    depthwise 7x7 10x10x32, staged: +1.8%, limit 3.0%
+    depthwise 3x3 28x28x48, in RAM: -8.2%, limit 9.5%
+    depthwise 3x3 28x28x48, staged: -10.8%, limit 12.0%
+    layer norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +67.7%
+    rms norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +61.4%
+    layer decomposed, bare: outside accuracy gate (data-dependent control flow counted heuristically), error -26.8% |}]
 
 (* The band-driven view-call kernels held out of the fit: a pointwise chain, a
    single-stage 3x3 window and a window-then-pointwise chain (the other order
@@ -291,8 +297,8 @@ let%expect_test "held-out view-call accuracy" =
     view_limits;
   [%expect
     {|
-      view chain pointwise then 3x3, 16 rows, block 2, proven: -4.9%, limit 10.0%
-      view chain pointwise then 3x3, 32 rows, block 4, proven: -5.0%, limit 10.0%
+      view chain pointwise then 3x3, 16 rows, block 2, proven: -6.2%, limit 10.0%
+      view chain pointwise then 3x3, 32 rows, block 4, proven: -6.1%, limit 10.0%
       view chain 3x3 then pointwise, 16 rows, block 2: -8.7%, limit 10.0%
       view pointwise 3 stages, 20 rows, block 2, wide: -6.2%, limit 10.0%
       view window 1 stage, 3x3, 18 rows, block 2, wide: -4.2%, limit 10.0% |}]

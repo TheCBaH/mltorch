@@ -15,6 +15,7 @@ module Mutation = struct
     | Pair_tail
     | Seed_zeroed
     | Tail_vl
+    | Temporary_shared
     | Unboxed_scalar
 end
 
@@ -28,6 +29,9 @@ module Mac = struct
 end
 
 let symbol = C.symbol
+
+open Rvv_staging
+
 let i = A.insn
 let r = A.reg
 
@@ -39,30 +43,7 @@ let bytes esc ?(size = 4L) (n : int64) =
     Kernel_refusal.refuse esc Offset_past_31_bits
   else Int64.to_int b
 
-let small n = n >= -2048 && n < 2048
-
-(* [rd += n] for any 32-bit [n]: an [addi], or through [s3]. *)
-let add_const rd n =
-  if n = 0 then []
-  else if small n then [ i "addi" [ r rd; r rd; A.imm n ] ]
-  else A.load_imm "s3" n @ [ i "add" [ r rd; r rd; r "s3" ] ]
-
-(* [rd = rs + n]. *)
-let add_from rd rs n =
-  if small n then [ i "addi" [ r rd; r rs; A.imm n ] ]
-  else A.load_imm "s3" n @ [ i "add" [ r rd; r rs; r "s3" ] ]
-
 let tile = 32
-
-(* The subsystem DMA engine's registers ({!Coral_dma}): base, [CTRL], [STATUS]
-   and [DESC_ADDR] offsets, start, done and error bits. Restated here, since
-   this library stays clear of the simulator libraries. *)
-let dma_base = 0x4005_0000
-let dma_ctrl = 0x00
-let dma_status = 0x04
-let dma_desc_addr = 0x08
-let dma_start = 3
-let dma_done_or_error = 6
 
 module T = Coral_transfer.Transfer_plan
 
@@ -93,137 +74,9 @@ let mac ~wmacc ~flh ?plan d =
   | Ok true when wmacc -> if flh then Mac.Wmacc_vf_flh else Mac.Wmacc_vf
   | Ok _ | Error _ -> Mac.Widened
 
-(* The staged operands are first copied into the function's own DTCM panels
-   by one DMA chain the core starts and waits for, a 16-byte-beat descriptor
-   an operand it writes itself from its arguments; the panels then stand for
-   the operands. A source not 16-byte aligned, or a chain that ends in error,
-   leaves every operand where it is. *)
-let staging esc ?mutation (d : C.t) ~name (st : T.t) =
-  let operands =
-    List.filter_map Fun.id
-      [
-        (match st.T.a with
-        | T.A.Copied -> Some ("a0", (T.span d `A :> int), name ^ "_a")
-        | T.A.In_place | T.A.Streamed _ -> None);
-        (match st.T.b with
-        | T.B.Copied | T.B.Shared ->
-            Some ("a1", (T.span d `B :> int), name ^ "_b")
-        | T.B.In_place -> None);
-      ]
-  in
-  (* a shared B: the chain copies its head, the core's RVV copy the rest
-     beside it, in 256-byte trips (two e8 m8 groups), three quarters of it *)
-  let core_b =
-    match st.T.b with
-    | T.B.Shared -> (T.span d `B :> int) * 3 / 4 / 256 * 256
-    | T.B.Copied | T.B.In_place -> 0
-  in
-  let dma_size (src, size, _) = if src = "a1" then size - core_b else size in
-  if operands = [] then ([], [])
-  else (
-    List.iter
-      (fun (_, size, _) ->
-        if size > 0xFF_FFF0 then
-          Kernel_refusal.refuse esc Operand_past_dma_transfer)
-      operands;
-    let la rd sym = i "la" [ r rd; A.sym sym ] in
-    let flags len = len lor (4 lsl 24) in
-    let skip = name ^ "_unstaged" and wait = name ^ "_wait" in
-    let pd = name ^ "_d" in
-    let n = List.length operands in
-    let aligned =
-      match operands with
-      | [ (x, _, _) ] -> [ i "andi" [ r "t0"; r x; A.imm 15 ] ]
-      | _ ->
-          [
-            i "or" [ r "t0"; r "a0"; r "a1" ];
-            i "andi" [ r "t0"; r "t0"; A.imm 15 ];
-          ]
-    in
-    let descriptors =
-      List.concat
-        (List.mapi
-           (fun j (src, size, panel) ->
-             let o = 32 * j in
-             [
-               i "sw" [ r src; A.mem "t0" o ];
-               la "t1" panel;
-               i "sw" [ r "t1"; A.mem "t0" (o + 4) ];
-             ]
-             @ A.load_imm "t2" (flags (dma_size (src, size, panel)))
-             @ [ i "sw" [ r "t2"; A.mem "t0" (o + 8) ] ]
-             @
-             if j = n - 1 then [ i "sw" [ r "zero"; A.mem "t0" (o + 12) ] ]
-             else
-               [
-                 i "addi" [ r "t3"; r "t0"; A.imm (o + 32) ];
-                 i "sw" [ r "t3"; A.mem "t0" (o + 12) ];
-               ])
-           operands)
-    in
-    let code =
-      aligned
-      @ [ i "bnez" [ r "t0"; A.sym skip ]; la "t0" pd ]
-      @ descriptors
-      @ [ i "fence" [] ]
-      @ A.load_imm "t4" dma_base
-      @ [
-          i "sw" [ r "t0"; A.mem "t4" dma_desc_addr ];
-          i "li" [ r "t5"; A.imm dma_start ];
-          i "sw" [ r "t5"; A.mem "t4" dma_ctrl ];
-        ]
-      @ (if core_b = 0 || mutation = Some Mutation.No_share then []
-         else
-           let l = name ^ "_share" and head = (T.span d `B :> int) - core_b in
-           add_from "t1" "a1" head
-           @ [ la "t2" (name ^ "_b") ]
-           @ add_const "t2" head
-           @ A.load_imm "t3" (core_b / 256)
-           @ [
-               i "li" [ r "t5"; A.imm 128 ];
-               i "vsetvli"
-                 [
-                   r "zero";
-                   r "t5";
-                   A.sym "e8";
-                   A.sym "m8";
-                   A.sym "ta";
-                   A.sym "ma";
-                 ];
-               A.label l;
-               i "vle8.v" [ r "v0"; A.mem "t1" 0 ];
-               i "addi" [ r "t1"; r "t1"; A.imm 128 ];
-               i "vle8.v" [ r "v8"; A.mem "t1" 0 ];
-               i "addi" [ r "t1"; r "t1"; A.imm 128 ];
-               i "vse8.v" [ r "v0"; A.mem "t2" 0 ];
-               i "addi" [ r "t2"; r "t2"; A.imm 128 ];
-               i "vse8.v" [ r "v8"; A.mem "t2" 0 ];
-               i "addi" [ r "t2"; r "t2"; A.imm 128 ];
-               i "addi" [ r "t3"; r "t3"; A.imm (-1) ];
-               i "bnez" [ r "t3"; A.sym l ];
-             ])
-      @ (if mutation = Some Mutation.No_wait then []
-         else
-           [
-             A.label wait;
-             i "lw" [ r "t2"; A.mem "t4" dma_status ];
-             i "andi" [ r "t3"; r "t2"; A.imm dma_done_or_error ];
-             i "beqz" [ r "t3"; A.sym wait ];
-             i "andi" [ r "t3"; r "t2"; A.imm 4 ];
-             i "bnez" [ r "t3"; A.sym skip ];
-           ])
-      @ List.map (fun (src, _, panel) -> la src panel) operands
-      @ [ A.label skip ]
-    and data =
-      [ A.bss ]
-      @ List.concat_map
-          (fun (_, size, panel) -> [ A.align 64; A.label panel; A.zero size ])
-          operands
-      @ [ A.align 32; A.label pd; A.zero (32 * n) ]
-    in
-    (code, data))
-
-let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
+let items_with esc ?mutation ?plan ?(narrow_v = false) ~mac ~rename (d : C.t) =
+  let r n = r (rename n) and load_imm rd v = A.load_imm (rename rd) v in
+  let add_const = add_const ~rename and add_from = add_from ~rename in
   let stage = stage_of esc ?plan d in
   let wmacc, flh =
     match mac with
@@ -281,7 +134,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
     else if count = 1 then body
     else
       let l = fresh () in
-      A.load_imm counter count
+      load_imm counter count
       @ [ A.label l ]
       @ body
       @ [
@@ -290,7 +143,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
         ]
   in
   let set_vl vl =
-    A.load_imm "s0" vl
+    load_imm "s0" vl
     @ [
         i "vsetvli"
           [ r "zero"; r "s0"; A.sym "e32"; A.sym "m8"; A.sym "ta"; A.sym "ma" ];
@@ -520,7 +373,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
           let load =
             if sb = 4 then [ i "vle32.v" [ r "v0"; A.mem "t1" 0 ] ]
             else
-              A.load_imm "t2" sb
+              load_imm "t2" sb
               @ [ i "vlse32.v" [ r "v0"; A.mem "t1" 0; r "t2" ] ]
           in
           bias_base slot_tile @ load
@@ -591,7 +444,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
     let stores =
       if bf16_c && narrow_v then native_stores ()
       else
-        (if bf16_c then A.load_imm "t1" 0x7FFF @ A.load_imm "t2" 0x7FC0 else [])
+        (if bf16_c then load_imm "t1" 0x7FFF @ load_imm "t2" 0x7FC0 else [])
         @ List.concat
             (List.mapi
                (fun j v ->
@@ -725,7 +578,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
             i "sw" [ r src; A.mem "t0" at ];
             i "sw" [ r dst; A.mem "t0" (at + 4) ];
           ]
-          @ A.load_imm "t2" (flags bytes)
+          @ load_imm "t2" (flags bytes)
           @ [
               i "sw" [ r "t2"; A.mem "t0" (at + 8) ];
               i "sw" [ r "zero"; A.mem "t0" (at + 12) ];
@@ -745,7 +598,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
               i "sw" [ r "zero"; A.mem "t0" 12 ];
               i "fence" [];
             ]
-          @ A.load_imm "t4" dma_base
+          @ load_imm "t4" dma_base
           @ [
               i "sw" [ r "t0"; A.mem "t4" dma_desc_addr ];
               i "li" [ r "t5"; A.imm dma_start ];
@@ -756,7 +609,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
           if mutation = Some Mutation.No_ring_wait then []
           else
             let l = fresh () in
-            A.load_imm "t4" dma_base
+            load_imm "t4" dma_base
             @ [
                 A.label l;
                 i "lw" [ r "t2"; A.mem "t4" dma_status ];
@@ -767,14 +620,13 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
               ]
         in
         let first =
-          A.load_imm "t1"
-            (flags (if blocks = 1 then last_bytes else block_bytes))
+          load_imm "t1" (flags (if blocks = 1 then last_bytes else block_bytes))
         in
         let middle =
           if blocks = 1 then []
           else
             let l = fresh () and full_len = fresh () in
-            A.load_imm "s5" (blocks - 1)
+            load_imm "s5" (blocks - 1)
             @ [ A.label l ]
             @ wait ()
             @ (if mutation = Some Mutation.Aliased_ring then
@@ -787,12 +639,12 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
                    i "sub" [ r "s11"; r "t1"; r "s6" ];
                  ])
             @ add_const "s7" block_bytes
-            @ A.load_imm "t1" (flags block_bytes)
+            @ load_imm "t1" (flags block_bytes)
             @ [
                 i "li" [ r "t3"; A.imm 1 ];
                 i "bne" [ r "s5"; r "t3"; A.sym full_len ];
               ]
-            @ A.load_imm "t1" (flags last_bytes)
+            @ load_imm "t1" (flags last_bytes)
             @ [ A.label full_len ]
             @ (if not c_dma then go ~src:"s7" ~dst:"s11" ~len:[]
                else
@@ -811,7 +663,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
                          i "li" [ r "t3"; A.imm 1 ];
                          i "bne" [ r "s5"; r "t3"; A.sym last_c ];
                        ]
-                     @ A.load_imm "t2" (flags (last * c_row))
+                     @ load_imm "t2" (flags (last * c_row))
                      @ [ i "sw" [ r "t2"; A.mem "t0" 72 ]; A.label last_c ]
                  in
                  [
@@ -846,7 +698,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
                  @ [ A.label started ]
                  @ c_in
                  @ [ i "fence" [] ]
-                 @ A.load_imm "t4" dma_base
+                 @ load_imm "t4" dma_base
                  @ [
                      i "sw" [ r "t0"; A.mem "t4" dma_desc_addr ];
                      i "li" [ r "t5"; A.imm dma_start ];
@@ -890,7 +742,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
                @ c_out ~at:32 ~src:"s8" ~dst:"t4"
                    ~bytes:(if blocks = 1 then last * c_row else c_block)
                @ [ i "fence" [] ]
-               @ A.load_imm "t4" dma_base
+               @ load_imm "t4" dma_base
                @ [
                    i "sw" [ r "t0"; A.mem "t4" dma_desc_addr ];
                    i "li" [ r "t5"; A.imm dma_start ];
@@ -924,7 +776,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
                    ~at:(if blocks = 1 then 0 else 32)
                    ~src:"t3" ~dst:"s8" ~bytes:(last * c_row)
                @ [ i "fence" [] ]
-               @ A.load_imm "t4" dma_base
+               @ load_imm "t4" dma_base
                @ [
                    i "sw" [ r "t0"; A.mem "t4" dma_desc_addr ];
                    i "li" [ r "t5"; A.imm dma_start ];
@@ -959,15 +811,21 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
     | C.Epilogue.Bias_row { C.Bias.batch; _ } ->
         advance_slot ~from:slot_batch slot_batch (bytes esc batch)
   in
-  let stage_code, stage_data = staging esc ?mutation d ~name stage in
+  let stage_code, stage_data =
+    staging esc
+      ~share:(mutation <> Some Mutation.No_share)
+      ~await:(mutation <> Some Mutation.No_wait)
+      ~rename d ~name stage
+  in
   (* s0 holds VL, s1 B's and s2 C's strides, s3 a large offset, s4 widens
-     A's bfloat16 scalars and s5-s11 run the ring: each saved, and its
-     constant loaded, only where the body reads it (a call's fixed cost) *)
+     A's bfloat16 scalars and s5-s11 run the ring (or the temporaries
+     [rename] gives them): each saved, and its constant loaded, only where
+     the body reads it (a call's fixed cost) *)
   let core = stage_code @ loop batch ~counter:"t6" per_batch in
   let reads = A.registers_read core in
   let constants =
     List.filter
-      (fun (s, _) -> List.mem s reads)
+      (fun (s, _) -> List.mem (rename s) (A.registers core))
       ([ ("s1", b_outer); ("s2", c_col) ]
       @ if wmacc && not flh then [ ("s5", -65536) ] else [])
   in
@@ -980,7 +838,7 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
   @ adjust (-frame)
   @ List.mapi (fun j s -> i "sw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
   @ (if slots > 0 then [ i "sw" [ r "a3"; A.mem "sp" slot_batch ] ] else [])
-  @ List.concat_map (fun (s, v) -> A.load_imm s v) constants
+  @ List.concat_map (fun (s, v) -> load_imm s v) constants
   @ core
   @ List.mapi (fun j s -> i "lw" [ r s; A.mem "sp" (slots + (4 * j)) ]) saved
   @ adjust frame
@@ -989,6 +847,46 @@ let items esc ?mutation ?plan ?(narrow_v = false) ~mac (d : C.t) () =
     | Some (_, fail) -> [ A.label fail; i "unimp" [] ]
     | None -> [])
   @ stage_data @ ring_data
+
+(* The callee-saved registers the body reads, each moved to a caller-saved
+   temporary the body leaves free (in order, t0-t6 then a0-a7), so a call
+   saves and restores only the ones left over: generated once as written, to
+   see which registers it uses, and again renamed. *)
+let items esc ?mutation ?plan ?narrow_v ~mac d () =
+  let first = items_with esc ?mutation ?plan ?narrow_v ~mac ~rename:Fun.id d in
+  let used = A.registers first in
+  let free =
+    List.filter
+      (fun t -> List.mem t used = (mutation = Some Mutation.Temporary_shared))
+      [
+        "t0";
+        "t1";
+        "t2";
+        "t3";
+        "t4";
+        "t5";
+        "t6";
+        "a0";
+        "a1";
+        "a2";
+        "a3";
+        "a4";
+        "a5";
+        "a6";
+        "a7";
+      ]
+  in
+  let rec pair saved free =
+    match (saved, free) with
+    | s :: saved, t :: free -> (s, t) :: pair saved free
+    | _ -> []
+  in
+  let moves = pair (A.registers_read first) free in
+  if moves = [] then first
+  else
+    items_with esc ?mutation ?plan ?narrow_v ~mac
+      ~rename:(fun s -> Option.value ~default:s (List.assoc_opt s moves))
+      d
 
 let module_ ?mutation ?plan ?narrow_v ?(mac = Mac.Widened) d =
   Kernel_refusal.generate @@ fun esc ->

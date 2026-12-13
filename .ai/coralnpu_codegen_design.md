@@ -230,8 +230,8 @@ stayed bitwise, the subsystem's SRAM-output ones included (the in-place
 penalty recorded below for the matrix engine's strided tile stores did not
 appear in any suite). The transfer model's rates were fitted with the copy
 inside each measured invocation, so its predictions now run high (worst
-22.5% on the reduced grid, from 9.8%); its choices did not change, and a
-refit on the full grid is pending.
+22.5% on the reduced grid, from 9.8%); its choices did not change, and the
+rates were kept after a full-grid refit chose worse plans (below).
 
 The RVV helper's epilogue: the bias base arrives in `a3`, which the tile
 loop reuses for B, and every saved register has a role somewhere in the
@@ -679,7 +679,12 @@ same; the route adds `Narrow_v` to the forms it predicts and admits. On the
 RTL core bfloat16 2x4x1024 went 4,929 to 3,745 cycles with operands in RAM
 (Coral's kernel 4,335) and every bfloat16 shape measured 10-30% faster. The
 function also saves, and loads constants into, only the callee-saved
-registers its body names (10-15 cycles a call).
+registers its body names (10-15 cycles a call), and it first moves each of
+those to a caller-saved temporary (t0-t6, then a0-a7) the body never names:
+generated once to see which registers it uses, then again renamed, so a
+small product saves none. On the RTL core every measured matmul shape got
+7-13 cycles a call faster, bitwise (bfloat16 1x1x1 99 to 86 in the DTCM,
+binary32 85 to 73).
 
 B's group (v0-v7) is free once the steps are done, and the constants live in
 t1 and t2, free past the epilogue. The fixup matters only for a NaN the core
@@ -1230,41 +1235,68 @@ them through its regular lowering (generic, aarch64, x86_64, RV32 under qemu,
 MPACT, the RVV RTL core), bitwise against the binary32 oracle. The Gemma
 matmuls are the existing contraction fixtures.
 
-On the RVV RTL core (`rvv-core-mini-highmem-axi`, release v0.0.9), whole-run
-cycles of the generated code against the release's hand-written RVV kernels
-(cycles around the kernel call), 2x160 + 1x67 + 1x33 summed:
+On the RVV RTL core (`rvv-core-mini-highmem-axi`, release v0.0.12, measured
+2026-12-10), kernel cycles of the generated code (traced, `kernel` inclusive,
+LMUL 4 unless noted, DTCM) against the release's hand-written RVV kernels
+(their own reported cycles), 2x160 + 1x67 + 1x33 summed, bf16 meaning bf16
+operands and result:
 
-| op | generated f32 | Gemma f32 | generated bf16 | Gemma bf16 |
-| --- | --- | --- | --- | --- |
-| residual add | 1,611 | 527 | 2,281 | 701 |
-| RMS norm | 9,128 | 1,464 | 10,682 | 1,624 |
-| tanh GELU mul | 73,260 | 3,192 | 75,791 | 3,314 |
+| op | generated | Gemma | ratio |
+| --- | --- | --- | --- |
+| residual add f32 (LMUL 8) | 586 | 531 | 1.10x |
+| residual add bf16 | 997 | 701 | 1.42x |
+| RMS norm f32, relaxed | 2,063 | 1,482 | 1.39x |
+| RMS norm f32, strict | 2,941 | 1,482 | 1.98x |
+| RMS norm bf16, relaxed | 2,559 | 1,627 | 1.57x |
+| RMS norm bf16, strict | 3,393 | 1,627 | 2.09x |
+| tanh GELU mul f32, approximate | 7,313 | 3,192 | 2.29x |
+| tanh GELU mul f32, reference | 12,623 | 3,192 | 3.95x |
+| tanh GELU mul bf16, approximate | 7,728 | 3,316 | 2.33x |
+| tanh GELU mul bf16, reference | 13,038 | 3,316 | 3.93x |
 
-The bf16 fixtures (`Model_test.transformer_bf16_fixtures`) take bfloat16 operands;
-`Model_test.check` stores generated tensors in each signature's format, so a
-bf16 fixture needs no per-suite wrapping. Their arithmetic outputs are f32,
-confirmed by the graph signatures; the released bf16 kernels narrow to bf16.
-Generic bf16 arithmetic outputs require an end-to-end storage contract, not
-just a fixture change: `Output_spec.storable` currently allows only F32/Bool on
-the float path, `Kernel.Result_conversion` has no bf16 case, and ordinary/Region
-lowering and Loop output allocation do not support such results. SSA already
-has `Encode.Bf16_round`, and scalar Machine IR implements integer rounding and
-a 16-bit store, but vector store lowering rejects that encoding. Graph API,
-admission, conversion/fusion semantics, materialization/oracles and lowering
-must agree before generic bf16-result fixtures can be added. This is independent
-of the grouped-register bf16 load issue and does not require dedicated bf16
-hardware instructions for a correct scalar implementation.
-The RMSNorm fixture scales by its weight directly, while the released kernel
-scales by `1 + weight` and uses fused arithmetic. These measurements compare
-different numerical/storage contracts, not interchangeable implementations.
+The contracts differ. Gemma's tanh is a [3/2] rational clamped to [-3, 3]
+(maximum error 0.0235); the approximate activation is far more accurate and the
+reference one is the oracle's. Its RMSNorm scales by `1 + weight`, fuses and
+reduces unordered.
+
+The GELU gap, bf16, by instruction (`coralview commits` charged cycles).
+Approximate against Gemma, 7,728 against 3,316: 918 cycles are the `mul`, a
+second invocation with its own loads and stores (the bundle does not fuse it);
+division costs the same (1,554 against 1,462, one `vfdiv` per 16 elements at
+LMUL 4 or per 32 at LMUL 8); the rest, about 3,400, is the other arithmetic of
+the GELU kernel, about 27 vector arithmetic instructions per 16 elements against
+17 per 32. Those are a longer approximation, unfused multiply-adds
+(`Fp32_ordered`) and clamps as compare and merge where Gemma has `vfmax` and
+`vfmin`. The reference tanh's GELU kernel is 12,120 cycles against the
+approximate one's 6,810: the same one division, and about twice the vector
+instructions, the sigmoid's `exp` (range reduction, polynomial, the power of two
+built from the integer exponent, NaN and range selects).
+
+Matmul, op cycles (the same date and core; Gemma's from the same release's
+`rvv_matmul` ELFs, A in DTCM, B and C in external RAM, bf16 with A external
+too; generated `Fp32_contracted`, all operands and C in the named memory):
+
+| MxKxN | f32 Gemma | f32 RAM | f32 DTCM | bf16 Gemma | bf16 RAM | bf16 DTCM |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1x1x1 | 46 | 109 | 95 | 54 | 128 | 114 |
+| 1x4x64 | 202 | 222 | 176 | 174 | 223 | 192 |
+| 1x5x65 | 316 | 326 | 255 | 301 | 341 | 285 |
+| 1x7x33 | 384 | 297 | 233 | 410 | 318 | 258 |
+| 2x8x32 | 327 | 285 | 216 | 304 | 288 | 235 |
+| 3x7x35 | 826 | 517 | 360 | 858 | 580 | 457 |
+| 3x4x96 | 1,030 | 624 | 435 | 985 | 700 | 589 |
+| 1x640x65 | 28,574 | 26,045 | 20,259 | 26,813 | 21,138 | 15,367 |
+| 2x4x1024 | 4,699 | 4,444 | 3,004 | 4,335 | 4,929 | 4,032 |
+
+The bf16 fixtures (`Model_test.transformer_bf16_fixtures`) take bfloat16
+operands and give binary32 results; `Transformer_fixtures.bf16_out` stores the
+result as bfloat16. `Model_test.check` stores generated tensors in each
+signature's format, so neither needs a per-suite wrapping.
 Residual add vectorizes (about 5x over scalar). RMS norm vectorizes its
 pointwise loop (about 2.1x over scalar, 2x160 13,757 to 6,150); its ordered
-sum stays a scalar chain. Softmax and layer norm over H, W=32 still run scalar
-(1.00x): they hold a local array indexed by a varying position. The generated GELU's tanh is a bitwise match to the
-oracle, while Gemma's is a rational approximation clamped to [-3, 3]; the two
-do not compute the same bits. Generated entry calls and reference kernel calls
-also have different timing boundaries, so these ratios do not isolate compiler
-overhead or establish a numerical upper bound on it.
+sum stayed a scalar chain until the vector reduction below. Softmax and layer
+norm over H, W=32 still run scalar (1.00x): they hold a local array indexed by
+a varying position.
 
 RMSNorm's ordered reduction and pointwise loop were always separate, but the
 pointwise emitter read the reduction's result from a one-cell local on every
@@ -1418,18 +1450,10 @@ store as 16-bit lanes. Under groups one `vnsrl.wi` at e16/m2 narrows a group
 into half a group (`Vnsrl16`) and `vse16.v` at m2 stores it (`Vse_int`); on
 single registers two `vnsrl.wi` at e16/mf2 fill the low lanes of the result
 and of v0, which a tail-undisturbed `vslideup.vi` by 4 joins
-(`Vnsrl16_pair`). No `vfncvtbf16` yet: Zvfbfmin is declared from v0.0.12,
-and the form waits on its approval per executor. The bf16-in,
-bf16-out fixtures (a `To_copy` to `Bfloat16` after each operation, so one
-more invocation: the bundle does not fuse the narrowing into its producer)
-are bitwise on qemu at VLEN 128 and 1024, MPACT m3 and the RTL. RTL cycles
-(2x160 / 1x67 / 1x33): residual add 1,917 / 687 / 403 at LMUL 4 (LMUL 1:
-3,698 / 1,041 / 579), RMS norm 3,710 / 1,176 / 702 (6,998 / 1,832 /
-1,030), tanh GELU mul 15,355 / 4,187 / 2,107 (25,950 / 6,315 / 3,177),
-3,007 / 5,588 / 21,649 summed over the three shapes against the released
-bf16 kernels' 701 / 1,624 / 3,314; most of the residual add's gap is the separate narrowing
-invocation (1,917 against 691 for bf16 inputs alone). At LMUL 8 sixteen-bit
-vectors have no register shape, for loads and stores alike.
+(`Vnsrl16_pair`). This integer sequence is what an executor without an
+approved `vfncvtbf16` runs; the bundle now also folds a narrowing `To_copy`
+into its producer, so the bf16-in, bf16-out figures are those in the table
+above.
 
 The strict sums reduce in order on the vector unit: `vfredosum.vs` measured
 3.2 cycles an element at LMUL 4 (3.75 at LMUL 1) against the scalar chain's

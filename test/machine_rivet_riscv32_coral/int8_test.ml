@@ -160,19 +160,19 @@ let%expect_test "integer contractions on the vector unit and the matrix engine"
     [ (32L, 32L, 64L); (19L, 29L, 61L) ];
   [%expect
     {|
-    32x32 k64 i8ss, vector unit: exact, 12840 cycles, 10.21 ops/cycle
+    32x32 k64 i8ss, vector unit: exact, 12830 cycles, 10.22 ops/cycle
     32x32 k64 i8ss, matrix engine: exact, 5938 cycles, 22.07 ops/cycle
-    32x32 k64 i8su, vector unit: exact, 12840 cycles, 10.21 ops/cycle
+    32x32 k64 i8su, vector unit: exact, 12830 cycles, 10.22 ops/cycle
     32x32 k64 i8su, matrix engine: exact, 5938 cycles, 22.07 ops/cycle
-    32x32 k64 i8us, vector unit: exact, 12840 cycles, 10.21 ops/cycle
+    32x32 k64 i8us, vector unit: exact, 12830 cycles, 10.22 ops/cycle
     32x32 k64 i8us, matrix engine: exact, 5938 cycles, 22.07 ops/cycle
-    32x32 k64 i8uu, vector unit: exact, 12840 cycles, 10.21 ops/cycle
+    32x32 k64 i8uu, vector unit: exact, 12830 cycles, 10.22 ops/cycle
     32x32 k64 i8uu, matrix engine: exact, 5938 cycles, 22.07 ops/cycle
-    19x29 k61 i8ss, vector unit: exact, 7593 cycles, 8.85 ops/cycle
+    19x29 k61 i8ss, vector unit: exact, 7583 cycles, 8.86 ops/cycle
     19x29 k61 i8ss, matrix engine: exact, 4165 cycles, 16.14 ops/cycle
-    19x29 k61 i8su, vector unit: exact, 7593 cycles, 8.85 ops/cycle
+    19x29 k61 i8su, vector unit: exact, 7583 cycles, 8.86 ops/cycle
     19x29 k61 i8su, matrix engine: exact, 4165 cycles, 16.14 ops/cycle
-    19x29 k61 i8us, vector unit: exact, 7593 cycles, 8.85 ops/cycle
+    19x29 k61 i8us, vector unit: exact, 7583 cycles, 8.86 ops/cycle
     19x29 k61 i8us, matrix engine: exact, 4165 cycles, 16.14 ops/cycle
-    19x29 k61 i8uu, vector unit: exact, 7593 cycles, 8.85 ops/cycle
+    19x29 k61 i8uu, vector unit: exact, 7583 cycles, 8.86 ops/cycle
     19x29 k61 i8uu, matrix engine: exact, 4165 cycles, 16.14 ops/cycle |}]

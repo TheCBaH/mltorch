@@ -75,6 +75,9 @@ module Mutation : sig
             whole tile's VL *)
     | Seed_zeroed  (** a seeded product started from zero, not from C *)
     | Tail_vl  (** the last column tile one lane short *)
+    | Temporary_shared
+        (** a callee-saved register moved to a temporary the body already uses
+        *)
     | Unboxed_scalar
         (** under Zvfbfwma, A's bfloat16 scalars not NaN-boxed: the multiply-add
             reads each as the canonical NaN *)

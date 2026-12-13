@@ -67,17 +67,22 @@ let load_imm rd v =
     insn "lui" [ reg rd; imm hi ]
     :: (if lo = 0 then [] else [ insn "addi" [ reg rd; reg rd; imm lo ] ])
 
-(* The callee-saved registers [items] read or write, by ABI name in register
-   order (s0, s1, then s2-s11): from each instruction's printed operands,
-   which name registers [xN]. *)
-let registers_read items =
-  let saved n = n = 8 || n = 9 || (n >= 18 && n <= 27) in
-  let abi = function
-    | 8 -> "s0"
-    | 9 -> "s1"
-    | n -> Printf.sprintf "s%d" (n - 16)
+(* The integer registers [items] read or write, by ABI name in register order:
+   from each instruction's printed operands, which name registers [xN]. *)
+let registers items =
+  let abi_name = function
+    | 0 -> "zero"
+    | 1 -> "ra"
+    | 2 -> "sp"
+    | 3 -> "gp"
+    | 4 -> "tp"
+    | (5 | 6 | 7) as n -> Printf.sprintf "t%d" (n - 5)
+    | (8 | 9) as n -> Printf.sprintf "s%d" (n - 8)
+    | n when n <= 17 -> Printf.sprintf "a%d" (n - 10)
+    | n when n <= 27 -> Printf.sprintf "s%d" (n - 16)
+    | n -> Printf.sprintf "t%d" (n - 25)
   in
-  List.map abi
+  List.map abi_name
   @@ List.sort_uniq Int.compare
        (List.concat_map
           (function
@@ -85,10 +90,8 @@ let registers_read items =
                 List.filter_map
                   (fun tok ->
                     if String.length tok > 1 && tok.[0] = 'x' then
-                      Option.bind
-                        (int_of_string_opt
-                           (String.sub tok 1 (String.length tok - 1)))
-                        (fun n -> if saved n then Some n else None)
+                      int_of_string_opt
+                        (String.sub tok 1 (String.length tok - 1))
                     else None)
                   (String.split_on_char ' '
                      (String.map
@@ -96,3 +99,7 @@ let registers_read items =
                         (Fmt.str "%a" E.Instruction.pp insn)))
             | _ -> [])
           items)
+
+(* The callee-saved ones of them (s0, s1, then s2-s11). *)
+let registers_read items =
+  List.filter (fun s -> s.[0] = 's' && s <> "sp") (registers items)

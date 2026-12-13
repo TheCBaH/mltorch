@@ -52,7 +52,7 @@ let%expect_test "Rvv_contraction module" =
    with
   | Ok m -> show m
   | Error r -> Fmt.pr "%s@." (Coralnpu_kernels.Kernel_refusal.to_string r));
-  [%expect {| 159 lines, md5 3d1ad2c8ad452270469ffd66aba7dae7 |}]
+  [%expect {| 155 lines, md5 2e5c58a1ad760b121e56bcaef0adecf7 |}]
 
 let%expect_test "Zvt_contraction module" =
   (match

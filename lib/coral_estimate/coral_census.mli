@@ -62,6 +62,9 @@ module Class : sig
         (** a vector ordered sum's accumulate, one a trip and register group:
             each waits on the one before it, so a window's sum runs at the add's
             latency however fast its loads are *)
+    | Vec_sum_term
+        (** a vector operation of an ordered sum's term (a window's multiply),
+            one a trip and register group: it waits on the term's load *)
     | View_address
         (** the integer operations that place a view call's operands: the
             address arithmetic, apart from a loop's own index arithmetic *)

@@ -69,6 +69,15 @@ lib/coralnpu_kernels/peak_kernels.ml	cell	val b : shape -> Core.Dim.index Core.D
 lib/coralnpu_kernels/peak_kernels.ml	wire	val add_imm : Insn.Gpr.t -> int -> (Item.t list, [> `Constant_range of Insn.Constant_range.t ]) Err.t
 lib/coralnpu_kernels/peak_kernels.ml	wire	type 'r t = { load : 'r -> Gpr.t -> int -> Item.t; mac : acc:Vreg.t -> scalar:'r -> src:Vreg.t -> Item.t; cur : 'r * 'r * 'r; next : 'r * 'r * 'r; }
 lib/coralnpu_kernels/peak_kernels.ml	defn	val int : Insn.Gpr.t t end
+lib/coralnpu_kernels/rvv_staging.mli	wire	val small : int -> bool
+lib/coralnpu_kernels/rvv_staging.mli	wire	val add_const : rename:(string -> string) -> string -> int -> items
+lib/coralnpu_kernels/rvv_staging.mli	wire	val add_from : rename:(string -> string) -> string -> string -> int -> items
+lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_base : int
+lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_ctrl : int
+lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_status : int
+lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_desc_addr : int
+lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_start : int
+lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_done_or_error : int
 lib/coralnpu_kernels_zvt/vexpr.mli	tally	type t = { items : Machine_rivet_riscv32_module.Rv32_kernel_item.t list; result : Machine_rivet_riscv32_module.Rv32_kernel_reg.Vreg.t; peak : int; } end
 lib/coralnpu_kernels_zvt/dma_gemm.ml	defn	type t = private int
 lib/coralnpu_kernels_zvt/dma_gemm.ml	wire	val words : int list -> string

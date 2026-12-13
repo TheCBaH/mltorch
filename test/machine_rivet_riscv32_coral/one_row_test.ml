@@ -227,19 +227,19 @@ let%expect_test "one-row products on the RTL" =
     ];
   [%expect
     {|
-    1x64 k640 f32 fused_sequential, dtcm: bitwise, 14812 cycles
-    1x64 k640 f32 fused_sequential, ram: bitwise, 18674 cycles
-    1x65 k640 f32 fused_sequential, dtcm: bitwise, 20267 cycles
-    1x65 k640 f32 fused_sequential, ram: bitwise, 26053 cycles
-    1x96 k640 f32 fused_sequential, dtcm: bitwise, 23145 cycles
-    1x96 k640 f32 fused_sequential, ram: bitwise, 29578 cycles
-    1x256 k256 f32 fused_sequential, dtcm: bitwise, 23716 cycles
-    1x256 k256 f32 fused_sequential, ram: bitwise, 29948 cycles
-    4x96 k640 f32 fused_sequential, dtcm: bitwise, 59796 cycles
-    4x96 k640 f32 fused_sequential, ram: bitwise, 81682 cycles
-    1x64 k640 f32 ordered, dtcm: bitwise, 15461 cycles
-    1x64 k640 f32 ordered, ram: bitwise, 18683 cycles
-    3x96 k640 f32 ordered, dtcm: bitwise, 72586 cycles
-    3x96 k640 f32 ordered, ram: bitwise, 77835 cycles
-    1x256 k256 bf16 fused_sequential, dtcm: bitwise, 24797 cycles
-    1x256 k256 bf16 fused_sequential, ram: bitwise, 25937 cycles |}]
+    1x64 k640 f32 fused_sequential, dtcm: bitwise, 14807 cycles
+    1x64 k640 f32 fused_sequential, ram: bitwise, 18669 cycles
+    1x65 k640 f32 fused_sequential, dtcm: bitwise, 20262 cycles
+    1x65 k640 f32 fused_sequential, ram: bitwise, 26048 cycles
+    1x96 k640 f32 fused_sequential, dtcm: bitwise, 23140 cycles
+    1x96 k640 f32 fused_sequential, ram: bitwise, 29573 cycles
+    1x256 k256 f32 fused_sequential, dtcm: bitwise, 23711 cycles
+    1x256 k256 f32 fused_sequential, ram: bitwise, 29943 cycles
+    4x96 k640 f32 fused_sequential, dtcm: bitwise, 59786 cycles
+    4x96 k640 f32 fused_sequential, ram: bitwise, 81672 cycles
+    1x64 k640 f32 ordered, dtcm: bitwise, 15456 cycles
+    1x64 k640 f32 ordered, ram: bitwise, 18678 cycles
+    3x96 k640 f32 ordered, dtcm: bitwise, 72577 cycles
+    3x96 k640 f32 ordered, ram: bitwise, 77826 cycles
+    1x256 k256 bf16 fused_sequential, dtcm: bitwise, 24787 cycles
+    1x256 k256 bf16 fused_sequential, ram: bitwise, 25927 cycles |}]

@@ -1,0 +1,57 @@
+(executables
+ (names probe softmax auto)
+ (modules probe softmax auto)
+ (libraries
+  contraction
+  coralnpu
+  coralnpu_kernels
+  core
+  err_trace.err
+  machine_model_test
+  machine_rivet_riscv32
+  machine_rivet_riscv32_coral
+  machine_rivet_riscv32_mir
+  native
+  native_test
+  ssa_backends
+  ssa_ir)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} "")))
+
+(executable
+ (name stride)
+ (modules stride)
+ (libraries
+  coralnpu_kernels_zvt
+  f32_math
+  machine_rivet_riscv32
+  machine_rivet_riscv32_coral_test)
+ (enabled_if
+  (<> %{env:CORALNPU_DATA=} "")))
+
+(executable
+ (name coverage)
+ (modules coverage)
+ (libraries
+  err_trace.err
+  loop_ir
+  native
+  native_interp
+  pt2
+  ssa_backends
+  ssa_ir))
+
+(executable
+ (name host_rows)
+ (modules host_rows)
+ (libraries
+  err_trace.err
+  loop_c_exec
+  loop_ir
+  loop_wasm_exec
+  machine_model_test
+  native
+  native_test
+  ssa_backends
+  ssa_ir
+  str))

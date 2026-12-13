@@ -35,6 +35,7 @@ module Class = struct
     | Vec_store of Region.t
     | Vec_store_strided of Region.t
     | Vec_sum_step
+    | Vec_sum_term
     | View_address
 
   let compare = Stdlib.compare
@@ -77,6 +78,7 @@ module Class = struct
     | Vec_store r -> "vec_store_" ^ Region.name r
     | Vec_store_strided r -> "vec_store_strided_" ^ Region.name r
     | Vec_sum_step -> "vec_sum_step"
+    | Vec_sum_term -> "vec_sum_term"
     | View_address -> "view_address"
 end
 
@@ -397,7 +399,8 @@ let rec walk ~region:reg acc w env (r : Ssa_region.t) =
     (fun env s -> stmt ~region:reg acc w env s)
     env r.Ssa_region.body
 
-and loop ?(sum = 0.) ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
+and loop ?(sum = 0.) ?(term = 0.) ~region:reg acc w env ~lo ~hi ~step
+    (body : Ssa_region.t) =
   let get (v : Ssa_value.t) = Ssa_id.Value.Map.find_opt v.Ssa_value.id env in
   let induction =
     match body.Ssa_region.params with v :: _ -> Some v | [] -> None
@@ -413,6 +416,7 @@ and loop ?(sum = 0.) ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
         let outer = acc.classes in
         acc.classes <- M.empty;
         bump acc Class.Vec_sum_step (w' *. sum);
+        bump acc Class.Vec_sum_term (w' *. term);
         ignore (walk ~region:reg acc w' env body);
         let vector =
           M.exists
@@ -420,7 +424,8 @@ and loop ?(sum = 0.) ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
               match c with
               | Class.Vec_f32_div | Vec_f32_fma | Vec_f32_op | Vec_load _
               | Vec_load_strided _ | Vec_math _ | Vec_other | Vec_store _
-              | Vec_store_strided _ | Vec_sum_step | View_address ->
+              | Vec_store_strided _ | Vec_sum_step | Vec_sum_term | View_address
+                ->
                   true
               | _ -> false)
             acc.classes
@@ -443,6 +448,7 @@ and loop ?(sum = 0.) ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
           if k < hi then (
             bump acc Class.Iteration w;
             bump acc Class.Vec_sum_step (w *. sum);
+            bump acc Class.Vec_sum_term (w *. term);
             let env =
               match induction with
               | Some v -> Ssa_id.Value.Map.add v.Ssa_value.id k env
@@ -456,6 +462,7 @@ and loop ?(sum = 0.) ~region:reg acc w env ~lo ~hi ~step (body : Ssa_region.t) =
       acc.unknown <- acc.unknown + 1;
       bump acc Class.Iteration w;
       bump acc Class.Vec_sum_step (w *. sum);
+      bump acc Class.Vec_sum_term (w *. term);
       ignore (walk ~region:reg acc w env body)
 
 and stmt ~region:reg acc w env = function
@@ -466,12 +473,13 @@ and stmt ~region:reg acc w env = function
       loop ~region:reg acc w env ~lo ~hi ~step body;
       env
   | Ssa_stmt.Ordered_sum { lo; hi; seed; body; _ } ->
-      (* the chain a trip adds to: the accumulate, after each vector
-         operation of the term (a depthwise window's multiply) *)
-      let sum =
+      (* the chain a trip adds to: the accumulate, and before it each vector
+         operation of the term (a depthwise window's multiply), apart: a
+         term waits on its load, an accumulate only on the one before it *)
+      let sum, term =
         match seed.Ssa_value.ty with
         | Ssa_type.Vec _ ->
-            let term =
+            let ops =
               List.fold_left
                 (fun n -> function
                   | Ssa_stmt.Instr { Ssa_instr.op = Ssa_op.Lanewise _; _ } ->
@@ -479,10 +487,11 @@ and stmt ~region:reg acc w env = function
                   | _ -> n)
                 0 body.Ssa_region.body
             in
-            groups seed.Ssa_value.ty *. float_of_int (1 + term)
-        | _ -> 0.
+            let g = groups seed.Ssa_value.ty in
+            (g, g *. float_of_int ops)
+        | _ -> (0., 0.)
       in
-      loop ~sum ~region:reg acc w env ~lo ~hi ~step:1L body;
+      loop ~sum ~term ~region:reg acc w env ~lo ~hi ~step:1L body;
       env
   | Ssa_stmt.If { cond; then_; else_; _ } -> (
       bump acc Class.Branch w;

@@ -1,0 +1,98 @@
+operation,shape,measurement,baseline,trial,baseline_cycles,trial_cycles,speedup
+softmax C,16x16,VME invocation sum,original m4,reuse m4,51672,7382,7.0
+softmax C,16x64,VME invocation sum,original m4,reuse m4,204548,27782,7.363
+softmax C,16x67,VME invocation sum,original m4,reuse m4,218759,34001,6.434
+softmax W,16x16,VME invocation sum,original m4,reuse m4,51880,7287,7.12
+softmax W,16x64,VME invocation sum,original m4,reuse m4,207236,27876,7.434
+softmax W,16x67,VME invocation sum,original m4,reuse m4,216944,35454,6.119
+exp,16x16,VME invocation sum,m1,m4,7511,4664,1.61
+softmax over C,16x16,VME invocation sum,m1,m4,54484,51672,1.054
+softmax over C,16x16,VME invocation sum,m1,m8,54484,91672,0.594
+softmax over W,16x16,VME invocation sum,m1,m4,54663,51880,1.054
+softmax over W,16x16,VME invocation sum,m1,m8,54663,91672,0.596
+exp,16x64,VME invocation sum,m1,m4,29831,18440,1.618
+softmax over C,16x64,VME invocation sum,m1,m4,215813,204548,1.055
+softmax over W,16x64,VME invocation sum,m1,m4,218328,207236,1.054
+softmax over W,16x64,VME invocation sum,m1,m8,218328,366465,0.596
+layer norm over C,16x64,VME invocation sum,m1,m4,19796,12581,1.573
+layer norm over C,16x64,VME invocation sum,m1,m8,19796,10590,1.869
+rms norm over C,16x64,VME invocation sum,m1,m4,10715,6553,1.635
+rms norm over C,16x64,VME invocation sum,m1,m8,10715,5633,1.902
+add f32,three shapes,RVV window sum,m4,m8,597,521,1.146
+add f32,three shapes,RVV window sum,comparison policy,Fp32_relaxed,521,521,1.0
+add bf16,three shapes,RVV window sum,m4,m8,896,671,1.335
+add bf16,three shapes,RVV window sum,comparison policy,Fp32_relaxed,671,644,1.042
+rms f32,three shapes,RVV window sum,m4,m8,1554,1380,1.126
+rms f32,three shapes,RVV window sum,comparison policy,Fp32_relaxed,1380,1380,1.0
+rms bf16,three shapes,RVV window sum,m4,m8,2056,1679,1.225
+rms bf16,three shapes,RVV window sum,comparison policy,Fp32_relaxed,1679,1618,1.038
+approx f32,three shapes,RVV window sum,m4,m8,5743,3899,1.473
+approx f32,three shapes,RVV window sum,comparison policy,Fp32_relaxed,3899,3753,1.039
+approx bf16,three shapes,RVV window sum,m4,m8,6148,4113,1.495
+approx bf16,three shapes,RVV window sum,comparison policy,Fp32_relaxed,4113,3968,1.037
+gelu f32,three shapes,RVV window sum,comparison policy,Fp32_relaxed,11955,11763,1.016
+gelu bf16,three shapes,RVV window sum,comparison policy,Fp32_relaxed,12360,12224,1.011
+int8 GEMV,1x32x129,RVV window,32 columns,64 columns,1673,1275,1.312
+int8 GEMV,1x4x64,RVV window,32 columns,64 columns,140,113,1.239
+int8 GEMV,1x5x65,RVV window,32 columns,64 columns,223,184,1.212
+int8 GEMV,1x63x128,RVV window,32 columns,64 columns,2396,1808,1.325
+int8 GEMV,1x640x65,RVV window,32 columns,64 columns,17925,14156,1.266
+int8 GEMV,1x64x64,RVV window,32 columns,64 columns,1220,923,1.322
+int8 GEMM,2x4x512,RVV window,32 columns,64 columns,1688,1648,1.024
+int8 GEMM,2x64x128,RVV window,32 columns,64 columns,3668,3664,1.001
+f32 GEMV,1x640x65,RVV window,dense RAM,padded RAM,23433,22473,1.043
+f32 GEMV,1x640x65,RVV window,dense RAM,dense DTCM,23433,20233,1.158
+f32 GEMV,1x640x65,RVV window,dense RAM,padded DTCM,23433,19273,1.216
+bf16 GEMV,1x640x65,RVV window,dense RAM,padded RAM,21033,19913,1.056
+bf16 GEMV,1x640x65,RVV window,dense RAM,dense DTCM,21033,17195,1.223
+bf16 GEMV,1x640x65,RVV window,dense RAM,padded DTCM,21033,16075,1.308
+int8 64-column GEMV,1x640x65,RVV window,dense RAM,padded RAM,14156,13836,1.023
+int8 64-column GEMV,1x640x65,RVV window,dense RAM,dense DTCM,14156,12662,1.118
+int8 64-column GEMV,1x640x65,RVV window,dense RAM,padded DTCM,14156,12342,1.147
+window convolution,counterexample,VME invocation,serial,parallel rows,202,180,1.122
+window convolution,1x1 stride 2,VME invocation,serial,parallel rows,924,924,1.0
+window convolution,2x2 stride 2,VME invocation,serial,parallel rows,3025,2524,1.198
+window convolution,3x3 stride 3,VME invocation,serial,parallel rows,3318,2787,1.191
+window convolution,2x3 stride 3x4,VME invocation,serial,parallel rows,1072,906,1.183
+softmax C,16x16,VME invocation sum,auto grouped8,m4-first grouped,91672,51672,1.774
+softmax C,16x64,VME invocation sum,auto grouped,m4-first grouped,204548,204548,1.0
+softmax C,16x67,VME invocation sum,auto grouped,m4-first grouped,218759,218759,1.0
+softmax W,16x16,VME invocation sum,auto grouped8,m4-first grouped,91672,51880,1.767
+softmax W,16x64,VME invocation sum,auto grouped8,m4-first grouped,366465,207236,1.768
+softmax W,16x67,VME invocation sum,auto grouped8,m4-first grouped,383634,216944,1.768
+exp,16x64,VME invocation sum,auto grouped,m4-first grouped,18440,18440,1.0
+softmax C,16x16,VME invocation sum,auto grouped8,coverage grouped,91672,51672,1.774
+softmax W,16x16,VME invocation sum,auto grouped8,coverage grouped,91672,51880,1.767
+softmax C,16x64,VME invocation sum,auto grouped,coverage grouped,204548,204548,1.0
+softmax W,16x64,VME invocation sum,auto grouped8,coverage grouped,366465,207236,1.768
+softmax C,16x67,VME invocation sum,auto grouped,coverage grouped,218759,218759,1.0
+softmax W,16x67,VME invocation sum,auto grouped8,coverage grouped,383634,216944,1.768
+exp,16x64,VME invocation sum,auto grouped,coverage grouped,18440,18440,1.0
+sigmoid,16x64,VME invocation sum,auto grouped,m4-first grouped,22536,22536,1.0
+sigmoid,16x64,VME invocation sum,auto grouped,coverage grouped,22536,22536,1.0
+silu,16x64,VME invocation sum,auto grouped,m4-first grouped,22792,22792,1.0
+silu,16x64,VME invocation sum,auto grouped,coverage grouped,22792,22792,1.0
+sigmoid,1x16,VME invocation sum,auto grouped8,m4-first grouped,2901,423,6.858
+sigmoid,1x16,VME invocation sum,auto grouped8,coverage grouped,2901,423,6.858
+silu,1x16,VME invocation sum,auto grouped8,m4-first grouped,2836,427,6.642
+silu,1x16,VME invocation sum,auto grouped8,coverage grouped,2836,427,6.642
+Vexpr exp stride,1x1024,VME invocation sum,4 to 4 bytes,4 to 8 bytes,67388,67644,0.996
+Vexpr exp stride,1x1024,VME invocation sum,4 to 4 bytes,8 to 4 bytes,67388,67642,0.996
+Vexpr exp stride,1x1024,VME invocation sum,4 to 4 bytes,8 to 8 bytes,67388,67898,0.992
+add x+x,1x4,VME invocation sum,auto grouped8,m4-first grouped,116,116,1.0
+add x+x,1x4,VME invocation sum,auto grouped8,coverage grouped8,116,116,1.0
+add x+x,1x8,VME invocation sum,auto grouped8,m4-first grouped,160,160,1.0
+add x+x,1x8,VME invocation sum,auto grouped8,coverage grouped8,160,160,1.0
+add x+x,1x15,VME invocation sum,auto grouped8,m4-first grouped,237,237,1.0
+add x+x,1x15,VME invocation sum,auto grouped8,coverage grouped8,237,237,1.0
+add x+x,1x16,VME invocation sum,auto grouped8,m4-first grouped,248,84,2.952
+add x+x,1x16,VME invocation sum,auto grouped8,coverage grouped,248,84,2.952
+add x+x,1x17,VME invocation sum,auto grouped8,m4-first grouped,259,103,2.515
+add x+x,1x17,VME invocation sum,auto grouped8,coverage grouped,259,103,2.515
+add x+x,1x31,VME invocation sum,auto grouped8,m4-first grouped,413,105,3.933
+add x+x,1x31,VME invocation sum,auto grouped8,coverage grouped,413,105,3.933
+add x+x,1x32,VME invocation sum,auto grouped8,m4-first grouped,88,94,0.936
+add x+x,1x32,VME invocation sum,auto grouped8,coverage grouped8,88,88,1.0
+add x+x,1x33,VME invocation sum,auto grouped8,m4-first grouped,107,114,0.939
+add x+x,1x33,VME invocation sum,auto grouped8,coverage grouped8,107,107,1.0
+Vexpr divide stride,1x1024,VME invocation sum,4 to 4 bytes,8 to 4 bytes,4348,4411,0.986

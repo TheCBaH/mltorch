@@ -144,6 +144,6 @@ let%expect_test "a candidate's code size against the target's budget" =
     {|
     candidate (1 invocations): bitwise
     candidate (1 invocations): bitwise
-    matrix 1600, vector 1652
+    matrix 1600, vector 1628
     budget 1600: fits (1 placed)
     budget 1599: 1600 over 1599 |}]

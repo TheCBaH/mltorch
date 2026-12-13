@@ -319,19 +319,19 @@ let%expect_test "generated contractions against planned loops" =
     {|
     linear 9x32 k64, loops (1 invocations): bitwise
     linear 9x32 k64, generated (1 invocations): bitwise
-      cycles 24041 -> 9141 (2.63x); 1.533 -> 4.033 ops/cycle
+      cycles 24041 -> 9124 (2.63x); 1.533 -> 4.040 ops/cycle
     linear 9x32 k64 bias, loops (1 invocations): bitwise
     linear 9x32 k64 bias, generated (1 invocations): bitwise
-      cycles 24145 -> 8563 (2.82x); 1.527 -> 4.305 ops/cycle
+      cycles 24145 -> 8552 (2.82x); 1.527 -> 4.311 ops/cycle
     linear 7x29 k63 bias, loops (1 invocations): bitwise
     linear 7x29 k63 bias, generated (1 invocations): bitwise
-      cycles 46763 -> 7452 (6.28x); 0.547 -> 3.432 ops/cycle
+      cycles 46763 -> 7446 (6.28x); 0.547 -> 3.435 ops/cycle
     bmm 1x9x32 k64, loops (1 invocations): bitwise
     bmm 1x9x32 k64, generated (1 invocations): bitwise
-      cycles 16936 -> 3888 (4.36x); 2.177 -> 9.481 ops/cycle
+      cycles 16936 -> 3881 (4.36x); 2.177 -> 9.499 ops/cycle
     bmm 3x7x29 k63, loops (1 invocations): bitwise
     bmm 3x7x29 k63, generated (1 invocations): bitwise
-      cycles 129531 -> 10508 (12.33x); 0.592 -> 7.302 ops/cycle |}]
+      cycles 129531 -> 10496 (12.34x); 0.592 -> 7.311 ops/cycle |}]
 
 (* Transformer operations with register groups: LMUL 1 against LMUL 4, with
    binary32 and bfloat16 inputs (sixteen bfloat16 lanes are half a group,

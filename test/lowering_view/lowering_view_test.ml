@@ -926,7 +926,7 @@ let%expect_test "Coral: a contraction has a plan and two kernels" =
     load_dtcm 200
     store_dtcm 200
     contract contract.f32.b1.m5.n40.k7.a0_7_1.b0_7_1.c200_40_1.zero.ordered (dtcm dtcm dtcm) x1
-    estimated cycles: 2800
+    estimated cycles: 2804
     note: every buffer assumed in dtcm
     == coral:transfer_plan
     [coral_plan, 2 lines]
@@ -934,19 +934,19 @@ let%expect_test "Coral: a contraction has a plan and two kernels" =
     predicted cycles: 2937
     note: DTCM budget: 32768 bytes
     == coral:rvv_kernel
-    [gnu_asm, 215 lines]
+    [gnu_asm, 213 lines]
     ~.section~.text,"ax",@progbits
     ~.balign~4
     ~.globl~mlt_contract_c368bda497694a48
     mlt_contract_c368bda497694a48:
     ~addi x2, x2, -32
-    ~sw x8, 0(x2)
-    ~sw x9, 4(x2)
-    ~sw x22, 8(x2)
-    ~sw x23, 12(x2)
-    ~sw x24, 16(x2)
-    ~sw x25, 20(x2)
-    ~sw x26, 24(x2)
+    ~sw x9, 0(x2)
+    ~sw x22, 4(x2)
+    ~sw x23, 8(x2)
+    ~sw x24, 12(x2)
+    ~sw x25, 16(x2)
+    ~sw x26, 20(x2)
+    ~li x9, 28
     note: DTCM budget: 32768 bytes
     == coral:zvt_kernel
     [gnu_asm, 109 lines]
