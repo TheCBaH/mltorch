@@ -108,25 +108,25 @@ let%expect_test "bfloat16 products on the vector, matrix and scalar cores" =
       cycles 21306
     vme-core-mini-axi, contracted, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 10546
+      cycles 10444
     vme-core-mini-axi, contracted, linear bf16 7x29 k63 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 9167
+      cycles 9038
     vme-core-mini-axi, contracted, bmm bf16 3x7x29 k63 ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 12687
+      cycles 12322
     vme-core-mini-axi, ordered, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 6166
+      cycles 6064
     vme-core-mini-axi, ordered, linear bf16 7x29 k63 bias ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 12528
+      cycles 12400
     vme-core-mini-axi, ordered, bmm bf16 3x7x29 k63 ->bf16 (1 invocations): bitwise
       1 contract, 1 scratch
-      cycles 25621
+      cycles 25255
     core-mini-axi, contracted, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       0 contract, 0 scratch
-      cycles 2232242
+      cycles 2139197
     core-mini-axi, contracted, linear bf16 7x29 k63 bias ->bf16: refused: invocation 0 (n0): loops cannot realize contract.bf16.b1.m7.n29.k63.a0_63_1.b0_63_1.c203_29_1.zero.fused_sequential.ecol0_1.cbf16 (matrix=false, vector=false)
 
       cycles 0
@@ -135,13 +135,13 @@ let%expect_test "bfloat16 products on the vector, matrix and scalar cores" =
       cycles 0
     core-mini-axi, ordered, linear 9x32 k64 bias ->bf16 (1 invocations): bitwise
       0 contract, 0 scratch
-      cycles 2269106
+      cycles 2176061
     core-mini-axi, ordered, linear bf16 7x29 k63 bias ->bf16 (1 invocations): bitwise
       0 contract, 0 scratch
-      cycles 1651610
+      cycles 1612619
     core-mini-axi, ordered, bmm bf16 3x7x29 k63 ->bf16 (1 invocations): bitwise
       0 contract, 0 scratch
-      cycles 8633515 |}]
+      cycles 8517743 |}]
 
 (* [a] 1x2 by [b] 2x1, binary32, narrowed to bfloat16 *)
 let discriminator () =

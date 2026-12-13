@@ -31,7 +31,10 @@ val collapse : pass
 
 val share : alias:Ssa_effects.policy -> pass
 (** A load an earlier load already performed, with nothing that may write its
-    buffer in between. *)
+    buffer in between. A scratch cell read after a write or read of it, with no
+    scratch write in between, is the value written or read; a scratch object
+    left with no reads loses its writes (each to a constant cell inside it) and
+    its allocation. *)
 
 val block : alias:Ssa_effects.policy -> group:Ssa_opt_block.group -> pass
 (** Independent outputs computed together: a loop whose iterations are separate

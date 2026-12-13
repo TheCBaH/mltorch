@@ -235,7 +235,7 @@ let%expect_test "selection mutations are caught" =
   [%expect
     {|
     contract, x * x + x: ok DISAGREE generic vs riscv32: output t1[1]: 0x1.04be18p+1:f32 vs 0x1.04be1ap+1:f32; oracle vs riscv32: output t1[1]: 0x1.04be18p+1:f32 vs 0x1.04be1ap+1:f32
-    pruned live, max reduction: refused: selection defect: selected fn0 bb1: %8 is never defined
+    pruned live, max reduction: refused: selection defect: selected fn0 bb1: %7 is never defined
     missing failure word, index overflow: defect(uninitialized) DISAGREE generic vs riscv32: inconclusive: failure(index_overflow(mul)) vs defect(uninitialized); oracle vs riscv32: inconclusive: failure(index_overflow(mul)) vs defect(uninitialized)
     number max, max reduction: ok DISAGREE generic vs riscv32: output t1[0]: nan:f32 vs 0x1.8p+1:f32; oracle vs riscv32: output t1[0]: nan:f32 vs 0x1.8p+1:f32
     unguarded trunc: ok DISAGREE generic vs riscv32: output t1[0]: nan:f32 vs 0x1p+31:f32; oracle vs riscv32: output t1[0]: nan:f32 vs 0x1p+31:f32

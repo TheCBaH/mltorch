@@ -125,7 +125,7 @@ let%expect_test "mapping mutations are detected natively" =
   [%expect
     {|
     page only: ok [native: DISAGREE output t2[0]: -0x1.fc2c3ep+2:f32 vs 0x0p+0:f32]
-    branch sense: coord_out_of_range(t0, N) [native: DISAGREE failure row: coord_out_of_range(t0, W)(0:i64, 0:i64, 0:i64, 0:i64, 4:i64, 0:i64) vs coord_out_of_range(t0, N)(0:i64, 0:i64, 0:i64, 0:i64, 1:i64, 0:i64)]
+    branch sense: coord_out_of_range(t0, W) [native: agree]
     commuted sub: ok [native: DISAGREE output t1[0]: 0x1.aaaaaap-1:f32 vs -0x1.aaaaaap-1:f32]
     narrow spill: native: generated code killed by SIGSEGV |}]
 
@@ -147,7 +147,7 @@ let%expect_test "GNU assembles what Rivet encodes" =
   [%expect
     {|
     agree (2 segments, 304 bytes, 4 symbols)
-    agree (2 segments, 2752 bytes, 4 symbols)
+    agree (2 segments, 2760 bytes, 4 symbols)
     agree (2 segments, 596 bytes, 5 symbols)
     agree (2 segments, 312 bytes, 5 symbols) |}]
 
@@ -230,9 +230,9 @@ let%expect_test "a tampered GNU source disagrees" =
     ~bind:(data_bind [| 7.; -0.; 1e-40; 3.4e38 |]);
   [%expect
     {|
-    .text+221: rivet 3a, gnu 2a
-    .text+148: rivet c0, gnu 1f
-    reparsed .text+221: typed 3a, text 2a |}]
+    .text+181: rivet 3a, gnu 2a
+    .text+272: rivet c0, gnu 1f
+    reparsed .text+181: typed 3a, text 2a |}]
 
 (* AAPCS64 around the kernel: the callee-saved registers, FPCR and the stack
    pointer come back as they went in, whichever way the kernel exits, and its
@@ -394,9 +394,9 @@ let%expect_test "vector kernels: the forms they use, and GNU's reading of them"
     ~bind:(bind_data ~shape (vdata 37));
   [%expect
     {|
-    222 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 2868 bytes, 5 symbols)
-    222 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 2868 bytes, 5 symbols)
-    28 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 548 bytes, 4 symbols) |}]
+    222 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 2808 bytes, 5 symbols)
+    222 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 2808 bytes, 5 symbols)
+    28 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 508 bytes, 4 symbols) |}]
 
 let%expect_test "contracted vector kernels, natively and with the ABI probe" =
   let relaxed = Ssa_ir.Ssa_numerics.Simd_fp32_relaxed in
@@ -441,7 +441,7 @@ let%expect_test "fmla on the CPU" =
     {|
     w=16: 28 vector instructions, 4 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 340 bytes, 4 symbols)
     w=16: ok [native: agree]
-    w=37: 28 vector instructions, 4 fmla, 1 fmadd, 0 ld1r; agree (2 segments, 548 bytes, 4 symbols)
+    w=37: 28 vector instructions, 4 fmla, 1 fmadd, 0 ld1r; agree (2 segments, 508 bytes, 4 symbols)
     w=37: ok [native: agree] |}]
 
 (* Strided lane expansion: the input read transposed, so a vector of outputs
@@ -581,7 +581,7 @@ let%expect_test "call-frame information" =
   [%expect
     {|
     ok (1 functions, 76 instructions); ok (2 functions, 85 instructions)
-    ok (1 functions, 688 instructions); ok (2 functions, 697 instructions)
+    ok (1 functions, 690 instructions); ok (2 functions, 699 instructions)
     ok (1 functions, 149 instructions); ok (2 functions, 158 instructions)
     ok (1 functions, 126 instructions); ok (2 functions, 135 instructions) |}]
 
@@ -643,7 +643,7 @@ let%expect_test "binary32 dequantization as integer lanes, natively" =
     i8 per tensor, 32 lanes: ok [native: agree]
       62 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 572 bytes, 4 symbols)
     i8 per tensor, 37 lanes: ok [native: agree]
-      62 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 888 bytes, 4 symbols)
+      62 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 848 bytes, 4 symbols)
     i16 per tensor, 32 lanes: ok [native: agree]
       64 vector instructions, 0 fmla, 0 fmadd, 0 ld1r; agree (2 segments, 568 bytes, 4 symbols) |}]
 

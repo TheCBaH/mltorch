@@ -707,9 +707,6 @@ let func ?mutation (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
           let sub v =
             Option.value ~default:v (Hashtbl.find_opt subst (vkey v))
           in
-          let edge (e : Mir_edge.t) =
-            { e with Mir_edge.args = List.map sub e.Mir_edge.args }
-          in
           {
             b with
             Mir_block.body =
@@ -720,28 +717,7 @@ let func ?mutation (f : (Mir_op.t, Mir_terminator.t) Mir_func.t) =
                     Mir_instr.op = Mir_op.map_operands sub i.Mir_instr.op;
                   })
                 body;
-            terminator =
-              (match b.Mir_block.terminator with
-              | Mir_terminator.Branch br ->
-                  Mir_terminator.Branch
-                    {
-                      Mir_branch.cond = sub br.Mir_branch.cond;
-                      then_ = edge br.Mir_branch.then_;
-                      else_ = edge br.Mir_branch.else_;
-                    }
-              | Mir_terminator.Fail f ->
-                  Mir_terminator.Fail
-                    {
-                      f with
-                      Mir_fail.payload = List.map sub f.Mir_fail.payload;
-                    }
-              | Mir_terminator.Jump e -> Mir_terminator.Jump (edge e)
-              | Mir_terminator.Return r ->
-                  Mir_terminator.Return
-                    {
-                      r with
-                      Mir_return.values = List.map sub r.Mir_return.values;
-                    });
+            terminator = Mir_terminator.map_values sub b.Mir_block.terminator;
           })
         blocks
     in

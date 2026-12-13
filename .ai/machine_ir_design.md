@@ -1173,6 +1173,24 @@ and multiplied the counter on each trip: residual add 1x67 at m4 on Coral's
 RVV core went from 329 to 252 cycles, 40 to 25 a trip. Pure instructions and narrowings nothing
 reads are then deleted, and the result is verified again.
 
+Each preheader still read its own bases, so a kernel with loops in sequence
+(a one-row norm: the sum, the scaled body, its remainder) loaded every base
+from the table again after each loop, a chain of dependent loads before the
+next one started. `Mir_cse` (RISC-V and AArch64 selectors, after the 32-bit
+index arithmetic) computes each view's `addr` once, first in the entry block,
+and every other `addr` of the view reads it: `addr` reads nothing and the
+table is fixed for the call, so the entry dominates every use, and a base the
+allocator spills is rematerialized where it is read, as a repeated `addr` was.
+A base read once moves too: first in the entry, its load issues before the
+constants are made (RMS norm 2x160, 7 cycles). In a function that calls, a
+view addressed once stays put: moved above the call into the matmul helper it
+lived across it in a callee-saved register, saved and restored (matmul 1x1x1,
+1 to 3 cycles).
+On Coral's RVV core (2x160 + 1x67 + 1x33, LMUL 8, `Fp32_relaxed`): RMS norm
+f32 1413 to 1380 cycles and bf16 1649 to 1618, residual add f32 549 to 521 and
+bf16 668 to 644, tanh GELU times up f32 3202 to 3152 and bf16 3374 to 3331.
+The x86-64 selector runs no `Mir_cse`, so it keeps one per preheader.
+
 Only the innermost loop, measured. Moving each pointer's own offset out
 through the enclosing loops too built a tower — a pointer per access per
 level, each live through every loop inside it on top of the counters — that

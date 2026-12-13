@@ -93,10 +93,10 @@ let%expect_test "allocation mutations are caught" =
   [%expect
     {|
     cycle scratch: rejected: checker: fn0 bb5: [slot13:8] does not hold %13
-    copy placement: rejected: checker: fn0 bb8: [slot13:8] does not hold %11
-    slot reuse: rejected: checker: fn0 bb1: [slot104:8] does not hold %104
-    spill width: rejected: physical verifier: allocated fn0 bb1: target constraint: a location that does not fit its value
-    reload order: rejected: checker: fn0 bb1: [slot102:8] does not hold %102 |}]
+    copy placement: rejected: checker: fn0 bb2: [slot93:8] does not hold %93
+    slot reuse: rejected: checker: fn0 bb0: [slot100:8] does not hold %100
+    spill width: rejected: physical verifier: allocated fn0 bb0: target constraint: a location that does not fit its value
+    reload order: rejected: checker: fn0 bb0: [slot99:8] does not hold %99 |}]
 
 open Machine_ir
 module Loc = Mir_phys.Loc
@@ -252,9 +252,9 @@ let%expect_test "hand edits of a correct allocation are caught" =
        Machine_aarch64_test.A64_select_test.mixed ~inputs:mixed_inputs);
   [%expect
     {|
-    missing reload: rejected: checker: fn0 bb1: x9 does not hold %102
-    register overlap: rejected: checker: fn0 bb1: x13 does not hold %81
-    live-in claim: rejected: checker: fn0 bb1: [slot4:8] does not hold %19
-    incoming edge state: rejected: checker: fn0 bb3: [slot6:8] does not hold %6
+    missing reload: rejected: checker: fn0 bb0: x9 does not hold %99
+    register overlap: rejected: checker: fn0 bb1: x13 does not hold %78
+    live-in claim: rejected: checker: fn0 bb1: [slot4:8] does not hold %17
+    incoming edge state: rejected: checker: fn0 bb2: [slot3:8] does not hold %3
     tie kept: ok
-    tie broken: rejected: physical verifier: allocated fn0 bb36 i996: target constraint: a tied result not in its use's register |}]
+    tie broken: rejected: physical verifier: allocated fn0 bb36 i992: target constraint: a tied result not in its use's register |}]

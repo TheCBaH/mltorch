@@ -63,7 +63,7 @@ let%expect_test "the first candidate that compiles is taken" =
       ran (2 invocations): bitwise
     gelu, eight only:
       grouped8
-      ran: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      ran: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     add, four then eight:
       grouped
       ran (1 invocations): bitwise |}]

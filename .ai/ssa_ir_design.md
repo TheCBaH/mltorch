@@ -251,7 +251,14 @@ its own name becomes its interface and hides its siblings (the lowering is
   buffer, and discards what a loop body may overwrite on entering it; a
   vector load repeats another only at the same lanes and steps (the plans run
   it after vectorizing, so the two loads of `x * x` become one and its four
-  relaxed accumulators no longer spill on Coral);
+  relaxed accumulators no longer spill on Coral); a `local.read` of the cell an
+  earlier `local.write` or read named (same object and index values) is the
+  value written or read, until any scratch write, since another index value
+  may name the same cell; the share pass then deletes an object no read is
+  left of, with its writes when each is to a constant cell inside it (a write
+  outside is a defect the deletion would hide), keeping the marks. RMS norm's
+  per-row scratch round trips go: on the Coral RTL core (2x160 + 1x67 + 1x33,
+  LMUL 8, `Fp32_relaxed`) f32 1517 to 1413 cycles, bf16 1763 to 1649;
   **convert_ifs** (`Ssa_opt_if`, planner pipelines only, after guards) turns a
   branch whose arms hold only pure instructions and loads proved in bounds into a
   select over the arms' values: both arms run, which cannot fail or count, the
@@ -560,11 +567,21 @@ edges (`Ssa_cfg_edge.t`) whose arguments bind the target's parameters
 simultaneously. A `for` is a header (parameters: induction value and carried
 values, the effect among them) that compares against the bound and branches to
 the body or to an exit whose parameters are the loop's results; the body ends in
-`index.add_in_domain iv, step` and the back edge. An `if` branches to two blocks
+`index.add_in_domain iv, step` and the back edge. A loop whose bounds' ranges
+prove a trip (`Ssa_range`: the greatest lower bound below the least upper one)
+has its test at the bottom instead: the entry jumps into the body, whose
+parameters are the header's, and its last block compares the next index and
+branches back or to the exit, one taken branch an iteration rather than two.
+On Coral's RTL core the second branch kept the vector unit from overlapping
+the iterations of a load, widen and accumulate loop (22 and 12 cycles in turn
+against 12 each); RMS norm over 2x160, 1x67 and 1x33 went 1,608 to 1,517
+cycles in binary32 and 1,866 to 1,763 in bfloat16. An ordered sum is rotated
+the same way. An `if` branches to two blocks
 that meet in a join whose parameters are its results. An ordered sum is a loop
 whose accumulator is a header parameter and whose terms are added on the back
 edge (lane-wise for a vector), the effect threaded through the iterations. A
-captured value is a dominating definition; no critical edge is made.
+captured value is a dominating definition; the one critical edge made is a
+rotated loop's back edge, which the allocators split when it needs moves.
 
 `Ssa_cfg_verify` checks reachability, one definition per value, dominance of
 every use (`Ssa_cfg.immediate_dominators`), edge arguments against parameters,

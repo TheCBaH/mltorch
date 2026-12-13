@@ -5,7 +5,17 @@ let convert_ifs = { name = "convert_ifs"; run = Ssa_opt_if.pass }
 let guards = { name = "guards"; run = Ssa_opt_guards.pass }
 let hoist ~alias = { name = "hoist"; run = Ssa_opt_hoist.pass ~alias }
 let collapse = { name = "collapse"; run = Ssa_opt_collapse.pass }
-let share ~alias = { name = "share"; run = Ssa_opt_share.pass ~alias }
+
+(* the scratch objects sharing empties of reads go with it *)
+let share ~alias =
+  {
+    name = "share";
+    run =
+      (fun p ->
+        let q, shared = Ssa_opt_share.pass ~alias p in
+        let r, removed = Ssa_opt_locals.pass q in
+        (r, shared || removed));
+  }
 
 let block ~alias ~group =
   { name = "block"; run = Ssa_opt_block.pass ~policy:alias ~group }

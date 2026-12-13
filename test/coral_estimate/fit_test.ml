@@ -211,203 +211,202 @@ let%expect_test "rates" =
   List.iter (fun (k, v) -> Fmt.pr "%-28s %10.3f@." k v) rates;
   [%expect
     {|
-    attend.dwork.ram                  0.367
-    attend.kblocks.ram              876.365
-    attend.out.ram                   70.548
-    attend.qblocks.dtcm           11225.695
-    attend.qblocks.ram             4750.753
-    attend.scores                    57.216
-    class.bf16_round                  8.504
-    class.check_index                21.681
-    class.f32_cos                   271.475
-    class.f32_div                    11.610
-    class.f32_exp                   144.812
-    class.f32_log                   411.929
-    class.f32_sin                   267.153
-    class.f32_sqrt                   18.489
-    class.int_div                    10.768
-    class.int_op                      4.585
-    class.load_dtcm                   4.109
-    class.load_ram                    5.673
+    attend.dwork.ram                  0.363
+    attend.kblocks.ram              977.821
+    attend.out.ram                   70.042
+    attend.qblocks.dtcm           11180.724
+    attend.qblocks.ram             4676.670
+    attend.scores                    57.327
+    class.bf16_round                  9.498
+    class.check_index                22.355
+    class.f32_cos                   270.306
+    class.f32_div                    11.464
+    class.f32_exp                   143.671
+    class.f32_log                   410.759
+    class.f32_sin                   265.983
+    class.f32_sqrt                   17.319
+    class.int_div                    15.471
+    class.int_op                      2.418
+    class.load_dtcm                   4.059
+    class.load_ram                    5.726
     class.local                       4.000
-    class.scalar_iteration            5.408
-    class.store_dtcm                  3.107
-    class.store_ram                   7.232
-    class.vec_cos                   270.813
-    class.vec_exp                   112.448
-    class.vec_f32_div                 6.928
-    class.vec_load_dtcm               3.529
-    class.vec_load_ram                6.157
-    class.vec_load_strided_dtcm       5.900
-    class.vec_load_strided_ram        8.203
-    class.vec_log                   398.563
-    class.vec_other                  11.452
-    class.vec_sin                   276.313
-    class.vec_sqrt                   11.519
-    class.vec_store_dtcm              3.831
-    class.vec_store_ram               7.528
-    class.vec_store_strided_dtcm      6.994
-    class.vec_sum_step                2.041
-    overlap                           0.509
-    zvt.bf16.cols_k.ram               1.347
-    zvt.bf16.packed.call           3129.975
-    zvt.bf16.packed.cols_k.dtcm       0.014
-    zvt.bf16.packed.rows_k.dtcm       0.531
-    zvt.bf16.packed.rows_k.ram        0.592
-    zvt.bf16.packed.tiles.ram       141.724
-    zvt.bf16.rows_k.dtcm              1.056
-    zvt.bf16.rows_k.ram               1.198
-    zvt.bf16.tiles.ram              153.887
-    zvt.f32.cols_k.dtcm               1.453
-    zvt.f32.cols_k.ram                1.562
-    zvt.f32.rows_k.dtcm               0.858
-    zvt.f32.rows_k.ram                1.039
-    zvt.f32.tiles.dtcm              135.757
-    zvt.f32.tiles.ram               192.502
-    zvt.f32.view.cols_k.dtcm          3.036
-    zvt.f32.view.rows_k.dtcm          0.213
-    zvt.f32.view.tiles.dtcm         105.377 |}]
+    class.scalar_iteration            2.526
+    class.store_dtcm                  3.086
+    class.store_ram                   7.376
+    class.vec_cos                   270.345
+    class.vec_exp                   112.873
+    class.vec_f32_div                 7.061
+    class.vec_load_dtcm               3.537
+    class.vec_load_ram                6.217
+    class.vec_load_strided_dtcm       5.909
+    class.vec_load_strided_ram        8.216
+    class.vec_log                   398.095
+    class.vec_other                  10.333
+    class.vec_sin                   275.845
+    class.vec_sqrt                   11.290
+    class.vec_store_dtcm              3.811
+    class.vec_store_ram               7.438
+    class.vec_store_strided_dtcm      6.993
+    class.vec_sum_step                1.191
+    overlap                           0.561
+    zvt.bf16.cols_k.ram               1.371
+    zvt.bf16.packed.call           3137.007
+    zvt.bf16.packed.rows_k.dtcm       0.489
+    zvt.bf16.packed.rows_k.ram        0.551
+    zvt.bf16.packed.tiles.ram       162.429
+    zvt.bf16.rows_k.dtcm              1.029
+    zvt.bf16.rows_k.ram               1.177
+    zvt.bf16.tiles.ram              160.499
+    zvt.f32.cols_k.dtcm               1.447
+    zvt.f32.cols_k.ram                1.551
+    zvt.f32.rows_k.dtcm               0.829
+    zvt.f32.rows_k.ram                0.980
+    zvt.f32.tiles.dtcm              124.441
+    zvt.f32.tiles.ram               203.788
+    zvt.f32.view.cols_k.dtcm          3.033
+    zvt.f32.view.rows_k.dtcm          0.235
+    zvt.f32.view.tiles.dtcm         102.886 |}]
 
 let%expect_test "committed predictions on fit and check sets" =
   List.iter report Cases.all;
   List.iter report_view Cases.View.all;
   [%expect
     {|
-    cos 16x16                          measured      17829 predicted      17806   -0.1%
-    cos 16x16, scalar                  measured      72794 predicted      72729   -0.1%
-    cos 32x32                          measured      71109 predicted      71226   +0.2%
-    cos 32x32, scalar                  measured     290659 predicted     290916   +0.1%
-    exp 16x16                          measured       7541 predicted       7668   +1.7%
-    exp 16x16, scalar                  measured      40374 predicted      40303   -0.2%
-    exp 32x32                          measured      29957 predicted      30671   +2.4%
-    exp 32x32, scalar                  measured     160934 predicted     161213   +0.2%
-    log 16x16                          measured      26005 predicted      25982   -0.1%
-    log 16x16, scalar                  measured     108751 predicted     108686   -0.1%
-    log 32x32                          measured     103813 predicted     103930   +0.1%
-    log 32x32, scalar                  measured     434482 predicted     434742   +0.1%
-    sin 16x16                          measured      18181 predicted      18158   -0.1%
-    sin 16x16, scalar                  measured      71689 predicted      71623   -0.1%
-    sin 32x32                          measured      72517 predicted      72634   +0.2%
-    sin 32x32, scalar                  measured     286229 predicted     286492   +0.1%
-    sqrt 16x16                         measured       1234 predicted       1208   -2.1%
-    sqrt 16x16, scalar                 measured       8035 predicted       7965   -0.9%
-    sqrt 32x32                         measured       4738 predicted       4833   +2.0%
-    sqrt 32x32, scalar                 measured      31589 predicted      31860   +0.9%
-    add 16x64                          measured       2628 predicted       2934  +11.7%
-    add 16x64, scalar                  measured      18690 predicted      17136   -8.3%
-    add 32x128                         measured      16452 predicted      18214  +10.7%
-    add 32x128, scalar                 measured      82402 predicted      91841  +11.5%
-    div 16x64                          measured       4972 predicted       4561   -8.3%
-    div 16x64, scalar                  measured      30861 predicted      29023   -6.0%
-    div 32x128                         measured      20694 predicted      21110   +2.0%
-    div 32x128, scalar                 measured     131098 predicted     139391   +6.3%
-    mul 16x64                          measured       2628 predicted       2934  +11.7%
-    mul 16x64, scalar                  measured      18690 predicted      17136   -8.3%
-    mul 32x128                         measured      16452 predicted      18214  +10.7%
-    mul 32x128, scalar                 measured      82402 predicted      91841  +11.5%
-    x*2 16x64                          measured       1926 predicted       2077   +7.8%
-    x*2 16x64, scalar                  measured      15592 predicted      12928  -17.1%
-    x*2 32x128                         measured      11463 predicted      11955   +4.3%
-    x*2 32x128, scalar                 measured      61833 predicted      68604  +11.0%
-    x*x+x 16x64                        measured       4520 predicted       4965   +9.8%
-    x*x+x 16x64, scalar                measured      34274 predicted      30064  -12.3%
-    x*x+x 32x128                       measured      27785 predicted      30123   +8.4%
-    x*x+x 32x128, scalar               measured     144227 predicted     160444  +11.2%
-    x+y+z 16x64                        measured       5256 predicted       5869  +11.7%
-    x+y+z 16x64, scalar                measured      37380 predicted      34271   -8.3%
-    x+y+z 32x128                       measured      32904 predicted      36428  +10.7%
-    x+y+z 32x128, scalar               measured     164804 predicted     183681  +11.5%
-    add 16x64, in RAM                  measured       4676 predicted       5226  +11.8%
-    add 32x128, in RAM                 measured      18500 predicted      20905  +13.0%
-    div 16x64, in RAM                  measured       5735 predicted       5950   +3.8%
-    div 32x128, in RAM                 measured      22741 predicted      23801   +4.7%
-    exp 32x32, in RAM                  measured      30981 predicted      30507   -1.5%
-    add 16x64, scalar, in RAM          measured      22802 predicted      24562   +7.7%
-    softmax over C 16x16               measured      23624 predicted      23567   -0.2%
-    softmax over C 32x32               measured      92694 predicted      89232   -3.7%
-    sum over C 16x64                   measured       1828 predicted       2107  +15.2%
-    sum over C 32x128                  measured       7040 predicted       8233  +17.0%
-    sum over W 16x64                   measured       1516 predicted       1533   +1.1%
-    transpose 32x32                    measured       3172 predicted       2638  -16.8%
-    transpose 64x64                    measured      15492 predicted      14337   -7.5%
-    transpose 32x32, in RAM            measured       4708 predicted       4174  -11.3%
-    head split 16x64, 2 heads          measured      80119 predicted      81357   +1.5%
-    head split 32x128, 4 heads         measured     347645 predicted     345772   -0.5%
-    head split 49x64, 2 heads          measured     271936 predicted     264960   -2.6%
-    linear 9x32 k64                    measured       4853 predicted       4855   +0.0%
-    linear 16x64 k64                   measured      13922 predicted      13936   +0.1%
-    linear 64x64 k64                   measured      57284 predicted      57392   +0.2%
-    linear 16x128 k32                  measured      18302 predicted      18356   +0.3%
-    linear 32x32 k128                  measured      23373 predicted      23352   -0.1%
-    linear 48x80 k32                   measured      34392 predicted      34267   -0.4%
-    linear bf16 9x32 k64               measured       4205 predicted       4387   +4.3%
-    linear bf16 16x64 k64              measured      10411 predicted       9625   -7.5%
-    linear bf16 64x64 k64              measured      28211 predicted      28744   +1.9%
-    linear bf16 32x128 k32             measured      23655 predicted      24508   +3.6%
-    linear bf16 48x48 k48              measured      16503 predicted      16321   -1.1%
-    sdpa bf16 32x32 d32                measured      87679 predicted      81041   -7.6%
-    sdpa bf16 64x64 d64                measured     373849 predicted     374638   +0.2%
-    sdpa bf16 16x48 d32                measured      66192 predicted      69815   +5.5%
-    sdpa bf16 16x16 d32 bk16           measured      25118 predicted      25873   +3.0%
-    sdpa bf16 32x64 d64 bk16           measured     202789 predicted     203774   +0.5%
-    sdpa bf16 64x32 d32                measured     175341 predicted     171111   -2.4%
-    linear 9x32 k64, in RAM            measured       5853 predicted       5855   +0.0%
-    linear 32x32 k64, in RAM           measured      15119 predicted      15124   +0.0%
-    linear bf16 16x256 k64             measured      52692 predicted      52693   +0.0%
-    linear bf16 32x128 k128            measured      95847 predicted      95850   +0.0%
-    linear bf16 49x512 k64             measured     391688 predicted     391696   +0.0%
-    linear bf16 16x256 k64, in RAM     measured      58806 predicted      58806   +0.0%
-    linear bf16 16x64 k64, in RAM      measured      10603 predicted       9822   -7.4%
-    linear bf16 64x64 k64, in RAM      measured      28339 predicted      29759   +5.0%
-    sdpa bf16 32x32 d32, in RAM        measured      88127 predicted      86384   -2.0%
-    sdpa bf16 16x16 d32 bk16, in RAM   measured      25278 predicted      25538   +1.0%
-    sdpa bf16 64x64 d64, in RAM        measured     373849 predicted     374638   +0.2%
-    sdpa bf16 9x29 d64 masked          measured      44625 predicted      45035   +0.9%
-    layer, bare 16x32                  measured     117527 predicted     120740   +2.7%
-    layer, bare 32x64                  measured     560746 predicted     542512   -3.3%
-    depthwise 3x3 8x8x32, in RAM       measured      91357 predicted      80186  -12.2%
-    depthwise 3x3 8x8x32, staged       measured      88262 predicted      75355  -14.6%
-    depthwise 7x7 8x8x32, in RAM       measured     295564 predicted     288075   -2.5%
-    depthwise 7x7 8x8x32, staged       measured     290727 predicted     274655   -5.5%
-    depthwise 3x3 8x8x32, in DTCM      measured      76093 predicted      66572  -12.5%
-    depthwise 7x7 8x8x32, in DTCM      measured     244044 predicted     241318   -1.1%
-    avg pool 3x3 10x10x32, in DTCM     measured      62870 predicted      58320   -7.2%
-    avg pool 3x3 10x10x32, in RAM      measured      67462 predicted      68287   +1.2%
-    avg pool 7x7 8x8x32, in DTCM       measured     116715 predicted     113363   -2.9%
-    avg pool 7x7 8x8x32, in RAM        measured     124523 predicted     139868  +12.3%
-    exp 64x64                          measured     123717 predicted     122545   -0.9%
-    softmax over C 64x64               measured     367577 predicted     346716   -5.7%
-    softmax over W 16x16               measured      56666 predicted      52196   -7.9%
-    layer norm over C 16x64            measured      20647 predicted      34550  +67.3%
-    rms norm over C 16x64              measured      11353 predicted      17808  +56.9%
-    linear 32x96 k48                   measured      32529 predicted      32779   +0.8%
-    sdpa bf16 41x61 d32                measured     241297 predicted     216217  -10.4%
-    layer, bare                        measured     243448 predicted     237253   -2.5%
-    layer, all flags                   measured     279547 predicted     263276   -5.8%
-    layer, pre layer norm, rope        measured     387514 predicted     354498   -8.5%
-    layer, post rms                    measured     321446 predicted     307715   -4.3%
-    layer decomposed, bare             measured    1350571 predicted     983359  -27.2%
-    depthwise 3x3 14x14x32, in RAM     measured     296191 predicted     262215  -11.5%
-    depthwise 3x3 14x14x32, staged     measured     272308 predicted     235217  -13.6%
-    depthwise 7x7 10x10x32, in RAM     measured     505741 predicted     498277   -1.5%
-    depthwise 7x7 10x10x32, staged     measured     477706 predicted     458547   -4.0%
-    depthwise 3x3 28x28x48, in RAM     measured    1853465 predicted    1630062  -12.1%
-    depthwise 3x3 28x28x48, staged     measured    1696330 predicted    1438687  -15.2%
-    view pointwise 3 stages, 16 rows, block 2, looped measured       3931 predicted       3946   +0.4%
-    view pointwise 3 stages, 12 rows, block 1, looped measured       3731 predicted       3975   +6.5%
-    view pointwise 3 stages, 32 rows, block 1, looped measured      11691 predicted      10845   -7.2%
-    view pointwise 2 stages, 32 rows, block 4, looped measured      10313 predicted      11156   +8.2%
-    view pointwise 2 stages, 16 rows, block 2, looped measured       8529 predicted       7829   -8.2%
-    view pointwise 1 stage, 24 rows, block 2, looped measured       6529 predicted       6561   +0.5%
-    view window 1 stage, 3x3, 16 rows, block 2, looped measured      15903 predicted      14618   -8.1%
-    view window 1 stage, 3x3, 24 rows, block 1, looped measured      19391 predicted      20398   +5.2%
-    view window 1 stage, 3x3, 20 rows, block 4, looped measured      30823 predicted      26940  -12.6%
-    view window 1 stage, 3x3, 16 rows, block 2, wide measured      16477 predicted      18054   +9.6%
-    view chain pointwise then 3x3, 16 rows, block 2, proven measured      14417 predicted      14282   -0.9%
-    view chain pointwise then 3x3, 32 rows, block 4, proven measured      30413 predicted      30132   -0.9%
-    view chain 3x3 then pointwise, 16 rows, block 2 measured      15435 predicted      14226   -7.8%
-    view pointwise 3 stages, 20 rows, block 2, wide measured       8087 predicted       7646   -5.5%
-    view window 1 stage, 3x3, 18 rows, block 2, wide measured      27665 predicted      26432   -4.5% |}]
+    cos 16x16                          measured      17799 predicted      17772   -0.1%
+    cos 16x16, scalar                  measured      71730 predicted      71675   -0.1%
+    cos 32x32                          measured      70983 predicted      71089   +0.1%
+    cos 32x32, scalar                  measured     286475 predicted     286700   +0.1%
+    exp 16x16                          measured       7511 predicted       7693   +2.4%
+    exp 16x16, scalar                  measured      39318 predicted      39256   -0.2%
+    exp 32x32                          measured      29831 predicted      30770   +3.1%
+    exp 32x32, scalar                  measured     156774 predicted     157024   +0.2%
+    log 16x16                          measured      25975 predicted      25948   -0.1%
+    log 16x16, scalar                  measured     107686 predicted     107631   -0.1%
+    log 32x32                          measured     103687 predicted     103793   +0.1%
+    log 32x32, scalar                  measured     430297 predicted     430522   +0.1%
+    sin 16x16                          measured      18151 predicted      18124   -0.1%
+    sin 16x16, scalar                  measured      70624 predicted      70568   -0.1%
+    sin 32x32                          measured      72391 predicted      72497   +0.1%
+    sin 32x32, scalar                  measured     282044 predicted     282272   +0.1%
+    sqrt 16x16                         measured       1219 predicted       1193   -2.1%
+    sqrt 16x16, scalar                 measured       6970 predicted       6910   -0.9%
+    sqrt 32x32                         measured       4675 predicted       4771   +2.1%
+    sqrt 32x32, scalar                 measured      27404 predicted      27640   +0.9%
+    add 16x64                          measured       2628 predicted       2865   +9.0%
+    add 16x64, scalar                  measured      14553 predicted      14061   -3.4%
+    add 32x128                         measured      16452 predicted      17917   +8.9%
+    add 32x128, scalar                 measured      74025 predicted      80642   +8.9%
+    div 16x64                          measured       4968 predicted       4595   -7.5%
+    div 16x64, scalar                  measured      26724 predicted      25800   -3.5%
+    div 32x128                         measured      20694 predicted      20782   +0.4%
+    div 32x128, scalar                 measured     122721 predicted     127599   +4.0%
+    mul 16x64                          measured       2628 predicted       2865   +9.0%
+    mul 16x64, scalar                  measured      14553 predicted      14061   -3.4%
+    mul 32x128                         measured      16452 predicted      17917   +8.9%
+    mul 32x128, scalar                 measured      74025 predicted      80642   +8.9%
+    x*2 16x64                          measured       1862 predicted       2000   +7.4%
+    x*2 16x64, scalar                  measured      11462 predicted       9904  -13.6%
+    x*2 32x128                         measured      11334 predicted      11591   +2.3%
+    x*2 32x128, scalar                 measured      53510 predicted      57188   +6.9%
+    x*x+x 16x64                        measured       4489 predicted       4824   +7.5%
+    x*x+x 16x64, scalar                measured      26031 predicted      23965   -7.9%
+    x*x+x 32x128                       measured      27785 predicted      29467   +6.1%
+    x*x+x 32x128, scalar               measured     127567 predicted     137830   +8.0%
+    x+y+z 16x64                        measured       5256 predicted       5729   +9.0%
+    x+y+z 16x64, scalar                measured      29106 predicted      28121   -3.4%
+    x+y+z 32x128                       measured      32904 predicted      35834   +8.9%
+    x+y+z 32x128, scalar               measured     148050 predicted     161284   +8.9%
+    add 16x64, in RAM                  measured       4676 predicted       5165  +10.5%
+    add 32x128, in RAM                 measured      18500 predicted      20662  +11.7%
+    div 16x64, in RAM                  measured       5735 predicted       5882   +2.6%
+    div 32x128, in RAM                 measured      22741 predicted      23526   +3.5%
+    exp 32x32, in RAM                  measured      30981 predicted      30424   -1.8%
+    add 16x64, scalar, in RAM          measured      20665 predicted      21868   +5.8%
+    softmax over C 16x16               measured      22482 predicted      22178   -1.4%
+    softmax over C 32x32               measured      88280 predicted      84359   -4.4%
+    sum over C 16x64                   measured       1635 predicted       1887  +15.4%
+    sum over C 32x128                  measured       6266 predicted       7368  +17.6%
+    sum over W 16x64                   measured       1193 predicted       1313  +10.1%
+    transpose 32x32                    measured       2793 predicted       2566   -8.1%
+    transpose 64x64                    measured      14729 predicted      13978   -5.1%
+    transpose 32x32, in RAM            measured       4329 predicted       4085   -5.6%
+    head split 16x64, 2 heads          measured      75501 predicted      76962   +1.9%
+    head split 32x128, 4 heads         measured     329197 predicted     328956   -0.1%
+    head split 49x64, 2 heads          measured     257726 predicted     251977   -2.2%
+    linear 9x32 k64                    measured       4760 predicted       4759   +0.0%
+    linear 16x64 k64                   measured      13759 predicted      13753   +0.0%
+    linear 64x64 k64                   measured      56644 predicted      56590   -0.1%
+    linear 16x128 k32                  measured      18139 predicted      18141   +0.0%
+    linear 32x32 k128                  measured      22990 predicted      22998   +0.0%
+    linear 48x80 k32                   measured      33912 predicted      33921   +0.0%
+    linear bf16 9x32 k64               measured       4113 predicted       4291   +4.3%
+    linear bf16 16x64 k64              measured      10249 predicted       9400   -8.3%
+    linear bf16 64x64 k64              measured      27570 predicted      28066   +1.8%
+    linear bf16 32x128 k32             measured      23333 predicted      24068   +3.2%
+    linear bf16 48x48 k48              measured      16015 predicted      15995   -0.1%
+    sdpa bf16 32x32 d32                measured      87679 predicted      81063   -7.5%
+    sdpa bf16 64x64 d64                measured     373849 predicted     374429   +0.2%
+    sdpa bf16 16x48 d32                measured      66192 predicted      69881   +5.6%
+    sdpa bf16 16x16 d32 bk16           measured      25118 predicted      25857   +2.9%
+    sdpa bf16 32x64 d64 bk16           measured     202789 predicted     204131   +0.7%
+    sdpa bf16 64x32 d32                measured     175341 predicted     171095   -2.4%
+    linear 9x32 k64, in RAM            measured       5760 predicted       5757   +0.0%
+    linear 32x32 k64, in RAM           measured      14798 predicted      14793   +0.0%
+    linear bf16 16x256 k64             measured      52499 predicted      52494   +0.0%
+    linear bf16 32x128 k128            measured      95525 predicted      95513   +0.0%
+    linear bf16 49x512 k64             measured     391020 predicted     390990   +0.0%
+    linear bf16 16x256 k64, in RAM     measured      58643 predicted      58649   +0.0%
+    linear bf16 16x64 k64, in RAM      measured      10441 predicted       9654   -7.5%
+    linear bf16 64x64 k64, in RAM      measured      27698 predicted      29082   +5.0%
+    sdpa bf16 32x32 d32, in RAM        measured      88127 predicted      86393   -2.0%
+    sdpa bf16 16x16 d32 bk16, in RAM   measured      25278 predicted      25548   +1.1%
+    sdpa bf16 64x64 d64, in RAM        measured     373849 predicted     374429   +0.2%
+    sdpa bf16 9x29 d64 masked          measured      44625 predicted      45016   +0.9%
+    layer, bare 16x32                  measured     109642 predicted     113133   +3.2%
+    layer, bare 32x64                  measured     533645 predicted     512955   -3.9%
+    depthwise 3x3 8x8x32, in RAM       measured      82740 predicted      71517  -13.6%
+    depthwise 3x3 8x8x32, staged       measured      78002 predicted      65858  -15.6%
+    depthwise 7x7 8x8x32, in RAM       measured     280141 predicted     260856   -6.9%
+    depthwise 7x7 8x8x32, staged       measured     266618 predicted     242936   -8.9%
+    depthwise 3x3 8x8x32, in DTCM      measured      67652 predicted      54846  -18.9%
+    depthwise 7x7 8x8x32, in DTCM      measured     228621 predicted     201802  -11.7%
+    avg pool 3x3 10x10x32, in DTCM     measured      49039 predicted      47528   -3.1%
+    avg pool 3x3 10x10x32, in RAM      measured      55891 predicted      60147   +7.6%
+    avg pool 7x7 8x8x32, in DTCM       measured      93104 predicted      90228   -3.1%
+    avg pool 7x7 8x8x32, in RAM        measured     106996 predicted     123245  +15.2%
+    exp 64x64                          measured     123207 predicted     122522   -0.6%
+    softmax over C 64x64               measured     350040 predicted     328173   -6.2%
+    softmax over W 16x16               measured      54663 predicted      50167   -8.2%
+    layer norm over C 16x64            measured      19796 predicted      30417  +53.7%
+    rms norm over C 16x64              measured      10715 predicted      15966  +49.0%
+    linear 32x96 k48                   measured      32144 predicted      32356   +0.7%
+    sdpa bf16 41x61 d32                measured     241297 predicted     216368  -10.3%
+    layer, bare                        measured     229883 predicted     222084   -3.4%
+    layer, all flags                   measured     260924 predicted     248021   -4.9%
+    layer, pre layer norm, rope        measured     351846 predicted     321918   -8.5%
+    layer, post rms                    measured     300800 predicted     282267   -6.2%
+    layer decomposed, bare             measured    1175220 predicted     866264  -26.3%
+    depthwise 3x3 14x14x32, in RAM     measured     268824 predicted     234234  -12.9%
+    depthwise 3x3 14x14x32, staged     measured     246185 predicted     206258  -16.2%
+    depthwise 7x7 10x10x32, in RAM     measured     476932 predicted     451574   -5.3%
+    depthwise 7x7 10x10x32, staged     measured     440270 predicted     407321   -7.5%
+    depthwise 3x3 28x28x48, in RAM     measured    1707591 predicted    1461959  -14.4%
+    depthwise 3x3 28x28x48, staged     measured    1546442 predicted    1268809  -18.0%
+    view pointwise 3 stages, 16 rows, block 2, looped measured       3983 predicted       3917   -1.7%
+    view pointwise 3 stages, 12 rows, block 1, looped measured       3668 predicted       3943   +7.5%
+    view pointwise 3 stages, 32 rows, block 1, looped measured      11478 predicted      10786   -6.0%
+    view pointwise 2 stages, 32 rows, block 4, looped measured      10326 predicted      11180   +8.3%
+    view pointwise 2 stages, 16 rows, block 2, looped measured       8542 predicted       7834   -8.3%
+    view pointwise 1 stage, 24 rows, block 2, looped measured       6532 predicted       6568   +0.6%
+    view window 1 stage, 3x3, 16 rows, block 2, looped measured      15971 predicted      14663   -8.2%
+    view window 1 stage, 3x3, 24 rows, block 1, looped measured      19491 predicted      20455   +4.9%
+    view window 1 stage, 3x3, 20 rows, block 4, looped measured      30871 predicted      27016  -12.5%
+    view window 1 stage, 3x3, 16 rows, block 2, wide measured      16545 predicted      18134   +9.6%
+    view chain pointwise then 3x3, 16 rows, block 2, proven measured      14380 predicted      13671   -4.9%
+    view chain pointwise then 3x3, 32 rows, block 4, proven measured      30412 predicted      28900   -5.0%
+    view chain 3x3 then pointwise, 16 rows, block 2 measured      15557 predicted      14211   -8.7%
+    view pointwise 3 stages, 20 rows, block 2, wide measured       8147 predicted       7642   -6.2%
+    view window 1 stage, 3x3, 18 rows, block 2, wide measured      27741 predicted      26573   -4.2% |}]
 
 (* The committed rates are this fit: a change of the calibration data shows
    here first. *)
@@ -452,4 +451,4 @@ let%expect_test "predicted where measured elsewhere" =
             (percent ~predicted:p ~measured:m))
     Cases.elsewhere;
   [%expect
-    {| fastvit 49 x 512, 16 x 32: measured 40109063 predicted 19207795 -52.1% |}]
+    {| fastvit 49 x 512, 16 x 32: measured 40109063 predicted 18914781 -52.8% |}]

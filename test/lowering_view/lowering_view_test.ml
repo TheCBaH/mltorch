@@ -500,10 +500,10 @@ let%expect_test "a Region node emits or refuses in every family" =
     js                           emits 20 lines
     c                            emits 37 lines
     wat                          emits 268 lines
-    ssa                          emits 60 lines
-    js:ssa                       emits 73 lines
-    c:ssa                        emits 163 lines
-    wat:ssa                      emits 463 lines
+    ssa                          emits 54 lines
+    js:ssa                       emits 63 lines
+    c:ssa                        emits 148 lines
+    wat:ssa                      emits 407 lines
     == loop
     [loop, 18 lines]
     in t0 f32 [H=3 W=4 C=5]
@@ -521,13 +521,13 @@ let%expect_test "a Region node emits or refuses in every family" =
       mark local
       a0[1] = (1 / sqrt(((a0[0] / 5) + 1.0000000000000001e-05)))
     == ssa
-    [ssa, 60 lines]
+    [ssa, 54 lines]
     buffer b0 in f32 [1, 1, 1, 1, 12, 5]
     buffer b4 in f32 [1, 1, 1, 1, 1, 5]
     buffer b5 out f32 [1, 1, 1, 1, 12, 5]
     entry(%0:effect) {
-      (%1:local, %2:effect) = local.alloc 2 effect %0
-      (%3:index) = const 0:index
+      (%1:index) = const 0:index
+      (%2:index) = const 5:index
     note: numerics: simd_fp32_relaxed
     note: SSA target: neon128
     note: working precision: f64
@@ -632,25 +632,25 @@ let%expect_test "Machine IR: every target and stage" =
   [%expect
     {|
     machine_ir:aarch64/allocated emits 160 lines
-    machine_ir:aarch64/generic   emits 84 lines
+    machine_ir:aarch64/generic   emits 78 lines
     machine_ir:aarch64           emits 139 lines
-    machine_ir:aarch64/scanned   emits 76 lines
-    machine_ir:aarch64/selected  emits 59 lines
+    machine_ir:aarch64/scanned   emits 62 lines
+    machine_ir:aarch64/selected  emits 53 lines
     machine_ir:riscv32/allocated emits 171 lines
-    machine_ir:riscv32/generic   emits 84 lines
+    machine_ir:riscv32/generic   emits 78 lines
     machine_ir:riscv32           emits 141 lines
-    machine_ir:riscv32/scanned   emits 70 lines
-    machine_ir:riscv32/selected  emits 57 lines
+    machine_ir:riscv32/scanned   emits 56 lines
+    machine_ir:riscv32/selected  emits 51 lines
     machine_ir:riscv32_grouped/allocated refused: the reference allocator does not allocate register groups (allocated)
-    machine_ir:riscv32_grouped/generic emits 84 lines
+    machine_ir:riscv32_grouped/generic emits 78 lines
     machine_ir:riscv32_grouped   refused: the reference allocator does not allocate register groups (realized)
-    machine_ir:riscv32_grouped/scanned emits 70 lines
-    machine_ir:riscv32_grouped/selected emits 57 lines
+    machine_ir:riscv32_grouped/scanned emits 56 lines
+    machine_ir:riscv32_grouped/selected emits 51 lines
     machine_ir:allocated         emits 185 lines
-    machine_ir:generic           emits 84 lines
+    machine_ir:generic           emits 78 lines
     machine_ir                   emits 152 lines
-    machine_ir:scanned           emits 92 lines
-    machine_ir:selected          emits 65 lines |}]
+    machine_ir:scanned           emits 81 lines
+    machine_ir:selected          emits 59 lines |}]
 
 let%expect_test "Machine IR: realized x86-64 head and notes; typed refusals" =
   let inv = only (relu ()) in
@@ -705,7 +705,7 @@ let%expect_test "Asm: every target emits, grouped through the scanned stage" =
     {|
     asm:aarch64                  emits 169 lines
     asm:riscv32                  emits 157 lines
-    asm:riscv32_grouped          emits 83 lines
+    asm:riscv32_grouped          emits 69 lines
     asm                          emits 181 lines
     == asm
     [gnu_asm, 181 lines]
@@ -715,7 +715,7 @@ let%expect_test "Asm: every target emits, grouped through the scanned stage" =
     ~.type~kernel,@function
     note: symbols: mir_region_0 (bound, 48 bytes), mir_region_1 (bound, 48 bytes), mir_region_1000000 (bss, 104 bytes), kernel (function)
     note: relocations: 2 (mir_region_0 x1, mir_region_1 x1)
-    note: code: 772 bytes |}]
+    note: code: 779 bytes |}]
 
 let artifact_text inv target =
   match (Lv.of_invocation ~granted:nobody inv (asm target)).A.body with
@@ -764,8 +764,8 @@ let%expect_test "Asm: the text's digest is the manifest's code_digest" =
   Fmt.pr "aarch64 %b %s@." (a = digest K.Target.Aarch64) a;
   [%expect
     {|
-    x86_64  true bd66745f3e059a0420022cc7a6bbc9f6
-    aarch64 true a123b7d45239341c31e749e43fca6d1d |}]
+    x86_64  true e751c386138bc4204e5d2e47a45038bd
+    aarch64 true 38c8fff6ebb08f616a5cef37d15ec96a |}]
 
 (* RV32 has no manifest: the printed text is re-assembled by Rivet's text route
    and must lay out the bytes the typed module does. *)
@@ -901,7 +901,7 @@ let%expect_test "Coral: a pointwise node is estimated and has no kernel" =
     scalar_iteration 12
     load_dtcm 12
     store_dtcm 12
-    estimated cycles: 152
+    estimated cycles: 116
     note: every buffer assumed in dtcm
     == coral:rvv_kernel
     refused: the invocation's plan holds no matrix product
@@ -926,7 +926,7 @@ let%expect_test "Coral: a contraction has a plan and two kernels" =
     load_dtcm 200
     store_dtcm 200
     contract contract.f32.b1.m5.n40.k7.a0_7_1.b0_7_1.c200_40_1.zero.ordered (dtcm dtcm dtcm) x1
-    estimated cycles: 3429
+    estimated cycles: 2800
     note: every buffer assumed in dtcm
     == coral:transfer_plan
     [coral_plan, 2 lines]

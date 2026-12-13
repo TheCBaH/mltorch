@@ -212,38 +212,36 @@ let%expect_test "the graph of a loop and of a branch" =
       (%3:index) = const 0:index
       jump bb1(%3, %1, %0)
     bb1(%4:index, %5:f64, %6:effect):
-      (%7:pred) = index.compare.lt %4, %2
-      branch %7, bb3(), bb2(%5, %6)
-    bb2(%8:f64, %9:effect):
-      (%10:index) = const 0:index
-      (%11:index) = const 0:index
-      (%12:index) = const 0:index
-      (%13:effect) = store.f32_round b1[%12, %12, %12, %11, %10, %12], %8 effect %9
-      return %13
+      (%7:index) = const 1:index
+      (%8:pred) = index.compare.lt %4, %7
+      branch %8, bb3(), bb2()
+    bb2():
+      jump bb4(%5, %6)
     bb3():
-      (%14:index) = const 1:index
-      (%15:pred) = index.compare.lt %4, %14
-      branch %15, bb5(), bb4()
-    bb4():
-      jump bb6(%5, %6)
-    bb5():
-      (%16:index) = const 0:index
-      (%17:index) = const 0:index
-      (%18:f64, %19:effect) = load.f32_to_f64 b0[%17, %17, %17, %16, %4, %17] effect %6
-      (%20:f64) = float.add %5, %18
-      jump bb6(%20, %19)
-    bb6(%21:f64, %22:effect):
-      (%23:index) = const 1:index
-      (%24:index) = index.add_in_domain %4, %23
-      jump bb1(%24, %21, %22) |}]
+      (%9:index) = const 0:index
+      (%10:index) = const 0:index
+      (%11:f64, %12:effect) = load.f32_to_f64 b0[%10, %10, %10, %9, %4, %10] effect %6
+      (%13:f64) = float.add %5, %11
+      jump bb4(%13, %12)
+    bb4(%14:f64, %15:effect):
+      (%16:index) = const 1:index
+      (%17:index) = index.add_in_domain %4, %16
+      (%18:pred) = index.compare.lt %17, %2
+      branch %18, bb1(%17, %14, %15), bb5(%14, %15)
+    bb5(%19:f64, %20:effect):
+      (%21:index) = const 0:index
+      (%22:index) = const 0:index
+      (%23:index) = const 0:index
+      (%24:effect) = store.f32_round b1[%23, %23, %23, %22, %21, %23], %19 effect %20
+      return %24 |}]
 
 (* ---- the verifier rejects each way a graph can be wrong --------------------- *)
 
-let sample =
+let sample_to hi =
   cfg_of
     (build ~buffers:bufs (fun bld ->
          let (B.Cons (x, B.Nil)) =
-           B.for_ bld ~lo:(idx bld 0) ~hi:(idx bld 3)
+           B.for_ bld ~lo:(idx bld 0) ~hi:(idx bld hi)
              ~init:(B.Cons (B.f64 bld 0., B.Nil))
              (fun bld k (B.Cons (acc, B.Nil)) ->
                let c = B.index_compare bld Ssa_op.Compare.Lt k (idx bld 1) in
@@ -255,6 +253,12 @@ let sample =
                  ~else_:(fun _ -> B.Cons (acc, B.Nil)))
          in
          store_at bld 1 (idx bld 0) x))
+
+(* Its bounds prove a trip, so the loop is laid out with its test at the bottom. *)
+let sample = sample_to 3
+
+(* The same loop with no trip proven, so with its test in a header. *)
+let header_sample = sample_to 0
 
 let show name (cfg : Ssa_cfg.t) =
   match Err.payload (Ssa_cfg_verify.check cfg) with
@@ -271,7 +275,7 @@ let map_block cfg ~at f =
 let block cfg i = List.nth cfg.Ssa_cfg.blocks i
 
 (* the blocks as the lowering finishes them: 0 entry, 1 loop header, 2 body,
-   3 branch arm, 4 other arm, 5 join, 6 exit *)
+   3 branch arm, 4 other arm, 5 join, 6 exit, in [header_sample] *)
 let with_terminator cfg ~at terminator =
   map_block cfg ~at (fun b -> { b with Ssa_cfg_block.terminator })
 
@@ -280,6 +284,7 @@ let edge_of = function
   | _ -> invalid_arg "a jump"
 
 let%expect_test "a graph that is not well formed is refused" =
+  let sample = header_sample in
   show "the graph as lowered" sample;
   (* the loop header's back edge drops its carried value *)
   let back = block sample 5 in
@@ -421,13 +426,12 @@ let%expect_test "the copies of an edge leave out effects and self moves" =
     {|
     bb0/0: v4<-v3 v5<-v1
     bb1/0:
-    bb1/1: v16<-v5
-    bb2/0:
-    bb2/1:
-    bb4/0: v14<-v13
-    bb5/0: v14<-v5
-    bb6/0: v4<-v24 v5<-v14
-    critical edges: 0 |}]
+    bb1/1:
+    bb3/0: v14<-v13
+    bb4/0: v14<-v5
+    bb5/0: v4<-v23 v5<-v14
+    bb5/1: v16<-v14
+    critical edges: 1 |}]
 
 let%expect_test "a parallel copy is ordered so every source is read first" =
   let value i =

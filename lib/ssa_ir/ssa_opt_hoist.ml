@@ -130,7 +130,7 @@ let extract t ~in_bounds ~policy ~nonempty ~entry (body : Ssa_region.t) =
   }
 
 (* Each scratch object's slot count and each constant index, by value id: one
-   scan of the program, for the local-read rule's bounds. *)
+   scan of the program, for [cell_in_bounds]. *)
 let locals_and_indices (p : Ssa_program.t) =
   let rec scan acc (r : Ssa_region.t) =
     List.fold_left
@@ -158,17 +158,18 @@ let locals_and_indices (p : Ssa_program.t) =
   in
   scan (Id_map.empty, Id_map.empty) p.Ssa_program.entry
 
+(* A cell whose object is allocated and whose index is a constant inside it. *)
+let cell_in_bounds (slots, indices) ~(local : Ssa_value.t) ~(at : Ssa_value.t) =
+  match
+    ( Id_map.find_opt (local.Ssa_value.id :> int) slots,
+      Id_map.find_opt (at.Ssa_value.id :> int) indices )
+  with
+  | Some n, Some k -> Int64.compare k 0L >= 0 && Int64.compare k n < 0
+  | _ -> false
+
 let pass ~alias (p : Ssa_program.t) =
   let ranges = Ssa_range.analyze p in
-  let slots, indices = locals_and_indices p in
-  let in_bounds ~(local : Ssa_value.t) ~(at : Ssa_value.t) =
-    match
-      ( Id_map.find_opt (local.Ssa_value.id :> int) slots,
-        Id_map.find_opt (at.Ssa_value.id :> int) indices )
-    with
-    | Some n, Some k -> Int64.compare k 0L >= 0 && Int64.compare k n < 0
-    | _ -> false
-  in
+  let in_bounds = cell_in_bounds (locals_and_indices p) in
   let nonempty ~lo ~hi ~step =
     match Ssa_range.trips ranges ~lo ~hi ~step with
     | Ssa_range.At_least_one -> true

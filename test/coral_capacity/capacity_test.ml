@@ -258,10 +258,10 @@ let%expect_test "select: the cheapest candidate that fits" =
   | Error _ -> Fmt.pr "none fit@.");
   [%expect
     {|
-    chose cheap (41.09)
-      cheap 41.09
-      twin 41.09
-      dear 4109.00
+    chose cheap (40.59)
+      cheap 40.59
+      twin 40.59
+      dear 4059.00
     rejected big: code: 8193 bytes needed, 8192 budget |}];
   match Err.payload (select [ List.hd cands ]) with
   | Error (`None_fit [ { Capacity.Admission.name; _ } ]) ->

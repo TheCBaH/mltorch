@@ -345,6 +345,51 @@ let check ?mutation ?offsets_mutation ?narrow_mutation ?cse_mutation plan ~bind
             | [] -> ""
             | d -> " DISAGREE " ^ String.concat "; " d))
 
+(* Where a plan's kernel computes its view addresses, lowered and then after
+   the selectors' generic passes: [addr] instructions in the entry block,
+   elsewhere, and the views they name. *)
+let addresses plan =
+  let place g =
+    String.concat "; "
+      (List.map
+         (fun (f : (Mir_op.t, _) Mir_func.t) ->
+           let entry, other, views =
+             List.fold_left
+               (fun acc (b : (Mir_op.t, _) Mir_block.t) ->
+                 let here =
+                   Mir_id.Block.equal b.Mir_block.id f.Mir_func.entry
+                 in
+                 List.fold_left
+                   (fun (entry, other, views) (i : Mir_op.t Mir_instr.t) ->
+                     match i.Mir_instr.op with
+                     | Mir_op.Addr v ->
+                         if here then (entry + 1, other, v :: views)
+                         else (entry, other + 1, v :: views)
+                     | _ -> (entry, other, views))
+                   acc b.Mir_block.body)
+               (0, 0, []) f.Mir_func.blocks
+           in
+           Fmt.str "%d at entry, %d elsewhere, %d views" entry other
+             (List.length (List.sort_uniq compare views)))
+         (Mir_verify.Generic.program g).Mir_program.funcs)
+  in
+  match Err.payload (Ssa_lower.Ssa_lower_plan.lower plan) with
+  | Error e -> Fmt.str "refused: %a" Ssa_lower.Ssa_lower_plan.pp_error e
+  | Ok p -> (
+      let resolved = Ssa_plan.resolve ~numerics:Ssa_numerics.Reference_f64 p in
+      match
+        Err.payload
+          (Mir_lower.program
+             ~planning:(Some (Mir_lower.summary resolved))
+             resolved.Ssa_plan.program)
+      with
+      | Error r -> Fmt.str "refused: %a" Mir_lower.Refusal.pp r
+      | Ok lowered ->
+          let g = lowered.Mir_lower.program in
+          Fmt.str "lowered %s; merged %s" (place g)
+            (place
+               (Mir_cse.program (Mir_narrow.program (Mir_offsets.program g)))))
+
 (* Generic vector operations in a lowered program. *)
 let vector_ops (lowered : Mir_lower.result) =
   List.fold_left

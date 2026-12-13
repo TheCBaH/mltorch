@@ -343,9 +343,9 @@ let%expect_test "groups of eight under qemu" =
     vlen 128, rms norm 2x160 (1 invocations): bitwise
     vlen 128, rms norm 1x67 (1 invocations): bitwise
     vlen 128, rms norm 1x33 (1 invocations): bitwise
-    vlen 128, tanh gelu mul 2x160: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
-    vlen 128, tanh gelu mul 1x67: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
-    vlen 128, tanh gelu mul 1x33: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+    vlen 128, tanh gelu mul 2x160: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+    vlen 128, tanh gelu mul 1x67: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+    vlen 128, tanh gelu mul 1x33: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     vlen 1024, relu then add over C=32 (2 invocations): bitwise
     vlen 1024, softmax over H, W=32 (1 invocations): bitwise
     vlen 1024, layer_norm over H, W=32 (1 invocations): bitwise
@@ -356,6 +356,6 @@ let%expect_test "groups of eight under qemu" =
     vlen 1024, rms norm 2x160 (1 invocations): bitwise
     vlen 1024, rms norm 1x67 (1 invocations): bitwise
     vlen 1024, rms norm 1x33 (1 invocations): bitwise
-    vlen 1024, tanh gelu mul 2x160: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
-    vlen 1024, tanh gelu mul 1x67: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
-    vlen 1024, tanh gelu mul 1x33: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot |}]
+    vlen 1024, tanh gelu mul 2x160: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+    vlen 1024, tanh gelu mul 1x67: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+    vlen 1024, tanh gelu mul 1x33: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot |}]

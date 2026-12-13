@@ -259,7 +259,7 @@ let%expect_test "x86-64 selection mutations are detected" =
     commuted subtraction: ok DISAGREE generic vs x86_64: output t1[0]: -2:i64 vs 2:i64; structured vs x86_64: output t1[0]: -2:i64 vs 2:i64
     contraction: ok DISAGREE generic vs x86_64: output t1[0]: 0x0p+0:f32 vs -0x1p-54:f32; structured vs x86_64: output t1[0]: 0x0p+0:f32 vs -0x1p-54:f32
     missing failure word: defect(uninitialized) DISAGREE generic vs x86_64: inconclusive: failure(coord_out_of_range(t0, W)) vs defect(uninitialized); structured vs x86_64: inconclusive: failure(coord_out_of_range(t0, W)) vs defect(uninitialized)
-    pruned live: refused: selection defect: selected fn0 bb1: %6 is never defined |}]
+    pruned live: refused: selection defect: selected fn0 bb1: %5 is never defined |}]
 
 let%expect_test "allocation and frame mutations on x86-64" =
   let mm = matmul_kernel ~m:5 ~k:3 ~n:3
@@ -277,6 +277,6 @@ let%expect_test "allocation and frame mutations on x86-64" =
        ~frame_mutation:Machine_alloc.Mir_frame.Mutation.Misalign mm ~bind);
   [%expect
     {|
-    two-address tie broken: rejected: physical verifier: allocated fn0 bb6 i94: target constraint: a tied result not in its use's register
+    two-address tie broken: rejected: physical verifier: allocated fn0 bb4 i93: target constraint: a tied result not in its use's register
     cycle scratch: rejected: checker: fn0 bb5: [slot13:8] does not hold %13
     misaligned frame: rejected: physical verifier: allocated fn0: target constraint: a frame size that breaks stack alignment |}]

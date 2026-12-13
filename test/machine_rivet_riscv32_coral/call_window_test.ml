@@ -91,6 +91,6 @@ let%expect_test "op and helper windows on the RTL core" =
     mlt_contract_d52f7fa0572e6983                  1       2964       2964      1485      1485
     residual_add_2x160_m8 (1 invocations): bitwise
      call  function                                      start        end    cycles      self   instrs     self
-        1  kernel                                         1462       1809       347       347      138      138
+        1  kernel                                         1462       1809       347       347      132      132
     function                                   calls     cycles       self    instrs      self
-    kernel                                         1        347        347       138       138 |}]
+    kernel                                         1        347        347       132       132 |}]

@@ -85,63 +85,63 @@ let%expect_test "forms of the vector fixtures" =
   [%expect
     {|
     relu then add over C=32, scalar:
-      instructions 117, configurations 0, spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
+      instructions 100, configurations 0, spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
       vector none
     relu then add over C=32, zve32f128:
-      instructions 165, configurations 2, spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
+      instructions 153, configurations 2, spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
       vector vfadd.vv 8, vfmerge.vfm 4, vle32.v 20, vmflt.vf 4, vse32.v 12
     softmax over H, W=32, scalar:
-      instructions 295, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
+      instructions 283, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
       vector none
     softmax over H, W=32, zve32f128:
-      instructions 295, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
+      instructions 283, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
       vector none
     layer_norm over H, W=32, scalar:
-      instructions 139, configurations 0, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
+      instructions 126, configurations 0, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
       vector none
     layer_norm over H, W=32, zve32f128:
-      instructions 139, configurations 0, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
+      instructions 126, configurations 0, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
       vector none
     conv, batch norm, relu to C=32, scalar:
-      instructions 310, configurations 0, spills 2, reloads 2, remats 6, frame 192 bytes, helper calls 0
+      instructions 285, configurations 0, spills 4, reloads 8, remats 9, frame 208 bytes, helper calls 0
       vector none
     conv, batch norm, relu to C=32, zve32f128:
-      instructions 781, configurations 26, spills 13, reloads 13, remats 8, frame 224 bytes, helper calls 0
-      vector vfadd.vf 4, vfadd.vv 52, vfmerge.vfm 4, vfmul.vf 12, vfmul.vv 8, vfmv.v.f 4, vfrdiv.vf 4, vfsqrt.v 4, vfsub.vv 4, vle32.v 32, vlse32.v 12, vmflt.vf 4, vmv.v.v 84, vse32.v 20 |}]
+      instructions 675, configurations 21, spills 9, reloads 16, remats 15, frame 208 bytes, helper calls 0
+      vector vfadd.vf 4, vfadd.vv 52, vfmerge.vfm 4, vfmul.vf 12, vfmul.vv 8, vfmv.v.f 4, vfrdiv.vf 4, vfsqrt.v 4, vfsub.vv 4, vle32.v 32, vlse32.v 12, vmflt.vf 4, vmv.v.v 36, vse32.v 20 |}]
 
 let%expect_test "forms of the matrix products" =
   show T.contraction_fixtures;
   [%expect
     {|
     linear 9x32 k64, scalar:
-      instructions 81, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
+      instructions 70, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
       vector none
     linear 9x32 k64, zve32f128:
-      instructions 230, configurations 7, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
+      instructions 209, configurations 7, spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
       vector vfadd.vv 24, vfmul.vf 12, vfmv.v.f 4, vlse32.v 8, vmv.v.v 12, vse32.v 12
     linear 9x32 k64 bias, scalar:
-      instructions 90, configurations 0, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
+      instructions 81, configurations 0, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
       vector none
     linear 9x32 k64 bias, zve32f128:
-      instructions 255, configurations 7, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
+      instructions 232, configurations 7, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
       vector vfadd.vv 24, vfmul.vf 12, vfmv.v.f 4, vle32.v 8, vlse32.v 8, vmv.v.v 12, vse32.v 12
     linear 7x29 k63 bias, scalar:
-      instructions 133, configurations 0, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
+      instructions 116, configurations 0, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
       vector none
     linear 7x29 k63 bias, zve32f128:
-      instructions 218, configurations 5, spills 0, reloads 0, remats 0, frame 96 bytes, helper calls 0
+      instructions 201, configurations 5, spills 0, reloads 0, remats 0, frame 96 bytes, helper calls 0
       vector vfadd.vv 8, vfmul.vf 4, vfmul.vv 4, vfmv.f.s 4, vfmv.s.f 4, vfmv.v.f 4, vfredosum.vs 4, vle32.v 12, vlse32.v 4, vmv.v.v 4, vse32.v 4
     bmm 1x9x32 k64, scalar:
-      instructions 77, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
+      instructions 66, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
       vector none
     bmm 1x9x32 k64, zve32f128:
-      instructions 201, configurations 7, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
+      instructions 183, configurations 7, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
       vector vfadd.vv 12, vfmul.vf 12, vfmv.v.f 4, vle32.v 8, vmv.v.v 12, vse32.v 12
     bmm 3x7x29 k63, scalar:
-      instructions 138, configurations 0, spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
+      instructions 116, configurations 0, spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
       vector none
     bmm 3x7x29 k63, zve32f128:
-      instructions 215, configurations 5, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
+      instructions 196, configurations 5, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
       vector vfadd.vv 4, vfmul.vf 4, vfmul.vv 4, vfmv.f.s 4, vfmv.s.f 4, vfmv.v.f 4, vfredosum.vs 4, vle32.v 8, vlse32.v 4, vmv.v.v 4, vse32.v 4 |}]
 
 (* The fused vector multiply-add under each binary32 policy, on the Zve32f
@@ -196,31 +196,31 @@ let%expect_test "forms with register groups" =
   [%expect
     {|
     relu then add over C=32:
-      instructions 86, configurations 2 (m4 2), spills 0, reloads 0, remats 0, frame 16 bytes, helper calls 0
+      instructions 75, configurations 2 (m4 2), spills 0, reloads 0, remats 0, frame 16 bytes, helper calls 0
       vector vfadd.vv 2, vfmerge.vfm 1, vle32.v 5, vmflt.vf 1, vse32.v 3
     softmax over H, W=32:
-      instructions 295, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
+      instructions 283, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
       vector none
     layer_norm over H, W=32:
-      instructions 139, configurations 0, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
+      instructions 126, configurations 0, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
       vector none
     conv, batch norm, relu to C=32:
-      instructions 494, configurations 16 (m4 16), spills 18, reloads 18, remats 7, frame 288 bytes, helper calls 0
-      vector vfadd.vf 1, vfadd.vv 13, vfmerge.vfm 1, vfmul.vf 3, vfmul.vv 2, vfmv.v.f 1, vfrdiv.vf 1, vfsqrt.v 1, vfsub.vv 1, vle32.v 14, vlse32.v 3, vmflt.vf 1, vmv4r.v 15, vse32.v 11
+      instructions 468, configurations 21 (m4 21), spills 11, reloads 19, remats 15, frame 288 bytes, helper calls 0
+      vector vfadd.vf 1, vfadd.vv 13, vfmerge.vfm 1, vfmul.vf 3, vfmul.vv 2, vfmv.v.f 1, vfrdiv.vf 1, vfsqrt.v 1, vfsub.vv 1, vle32.v 14, vlse32.v 3, vmflt.vf 1, vmv4r.v 14, vse32.v 9
     linear 9x32 k64:
-      instructions 130, configurations 5 (m4 5), spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
+      instructions 114, configurations 5 (m4 5), spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
       vector vfadd.vv 6, vfmul.vf 3, vfmv.v.f 1, vlse32.v 2, vmv4r.v 3, vse32.v 3
     linear 9x32 k64 bias:
-      instructions 150, configurations 5 (m4 5), spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
+      instructions 125, configurations 5 (m4 5), spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
       vector vfadd.vv 6, vfmul.vf 3, vfmv.v.f 1, vle32.v 2, vlse32.v 2, vmv4r.v 3, vse32.v 3
     linear 7x29 k63 bias:
-      instructions 145, configurations 4 (m4 4), spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
+      instructions 124, configurations 4 (m4 4), spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
       vector vfadd.vv 2, vfmul.vf 1, vfmul.vv 1, vfmv.f.s 1, vfmv.s.f 1, vfmv.v.f 1, vfredosum.vs 1, vle32.v 3, vlse32.v 1, vmv4r.v 1, vse32.v 1
     bmm 1x9x32 k64:
-      instructions 127, configurations 5 (m4 5), spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
+      instructions 109, configurations 5 (m4 5), spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
       vector vfadd.vv 3, vfmul.vf 3, vfmv.v.f 1, vle32.v 2, vmv4r.v 3, vse32.v 3
     bmm 3x7x29 k63:
-      instructions 150, configurations 4 (m4 4), spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
+      instructions 130, configurations 4 (m4 4), spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
       vector vfadd.vv 1, vfmul.vf 1, vfmul.vv 1, vfmv.f.s 1, vfmv.s.f 1, vfmv.v.f 1, vfredosum.vs 1, vle32.v 2, vlse32.v 1, vmv4r.v 1, vse32.v 1 |}]
 
 (* Where a block's items get a configuration: before the first that needs

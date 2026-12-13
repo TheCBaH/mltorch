@@ -238,4 +238,4 @@ let%expect_test "selection mutations are detected" =
     contraction: ok DISAGREE generic vs aarch64: output t1[0]: 0x0p+0:f32 vs -0x1p-54:f32; structured vs aarch64: output t1[0]: 0x0p+0:f32 vs -0x1p-54:f32
     lost NaN branch: ok DISAGREE generic vs aarch64: output t1[1]: 0x0p+0:f32 vs 0x1p+0:f32; structured vs aarch64: output t1[1]: 0x0p+0:f32 vs 0x1p+0:f32
     missing failure word: defect(uninitialized) DISAGREE generic vs aarch64: inconclusive: failure(coord_out_of_range(t0, W)) vs defect(uninitialized); structured vs aarch64: inconclusive: failure(coord_out_of_range(t0, W)) vs defect(uninitialized)
-    pruned live: refused: selection defect: selected fn0 bb1: %6 is never defined |}]
+    pruned live: refused: selection defect: selected fn0 bb1: %5 is never defined |}]

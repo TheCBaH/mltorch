@@ -149,7 +149,26 @@ let%expect_test "a narrowed constant one larger is detected" =
 let%expect_test "merged constants of different values are detected" =
   matmul ~cse_mutation:Machine_ir.Mir_cse.Mutation.Ignored_constant (5, 7, 3);
   [%expect
-    {| 5x7x3: ok [reference: agree] DISAGREE structured vs merged: output t2[0]: -0x1.fc2c3ep+2:f32 vs 0x1.93089ap+3:f32 |}]
+    {| 5x7x3: ok [reference: agree] DISAGREE structured vs merged: inconclusive: success vs defect(bad_access) |}]
+
+(* ... and each view's address computed once, at the entry: every function
+   keeps one [addr] a view, wherever its loops read it. *)
+let%expect_test "addresses are computed once, at the entry" =
+  Fmt.pr "matmul: %s@."
+    (Mir_source.addresses (Fusion_plan.default (matmul_kernel ~m:5 ~k:7 ~n:3)));
+  Fmt.pr "centered rows: %s@."
+    (Mir_source.addresses
+       (Fusion_plan.default
+          (Loop_programs.region_kernel_of Loop_programs.centered_program)));
+  [%expect
+    {|
+    matmul: lowered 0 at entry, 3 elsewhere, 3 views; merged 3 at entry, 0 elsewhere, 3 views
+    centered rows: lowered 0 at entry, 3 elsewhere, 2 views; merged 2 at entry, 0 elsewhere, 2 views |}]
+
+let%expect_test "merged addresses of different views are detected" =
+  matmul ~cse_mutation:Machine_ir.Mir_cse.Mutation.Ignored_view (5, 7, 3);
+  [%expect
+    {| 5x7x3: ok [reference: agree] DISAGREE structured vs merged: inconclusive: success vs defect(bad_access) |}]
 
 let%expect_test "lowering mutations are detected" =
   let zeros = data_bind [| 0.; 0.; 0.; 0. |] in

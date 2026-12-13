@@ -159,14 +159,14 @@ let%expect_test "native bfloat16 conversions under qemu" =
       vlen 128 (1 invocations): bitwise
       vlen 1024 (1 invocations): bitwise
     m8, none, residual add bf16->bf16 2x160: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     m8, none, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     m8, none, residual add bf16->bf16 1x33: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     m8, narrow_v, residual add bf16->bf16 2x160: [narrow_v] rv32imf_zve32f_zvfbfwma-ilp32f
       vlen 128 (1 invocations): bitwise
       vlen 1024 (1 invocations): bitwise
@@ -186,14 +186,14 @@ let%expect_test "native bfloat16 conversions under qemu" =
       vlen 128 (1 invocations): bitwise
       vlen 1024 (1 invocations): bitwise
     m8, widen_v, residual add bf16->bf16 2x160: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     m8, widen_v, residual add bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     m8, widen_v, residual add bf16->bf16 1x33: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     m8, narrow_v, widen_v, residual add bf16->bf16 2x160: [narrow_v, widen_v] rv32imf_zve32f_zvfbfwma-ilp32f
       vlen 128 (1 invocations): bitwise
       vlen 1024 (1 invocations): bitwise
@@ -337,11 +337,11 @@ let%expect_test "every bfloat16 fixture under groups of eight" =
       vlen 128 (1 invocations): bitwise
       vlen 1024 (1 invocations): bitwise
     tanh gelu mul bf16->bf16 2x160: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb4: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     tanh gelu mul bf16->bf16 1x67: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb6: target constraint: an undeclared slot
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
     tanh gelu mul bf16->bf16 1x33: refused
-      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot
-      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb7: target constraint: an undeclared slot |}]
+      vlen 128: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot
+      vlen 1024: refused: invocation 0 (n0): publish: physical verifier: allocated fn0 bb2: target constraint: an undeclared slot |}]

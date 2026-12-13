@@ -77,8 +77,8 @@ let%expect_test "GNU assembles what Rivet encodes" =
   [%expect
     {|
     agree (2 segments, 365 bytes, 4 symbols)
-    agree (2 segments, 4190 bytes, 4 symbols)
-    agree (2 segments, 894 bytes, 5 symbols) |}]
+    agree (2 segments, 4204 bytes, 4 symbols)
+    agree (2 segments, 902 bytes, 5 symbols) |}]
 
 (* A difference between the two is seen: GNU is handed source with one
    instruction changed. *)
@@ -106,9 +106,9 @@ let%expect_test "a tampered GNU source disagrees" =
     ~bind:(data_bind [| 7.; -0.; 1e-40; 3.4e38 |]);
   [%expect
     {|
-    .text+259: rivet 5c, gnu 58
-    .text+129: rivet c3, gnu 90
-    reparsed .text+259: typed 5c, text 58 |}]
+    .text+221: rivet 5c, gnu 58
+    .text+331: rivet c3, gnu 90
+    reparsed .text+221: typed 5c, text 58 |}]
 
 (* System V around the kernel: the callee-saved registers, MXCSR and the stack
    pointer come back as they went in, whichever way the kernel exits; its
@@ -205,7 +205,7 @@ let%expect_test "call-frame information" =
   [%expect
     {|
     ok (1 functions, 70 instructions); ok (2 functions, 81 instructions)
-    ok (1 functions, 670 instructions); ok (2 functions, 681 instructions)
+    ok (1 functions, 672 instructions); ok (2 functions, 683 instructions)
     ok (1 functions, 143 instructions); ok (2 functions, 154 instructions)
     ok (1 functions, 72 instructions); ok (2 functions, 83 instructions) |}]
 

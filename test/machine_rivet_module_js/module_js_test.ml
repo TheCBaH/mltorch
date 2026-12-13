@@ -88,14 +88,14 @@ let%expect_test "x86-64 typed module and manifest" =
             man.Machine_rivet_x86_64_module.Rivet_x64_manifest.code_digest));
   [%expect
     {|
-    110 lines, md5 ed66ea5c12db7a63158923d557e43550
+    110 lines, md5 6e4e9a44368a5081787dad5831162cc0
       <TAB>.section<TAB>.text,"ax",@progbits
       <TAB>.balign<TAB>16
       <TAB>.globl<TAB>kernel
       <TAB>.type<TAB>kernel,@function
       kernel:
       <TAB>.cfi_startproc
-    code_digest ed66ea5c12db7a63158923d557e43550 |}]
+    code_digest 6e4e9a44368a5081787dad5831162cc0 |}]
 
 let%expect_test "AArch64 typed module and manifest" =
   let open Machine_target_aarch64 in
@@ -141,14 +141,14 @@ let%expect_test "AArch64 typed module and manifest" =
             man.Machine_rivet_aarch64_module.Rivet_a64_manifest.code_digest));
   [%expect
     {|
-    118 lines, md5 548fbdd5e9297e022a8528396e0f2b1c
+    118 lines, md5 157b1c31f83322fcabd4aa240123e664
       <TAB>.section<TAB>.text,"ax",%progbits
       <TAB>.balign<TAB>4
       <TAB>.globl<TAB>kernel
       <TAB>.type<TAB>kernel,%function
       kernel:
       <TAB>.cfi_startproc
-    code_digest 548fbdd5e9297e022a8528396e0f2b1c |}]
+    code_digest 157b1c31f83322fcabd4aa240123e664 |}]
 
 let%expect_test "RV32 typed module" =
   let open Machine_target_riscv32 in
@@ -189,7 +189,7 @@ let%expect_test "RV32 typed module" =
       ));
   [%expect
     {|
-    81 lines, md5 292627d1148d071d5157aa27f39174e3
+    81 lines, md5 ded07ff9ecc0fdfccc9759c12fda3c1f
       <TAB>.section<TAB>.text,"ax",@progbits
       <TAB>.balign<TAB>4
       <TAB>.globl<TAB>kernel

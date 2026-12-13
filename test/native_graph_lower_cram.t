@@ -95,7 +95,7 @@ GNU assembly (the head, then the notes).
   ~.section~.text,"ax",@progbits
   ~.balign~4
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact asm | grep "^note: code"
-  note: code: 522 bytes
+  note: code: 533 bytes
 
 Coral: the estimate of the default, and its kernels. Node n0 is a convolution
 the plan keeps as loops, so it has a count and no kernel; n424 is a matrix
@@ -103,7 +103,7 @@ product with a bias, which has a transfer plan and an RVV kernel adding the
 bias as its epilogue; the Zvt kernel refuses one (tabs shown as ~).
 
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact coral | tail -2
-  estimated cycles: 1900416
+  estimated cycles: 1455907
   note: every buffer assumed in dtcm
 
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact coral:rvv_kernel
@@ -112,7 +112,7 @@ bias as its epilogue; the Zvt kernel refuses one (tabs shown as ~).
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral | tail -3
   contract contract.f32.b1.m3136.n16.k48.a0_48_1.b0_48_1.c50176_16_1.zero.ordered.ecol0_1 (dtcm dtcm dtcm) x1
-  estimated cycles: 374629
+  estimated cycles: 366992
   note: every buffer assumed in dtcm
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:transfer_plan

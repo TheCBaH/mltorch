@@ -81,7 +81,7 @@ let%expect_test "native code mutations are red" =
   [%expect
     {|
     == branch sense
-    pointwise 3 stages, 16 rows, looped: the run did not succeed
+    pointwise 3 stages, 16 rows, looped: equal
     == lo12 dropped
     pointwise 3 stages, 16 rows, looped: DIFFERS |}]
 

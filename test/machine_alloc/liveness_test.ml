@@ -106,9 +106,9 @@ let%expect_test "liveness sets equal the path definition" =
     cases;
   [%expect
     {|
-    11 blocks, 42 values, 462 checks, 0 wrong
-    17 blocks, 151 values, 2567 checks, 0 wrong
-    8 blocks, 40 values, 320 checks, 0 wrong |}]
+    8 blocks, 42 values, 336 checks, 0 wrong
+    16 blocks, 151 values, 2416 checks, 0 wrong
+    6 blocks, 38 values, 228 checks, 0 wrong |}]
 
 let%expect_test "intervals of a loop, with holes" =
   match
@@ -135,21 +135,19 @@ let%expect_test "intervals of a loop, with holes" =
         (L.intervals f);
       [%expect
         {|
-        %18:f64 7,14 uses 13
-        %19:f64 11,14 uses 13
-        %3:f64 14,18 78,81 uses 17,80
-        %2:i32 14,18 78,83 uses 16,82
-        %4:f64 14,18 78,84 uses 17,80,83
-        %6:f64 18,31 uses 30
-        %7:f64 18,37 uses 36
-        %45:f64 43,50 uses 49
-        %46:f64 47,50 uses 49
-        %9:i32 50,54 74,77 uses 52,76
-        %10:f64 50,54 74,78 uses 53,77
-        %11:f64 50,54 74,78 uses 53,77
-        %13:f64 54,63 uses 62
-        %14:f64 54,69 uses 68
-        %77:f64 81,84 uses 83 |}]
+        %16:f64 11,18 uses 17
+        %17:f64 15,18 uses 17
+        %3:f64 18,21 uses 20
+        %4:f64 18,26 uses 20,25
+        %20:f64 21,26 uses 25
+        %6:f64 26,35 uses 34
+        %7:f64 26,41 uses 40
+        %49:f64 47,54 uses 53
+        %50:f64 51,54 uses 53
+        %10:f64 54,60 uses 59
+        %11:f64 54,60 uses 59
+        %13:f64 60,65 uses 64
+        %14:f64 60,71 uses 70 |}]
 
 (* Soundness: every use position and every block start a value is live into
    lies in one of its ranges. Coverage where a value is dead is imprecision,
@@ -198,4 +196,4 @@ let%expect_test "intervals cover the sets" =
         spans)
     (L.intervals f);
   Fmt.pr "%d checks: %d unsound, %d imprecise@." !checks !unsound !imprecise;
-  [%expect {| 516 checks: 0 unsound, 3 imprecise |}]
+  [%expect {| 389 checks: 0 unsound, 0 imprecise |}]

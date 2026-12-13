@@ -77,6 +77,16 @@ let lt b iv hi =
   pure b (Ssa_type.Scalar Ssa_type.Pred)
     (Ssa_op.Index_compare (Ssa_op.Compare.Lt, iv, hi))
 
+(* Whether the bounds prove at least one trip: such a loop is laid out with
+   its test at the bottom (entry jumps into the body, whose last block
+   branches back or out), one taken branch an iteration instead of two; a loop
+   that may run no trip keeps its test in a header. On Coral's RTL core the
+   second branch alone kept the vector unit from overlapping iterations. *)
+let runs b ~lo ~hi =
+  match (Ssa_range.range b.ranges lo, Ssa_range.range b.ranges hi) with
+  | Ssa_range.Range l, Ssa_range.Range h -> Int64.compare l.hi h.lo < 0
+  | (Ssa_range.Empty | Ssa_range.Range _), _ -> false
+
 let rec stmts b (ss : Ssa_region.t Ssa_stmt.t list) = List.iter (stmt b) ss
 
 and stmt b (s : Ssa_region.t Ssa_stmt.t) =
@@ -98,22 +108,41 @@ and structured b : Ssa_region.t Ssa_stmt.t -> unit = function
         | iv :: carried -> (iv, carried)
         | [] -> invalid_arg "Ssa_cfg_lower: a loop without an induction value"
       in
-      let header = fresh_block b
-      and body_id = fresh_block b
-      and exit = fresh_block b in
-      finish b
-        (Ssa_cfg_terminator.Jump (edge header (lo :: inits)))
-        ~next:header ~params:(iv :: carried);
-      let cond = lt b iv hi in
-      finish b
-        (Ssa_cfg_terminator.Branch
-           { cond; then_ = edge body_id []; else_ = edge exit carried })
-        ~next:body_id ~params:[];
-      stmts b body.Ssa_region.body;
-      let next = next_index b ~iv ~step in
-      finish b
-        (Ssa_cfg_terminator.Jump (edge header (next :: body.Ssa_region.yields)))
-        ~next:exit ~params:results
+      if runs b ~lo ~hi then (
+        let body_id = fresh_block b and exit = fresh_block b in
+        finish b
+          (Ssa_cfg_terminator.Jump (edge body_id (lo :: inits)))
+          ~next:body_id ~params:(iv :: carried);
+        stmts b body.Ssa_region.body;
+        let next = next_index b ~iv ~step in
+        let cond = lt b next hi in
+        let yields = body.Ssa_region.yields in
+        finish b
+          (Ssa_cfg_terminator.Branch
+             {
+               cond;
+               then_ = edge body_id (next :: yields);
+               else_ = edge exit yields;
+             })
+          ~next:exit ~params:results)
+      else
+        let header = fresh_block b
+        and body_id = fresh_block b
+        and exit = fresh_block b in
+        finish b
+          (Ssa_cfg_terminator.Jump (edge header (lo :: inits)))
+          ~next:header ~params:(iv :: carried);
+        let cond = lt b iv hi in
+        finish b
+          (Ssa_cfg_terminator.Branch
+             { cond; then_ = edge body_id []; else_ = edge exit carried })
+          ~next:body_id ~params:[];
+        stmts b body.Ssa_region.body;
+        let next = next_index b ~iv ~step in
+        finish b
+          (Ssa_cfg_terminator.Jump
+             (edge header (next :: body.Ssa_region.yields)))
+          ~next:exit ~params:results
   | Ssa_stmt.If { cond; results; then_; else_ } ->
       let then_id = fresh_block b
       and else_id = fresh_block b
@@ -136,23 +165,33 @@ and structured b : Ssa_region.t Ssa_stmt.t -> unit = function
         | [ iv; e ] -> (iv, e)
         | _ -> invalid_arg "Ssa_cfg_lower: an ordered sum's parameters"
       in
-      let acc = fresh_value b seed.Ssa_value.ty
-      and enter = fresh_value b Ssa_type.Effect in
-      let header = fresh_block b
-      and body_id = fresh_block b
-      and exit = fresh_block b in
-      finish b
-        (Ssa_cfg_terminator.Jump (edge header [ lo; seed; token ]))
-        ~next:header ~params:[ iv; acc; enter ];
-      let cond = lt b iv hi in
-      finish b
-        (Ssa_cfg_terminator.Branch
-           {
-             cond;
-             then_ = edge body_id [ enter ];
-             else_ = edge exit [ acc; enter ];
-           })
-        ~next:body_id ~params:[ body_effect ];
+      let acc = fresh_value b seed.Ssa_value.ty in
+      let rotated = runs b ~lo ~hi in
+      let back, exit =
+        if rotated then (
+          let body_id = fresh_block b and exit = fresh_block b in
+          finish b
+            (Ssa_cfg_terminator.Jump (edge body_id [ lo; seed; token ]))
+            ~next:body_id ~params:[ iv; acc; body_effect ];
+          (body_id, exit))
+        else
+          let enter = fresh_value b Ssa_type.Effect in
+          let header = fresh_block b and body_id = fresh_block b in
+          let exit = fresh_block b in
+          finish b
+            (Ssa_cfg_terminator.Jump (edge header [ lo; seed; token ]))
+            ~next:header ~params:[ iv; acc; enter ];
+          let cond = lt b iv hi in
+          finish b
+            (Ssa_cfg_terminator.Branch
+               {
+                 cond;
+                 then_ = edge body_id [ enter ];
+                 else_ = edge exit [ acc; enter ];
+               })
+            ~next:body_id ~params:[ body_effect ];
+          (header, exit)
+      in
       stmts b body.Ssa_region.body;
       let term, effect_out =
         match body.Ssa_region.yields with
@@ -190,9 +229,20 @@ and structured b : Ssa_region.t Ssa_stmt.t -> unit = function
             pure b seed.Ssa_value.ty add
       in
       let next = next_index b ~iv ~step:1L in
-      finish b
-        (Ssa_cfg_terminator.Jump (edge header [ next; sum; effect_out ]))
-        ~next:exit ~params:results
+      if rotated then
+        let cond = lt b next hi in
+        finish b
+          (Ssa_cfg_terminator.Branch
+             {
+               cond;
+               then_ = edge back [ next; sum; effect_out ];
+               else_ = edge exit [ sum; effect_out ];
+             })
+          ~next:exit ~params:results
+      else
+        finish b
+          (Ssa_cfg_terminator.Jump (edge back [ next; sum; effect_out ]))
+          ~next:exit ~params:results
 
 let program ?(accumulate = Accumulate.Add) (p : Ssa_program.t) =
   let entry = p.Ssa_program.entry in
