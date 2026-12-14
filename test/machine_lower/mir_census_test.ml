@@ -126,6 +126,9 @@ let representatives =
       Ssa_op.Vec_iota { base = ix; step = 1L; lanes };
       Ssa_op.Vec_load
         { buffer = buf; at; steps; decode = Ssa_op.Decode.F32_to_f64; lanes };
+      Ssa_op.Vec_local_read
+        { local = l; at = ix; cell = Ssa_op.Cell.F32; lanes };
+      Ssa_op.Vec_local_write { local = l; at = ix; value = f; lanes };
       Ssa_op.Vec_splat { element = f; lanes };
       Ssa_op.Vec_store
         {
@@ -144,7 +147,7 @@ let%expect_test "every SSA operation name has a representative" =
   let covered = List.sort_uniq compare (List.map Ssa_op.name representatives) in
   Fmt.pr "%d distinct operations, %d rows@." (List.length covered)
     (List.length representatives);
-  [%expect {| 68 distinct operations, 99 rows |}]
+  [%expect {| 70 distinct operations, 101 rows |}]
 
 let%expect_test "support matrix" =
   List.iter
@@ -323,6 +326,11 @@ let%expect_test "support matrix" =
     vec.iota               M11   primitive    -      lane constants + splat add
     vec.load               M11   primitive    reads  contiguous/broadcast/strided lanes
         a lane outside the buffer (proof) -> defect (invariant)
+    vec.local_read         M11   primitive    local  strided lanes, one eight-byte slot apart
+        a lane outside its object (proof) -> defect (invariant)
+        a cell never written -> defect (invariant)
+    vec.local_write        M11   primitive    local  strided lanes in order, one eight-byte slot apart
+        a lane outside its object (proof) -> defect (invariant)
     vec.splat              M11   primitive    -      splat
     vec.store              M11   primitive    writes lanes in order
         a lane outside the buffer (proof) -> defect (invariant) |}]

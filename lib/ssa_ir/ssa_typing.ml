@@ -237,6 +237,30 @@ let rec result_types : Ssa_op.t -> (Ssa_type.t list, error) result = function
       | Ssa_op.Decode.I32_to_f64 | Ssa_op.Decode.I64_to_f64
       | Ssa_op.Decode.I8_dequant ->
           Ok [ Ssa_type.Vec (Ssa_type.F64, lanes) ])
+  | Ssa_op.Vec_local_read { local; at; cell; lanes } ->
+      let* () = lanes_valid lanes in
+      let* () = expect (Position.of_int 0) Ssa_type.Local local in
+      let* () = expect (Position.of_int 1) index at in
+      Ok
+        [
+          Ssa_type.Vec
+            ( (match cell with
+              | Ssa_op.Cell.F32 -> Ssa_type.F32
+              | Ssa_op.Cell.F64 -> Ssa_type.F64),
+              lanes );
+        ]
+  | Ssa_op.Vec_local_write { local; at; value; lanes } ->
+      let* () = lanes_valid lanes in
+      let* () = expect (Position.of_int 0) Ssa_type.Local local in
+      let* () = expect (Position.of_int 1) index at in
+      let* () =
+        if
+          Ssa_type.equal value.Ssa_value.ty (Ssa_type.Vec (Ssa_type.F32, lanes))
+        then Ok ()
+        else
+          expect (Position.of_int 2) (Ssa_type.Vec (Ssa_type.F64, lanes)) value
+      in
+      Ok []
   | Ssa_op.Vec_store { at; steps; encode; value; lanes; _ } -> (
       let* () = lanes_valid lanes in
       let* () = expect_all index (Expr.Coord.to_list at) in

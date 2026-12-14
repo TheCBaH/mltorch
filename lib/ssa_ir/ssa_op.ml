@@ -324,6 +324,26 @@ type t =
           is read, and every lane must be inside the buffer: the verifier
           accepts the operation only where the range analysis proves it, so a
           mask never hides a lane that would have failed. *)
+  | Vec_local_read of {
+      local : Ssa_value.t;
+      at : Ssa_value.t;
+      cell : Cell.t;
+      lanes : Ssa_type.Lanes.t;
+    }
+      (** Lane [k] reads cell [at + k] of the scratch object, each cell at the
+          type it was written at. Every lane must lie inside the object: the
+          verifier accepts the operation only where the range analysis proves
+          [at + lanes - 1] below its slots, so the operation never fails as an
+          unbound local. A read of an unset cell is a defect, as for
+          [Local_read]. *)
+  | Vec_local_write of {
+      local : Ssa_value.t;
+      at : Ssa_value.t;
+      value : Ssa_value.t;
+      lanes : Ssa_type.Lanes.t;
+    }
+      (** Lane [k] writes cell [at + k]; the lanes are written in order and the
+          verifier requires all of them inside the object. *)
   | Vec_splat of { element : Ssa_value.t; lanes : Ssa_type.Lanes.t }
   | Vec_store of {
       buffer : Ssa_id.Buffer.t;
@@ -354,8 +374,8 @@ let rec effectful = function
   | Contract _ | Float_to_i64 _ | I64_div _ | Index_add _ | Index_of_i64 _
   | Index_scale _ | Load _ | Load_in_bounds _ | Local_alloc _ | Local_read _
   | Local_write _ | Mark _ | Mark_lanes _ | Meter_charge | Meter_release _
-  | Meter_reserve _ | Meter_reset | Store _ | Vec_load _ | Vec_store _
-  | View_call _ ->
+  | Meter_reserve _ | Meter_reset | Store _ | Vec_load _ | Vec_local_read _
+  | Vec_local_write _ | Vec_store _ | View_call _ ->
       true
 
 let rec operands = function
@@ -402,6 +422,8 @@ let rec operands = function
   | Vec_insert { vector; element; _ } -> [ vector; element ]
   | Vec_iota { base; _ } -> [ base ]
   | Vec_load { at; _ } -> Expr.Coord.to_list at
+  | Vec_local_read { local; at; _ } -> [ local; at ]
+  | Vec_local_write { local; at; value; _ } -> [ local; at; value ]
   | Vec_splat { element; _ } -> [ element ]
   | Vec_store { at; value; _ } -> Expr.Coord.to_list at @ [ value ]
   | View_call v -> Ssa_view_call.operands v
@@ -515,6 +537,15 @@ let rec map_operands f = function
   | Vec_iota { base; step; lanes } -> Vec_iota { base = f base; step; lanes }
   | Vec_load { buffer; at; steps; decode; lanes } ->
       Vec_load { buffer; at = Expr.Coord.map f at; steps; decode; lanes }
+  | Vec_local_read { local; at; cell; lanes } ->
+      let local = f local in
+      let at = f at in
+      Vec_local_read { local; at; cell; lanes }
+  | Vec_local_write { local; at; value; lanes } ->
+      let local = f local in
+      let at = f at in
+      let value = f value in
+      Vec_local_write { local; at; value; lanes }
   | Vec_splat { element; lanes } -> Vec_splat { element = f element; lanes }
   | Vec_store { buffer; at; steps; encode; value; lanes } ->
       let at = Expr.Coord.map f at in
@@ -587,6 +618,8 @@ let rec name = function
   | Vec_insert _ -> "vec.insert"
   | Vec_iota _ -> "vec.iota"
   | Vec_load _ -> "vec.load"
+  | Vec_local_read _ -> "vec.local_read"
+  | Vec_local_write _ -> "vec.local_write"
   | Vec_splat _ -> "vec.splat"
   | Vec_store _ -> "vec.store"
   | View_call _ -> "view_call"

@@ -313,6 +313,13 @@ let instr ~region acc w (i : Ssa_instr.t) =
         (if unit_steps steps then Class.Vec_store r
          else Class.Vec_store_strided r)
         (w *. groups value.Ssa_value.ty)
+  | Ssa_op.Vec_local_read _ ->
+      (* scratch is local memory; its lanes are a slot (eight bytes) apart *)
+      bump acc (Class.Vec_load_strided Region.Dtcm)
+        (w *. Option.fold ~none:1. ~some:groups ty)
+  | Ssa_op.Vec_local_write { value; _ } ->
+      bump acc (Class.Vec_store_strided Region.Dtcm)
+        (w *. groups value.Ssa_value.ty)
   | Ssa_op.Vec_extract _ | Ssa_op.Vec_insert _ | Ssa_op.Vec_iota _
   | Ssa_op.Vec_splat _ ->
       bump acc Class.Vec_other (w *. Option.fold ~none:1. ~some:groups ty)

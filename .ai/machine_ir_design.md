@@ -313,8 +313,13 @@ census slice that will admit it.
   oracle's. A read outside a named local's object guards `[0, slots)` (in
   i64) and fails `unbound_local`, its site bound to the first compatible
   table entry; outside an anonymous one, and any write outside, is the
-  byte-range defect. `check_local` is the same guard; `check_scan` guards the
-  row, then the lane, with payload `(row, lane, extent)`. The scan meter is a
+  byte-range defect. A vector access to consecutive cells
+  (`vec.local_read`/`vec.local_write`, every lane proved inside) is one
+  `vload`/`vstore` with no guard whose lanes are a slot (eight bytes)
+  apart, so a binary32 cell is read from its slot's low half: on RV32 a
+  strided `vlse32.v`/`vsse32.v` of stride 8, never a contiguous load, which
+  would read the slots' high halves. `check_local` is the same guard;
+  `check_scan` guards the row, then the lane, with payload `(row, lane, extent)`. The scan meter is a
   runtime region of two i64 words (updates remaining, live state), reset at
   entry when the program touches it and by `meter.reset`: a charge loads the
   remaining count, fails `scan_meter(updates_exhausted)` unless it is

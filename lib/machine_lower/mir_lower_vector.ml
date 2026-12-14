@@ -36,6 +36,30 @@ let vaccess st op (e : L.Entry.t) at steps lanes elem =
     align = Mir_type.Elem.bytes elem;
   }
 
+(* A scratch object's cells as lanes: a slot is eight bytes whatever the
+   cell's type, so the lanes are eight bytes apart, and a binary32 cell is its
+   slot's low four bytes (a contiguous access would read the high halves). *)
+let local ~addr lanes elem =
+  {
+    Mir_op.Vaccess.elem;
+    lanes = Mir_type.Lanes.of_int (Ssa_type.Lanes.to_int lanes);
+    addr;
+    stride = 8L;
+    align = Mir_type.Elem.bytes elem;
+  }
+
+let cell_elem = function
+  | Ssa_op.Cell.F32 -> Mir_type.Elem.F32
+  | Ssa_op.Cell.F64 -> Mir_type.Elem.F64
+
+(* The element of a vector value; the verifier refuses any other operand. *)
+let lane_elem (x : Mir_value.t) =
+  match x.Mir_value.ty with
+  | Mir_type.Vec (e, _) -> e
+  | Mir_type.F32 | Mir_type.F64 | Mir_type.Flags | Mir_type.Int _
+  | Mir_type.Mask _ | Mir_type.Order | Mir_type.Pred | Mir_type.Ptr ->
+      Mir_type.Elem.F64
+
 (* The vector element a decode produces: its scalar result's. *)
 let result_elem st op (d : Ssa_op.Decode.t) =
   match Ssa_op.Decode.result d with

@@ -334,11 +334,26 @@ let%expect_test "more refusals" =
                load_at bld 0 (B.index_add bld w k))
          in
          store_at bld 1 w sum));
+  (* an inner loop moves the stored cell onto the next iteration's: the store
+     is at one coordinate value, but [w + j] is a different cell each [j] *)
+  d
+    (loop ~trips:15 (fun bld w ->
+         let x = load_at bld 0 w in
+         let B.Nil =
+           B.for_ bld ~lo:(idx bld 0) ~hi:(idx bld 2) ~init:B.Nil
+             (fun bld j B.Nil ->
+               store_at bld 1 (B.index_add bld w j)
+                 (B.f64_binary bld Expr.Value.Add x (B.index_to_f64 bld j));
+               B.Nil)
+         in
+         ()));
   [%expect
     {|
     scalar: varying_bounds
     scalar: carries_values
-    scalar: inner_loops_declined |}]
+    scalar: inner_loops_declined
+    scalar: too_short
+    scalar: loop_carried |}]
 
 (* Element admission: a binary32 plan admits only binary32 vectors. The
    narrowed form reads its binary32 cells through binary64 lanes and narrows

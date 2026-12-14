@@ -27,6 +27,13 @@
 module Reason : sig
   type t =
     | Branch  (** the body holds an [if] *)
+    | Local_carried of Ssa_id.Value.t
+        (** the loop writes this scratch object and also accesses it at another
+            index, or at an index an inner loop moves: an iteration could meet a
+            cell another iteration writes *)
+    | Local_unproved of Ssa_id.Value.t
+        (** an access to this scratch object whose index the ranges do not prove
+            inside it, or an object no allocation in the program defines *)
     | Loop_carried of Ssa_id.Buffer.t
         (** an iteration reads or writes a cell of this buffer that another
             iteration writes, or a store's cell is not the one it reads *)

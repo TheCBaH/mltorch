@@ -816,3 +816,29 @@ let%expect_test "dequantization as vectors under gcc" =
     i8 per tensor along W: vectorized 1; = interpreter true
     i8 per channel, channel outer: vectorized 1; = interpreter true
     i16 per channel, fractional zp, channel outer: vectorized 1; = interpreter true |}]
+
+(* Scratch cells as vectors: lane [k] is cell [at + k], a binary32 cell the
+   low half of its own eight-byte slot. *)
+let alloc bld slots = raw (B.local_alloc bld ~slots:(Int64.of_int slots))
+
+let%expect_test "scratch cells a lane apart" =
+  show
+    (program (fun bld ->
+         let l = alloc bld 10 in
+         let x = vload bld (idx bld 0) in
+         B.vec_local_write bld l ~lanes:(lanes 4) (raw (idx bld 2)) x;
+         let y =
+           B.vec_local_read bld l ~cell:Ssa_op.Cell.F64 ~lanes:(lanes 4)
+             (raw (idx bld 2))
+         in
+         vstore bld (idx bld 0) (bin bld Expr.Value.Add y y);
+         let narrow = op1 bld (Ssa_op.Convert (Ssa_op.Convert.F64_to_f32, x)) in
+         B.vec_local_write bld l ~lanes:(lanes 4) (raw (idx bld 6)) narrow;
+         let z =
+           B.vec_local_read bld l ~cell:Ssa_op.Cell.F32 ~lanes:(lanes 4)
+             (raw (idx bld 6))
+         in
+         vstore bld (idx bld 4)
+           (op1 bld (Ssa_op.Convert (Ssa_op.Convert.F32_to_f64, z)))));
+  [%expect
+    {| ok | 3 -4 6.5 0 1.5 -2 3.25 0 | C agrees with the interpreter: true | optimized C agrees: true |}]

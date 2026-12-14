@@ -117,6 +117,14 @@ its own name becomes its interface and hides its siblings (the lowering is
   proved optimization. A read outside an object fails as the reference's unbound
   local when the object names a variable, and is a defect when it does not.
   `check_local` is the range check of a vector read or a scan's `prev`.
+  `vec.local_read` and `vec.local_write` address cells `at` to
+  `at + lanes - 1`, lane `k` cell `at + k`, each cell still one eight-byte
+  slot at the type it was written at. The verifier accepts one only where
+  the ranges prove the last lane inside the object its allocation made
+  (`local_lanes_in_bounds`; an object reaching the access any other way is
+  unproved), so neither can fail as an unbound local; a read of an unset
+  cell stays a defect. The expansion is one scalar read or write a lane at
+  `at + k`, in lane order.
 - **A trace** is written row 0 from the initializer and rows 1..steps from the
   update, each lane charged against the meter before its update runs; its cached
   read checks the row, then the lane, before either is used (`check_scan`), so
@@ -338,6 +346,8 @@ its own name becomes its interface and hides its siblings (the lowering is
   `at + k * steps` per axis, read or write every lane, and are accepted only where
   the range analysis proves every lane inside the buffer, so a mask can never
   hide a lane that would have failed: there is no masked memory operation.
+  `Vec_local_read`/`Vec_local_write` are the same for consecutive cells of a
+  scratch object (above).
   `Mark_lanes` counts what a vector iteration stands for, and an `Ordered_sum`
   or a loop may carry a vector, each lane its own left fold. `Ssa_vec_expand`
   rewrites a vector program into scalar lanes from the program alone (a memory
@@ -374,13 +384,42 @@ its own name becomes its interface and hides its siblings (the lowering is
   vector; an access is a base coordinate and a step per axis; a carried value
   becomes a vector when anything feeding it is one, found by a fixed point.
   Refused, each with its reason named: a branch, an operation that can fail, a
-  scratch or meter operation, a varying int64, a non-affine index, a varying
-  inner bound, a store every lane would write, a loop that carries values, a
-  buffer the loop writes and reads at different coordinates, an unproved
-  overlap of buffers (unless the caller states them distinct), too few trips,
-  and a body the target prices out. A vector's element is its scalar's (a
-  load's is its decode's result), and `?elements` names the elements a vector
-  body may hold: a loop whose vector form needs another stays scalar with
+  scratch allocation or meter operation, a varying int64, a non-affine index, a
+  varying inner bound, a store every lane would write, a loop that carries
+  values, a buffer the loop writes and reads at different coordinates or
+  at a coordinate an inner loop moves while none it leaves alone moves with
+  the iteration (`out[w + j]` over an inner `j` lands on the next lane's
+  cell; `out[w, c]` over an inner `c` does not), an unproved overlap of buffers (unless the caller states them distinct), too
+  few trips, and a body the target prices out.
+  **Scratch objects** allocated outside the loop are memory the lanes share
+  and follow the buffer rule. A `local.read` at an index affine with stride
+  one becomes `vec.local_read`; at an invariant index it stays one scalar
+  read a vector iteration (no write in the loop can reach its cell). A
+  `local.write` takes stride one only (`vec.local_write`); at an invariant
+  index every lane would write one cell (`store_through_broadcast`), and
+  any other stride is `non_affine_access`. Every access's index must lie
+  inside its object by its interval over the whole loop
+  (`local_unproved` otherwise, and for an object no allocation defines):
+  the lanes are iterations the loop runs, so the vector access lies inside
+  that interval and the verifier re-derives it from the vector program. A
+  `check_local` the guards could not drop keeps the loop scalar, so a
+  per-lane check goes only once proved to succeed. Two accesses of an
+  object the loop writes that can meet are at the one index value, defined
+  in the loop's own body or outside it (`local_carried` otherwise): an
+  index an inner loop moves would land an inner iteration on the next
+  lane's cell. Reading a cell the loop may write rules the overlapping tail
+  out, as for a buffer. Two accesses meet only if their indices' intervals
+  over the loop intersect: a Region program keeps all of a key's locals in
+  one object, so a loop that fills a vector local at slots 1..n while
+  reading a scalar local at slot 0 neither carries values nor loses the
+  overlapping tail. A local's binary32 lanes are priced as strided (a slot is eight
+  bytes), its binary64 lanes as contiguous. A row normalization's per-key
+  scalars (layer norm's mean and inverse root, written at constant
+  indices) are not such an object: on its key loop every lane would write
+  one cell, so the short-axis layer norms stay scalar
+  (`store_through_broadcast`) until those cells are replaced by values.
+  A vector's element is its scalar's (a load's is its decode's result), and
+  `?elements` names the elements a vector body may hold: a loop whose vector form needs another stays scalar with
   `Element_not_admitted` (masks are always admitted). **The lane axis is the
   innermost loop that qualifies, else the next one out**: a convolution with
   fewer output channels than lanes is `Too_short` on the channel loop and its
@@ -445,7 +484,11 @@ its own name becomes its interface and hides its siblings (the lowering is
   order, the lanes combine by adjacent-pair trees, and the result is the seed plus
   (horizontal total plus the tail folded in order). The oracle evaluates exactly
   this definition scalar by scalar, so a regrouping error shows as a bitwise
-  mismatch rather than a tolerance miss.
+  mismatch rather than a tolerance miss. A sum is taken only when its terms
+  read consecutive cells: a contiguous load, or consecutive cells of a
+  scratch object (a softmax denominator over the exponentials a loop
+  stored), the same here and in the strict chunked schedule below, whose
+  scratch accesses are held to the vectorizer's rule.
   **Fused** on a target with `Ssa_target.fuse_reductions` (the Zve32f ones)
   under a contracting policy: every accumulate of a product term, into an
   accumulator lane or into the tail (then a loop carrying the sum, not an

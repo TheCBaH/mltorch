@@ -7,6 +7,8 @@
 module Reason = struct
   type t =
     | Branch
+    | Local_carried of Ssa_id.Value.t
+    | Local_unproved of Ssa_id.Value.t
     | Loop_carried of Ssa_id.Buffer.t
     | No_vector_form of Ssa_op.t
     | Aliasing of Ssa_id.Buffer.t
@@ -24,6 +26,8 @@ module Reason = struct
 
   let name = function
     | Branch -> "branch"
+    | Local_carried _ -> "local_carried"
+    | Local_unproved _ -> "local_unproved"
     | Loop_carried _ -> "loop_carried"
     | No_vector_form op -> "no_vector_form:" ^ Ssa_op.name op
     | Aliasing _ -> "aliasing"
@@ -166,16 +170,28 @@ let classify_instr ~point esc kinds (i : Ssa_instr.t) =
             | Ssa_op.Decode.F16_to_f32 | Ssa_op.Decode.I32_to_f32 ->
                 ());
             set kinds (result ()) Vec))
+  | Ssa_op.Local_read { at; _ } -> (
+      (* an invariant cell stays one scalar read; consecutive cells, one a
+         lane, become a vector read. {!check_locals} proves the cells. *)
+      match kind at with
+      | Uni -> set kinds (result ()) Uni
+      | Aff 1L -> set kinds (result ()) Vec
+      | Aff _ | Vec -> refuse esc Reason.Non_affine_access)
+  | Ssa_op.Local_write { at; _ } -> (
+      match kind at with
+      | Aff 1L -> ()
+      | Uni -> refuse esc Reason.Store_through_broadcast
+      | Aff _ | Vec -> refuse esc Reason.Non_affine_access)
   | Ssa_op.Mark _ | Ssa_op.Store _ -> ()
   | Ssa_op.Check_access _ | Ssa_op.Check_gather _ | Ssa_op.Check_local _
   | Ssa_op.Attend _ | Ssa_op.Check_scan _ | Ssa_op.Contract _
   | Ssa_op.View_call _ | Ssa_op.Float_to_i64 _ | Ssa_op.I64_div _
   | Ssa_op.Index_add _ | Ssa_op.Index_of_i64 _ | Ssa_op.Index_scale _
   | Ssa_op.Lanewise _ | Ssa_op.Load _ | Ssa_op.Local_alloc _
-  | Ssa_op.Local_read _ | Ssa_op.Local_write _ | Ssa_op.Mark_lanes _
-  | Ssa_op.Meter_charge | Ssa_op.Meter_release _ | Ssa_op.Meter_reserve _
-  | Ssa_op.Meter_reset | Ssa_op.Vec_extract _ | Ssa_op.Vec_insert _
-  | Ssa_op.Vec_iota _ | Ssa_op.Vec_load _ | Ssa_op.Vec_splat _
+  | Ssa_op.Mark_lanes _ | Ssa_op.Meter_charge | Ssa_op.Meter_release _
+  | Ssa_op.Meter_reserve _ | Ssa_op.Meter_reset | Ssa_op.Vec_extract _
+  | Ssa_op.Vec_insert _ | Ssa_op.Vec_iota _ | Ssa_op.Vec_load _
+  | Ssa_op.Vec_local_read _ | Ssa_op.Vec_local_write _ | Ssa_op.Vec_splat _
   | Ssa_op.Vec_store _ ->
       refuse esc (Reason.No_vector_form op)
 
@@ -239,9 +255,12 @@ let rec classify_stmt ~point esc kinds : Ssa_region.t Ssa_stmt.t -> unit =
 
    Iterations are independent when each reads and writes only cells of its own.
    The check is deliberately narrow: a buffer the loop writes is accessed
-   everywhere in it at one and the same coordinate, so a lane meets exactly the
-   cell its scalar iteration did, and, unless the policy rules overlap out, it
-   touches no other buffer. *)
+   everywhere in it at one and the same coordinate, and one of whose values
+   no inner loop defines moves with the iteration if another value an inner
+   loop defines, so a lane meets exactly the cell its scalar iteration did and
+   no inner iteration moves it onto another lane's; and, unless the
+   policy rules overlap out, it touches no other buffer. {!check_memory} is
+   below {!nested_definitions}, which it shares with the scratch-object rule. *)
 
 type access = {
   buffer : Ssa_id.Buffer.t;
@@ -274,16 +293,90 @@ let accesses esc body =
   List.iter stmt body;
   List.rev !out
 
-let check_memory esc ~policy body =
+(* ---- scratch objects -----------------------------------------------------------
+
+   A scratch object allocated outside the loop is memory the lanes share, so a
+   read or write of it is held to the buffer rule: an object the loop writes is
+   accessed everywhere in it at one index value, defined in the loop's own body
+   or outside it, never by an inner loop, so a lane meets exactly the cell its
+   scalar iteration did and no inner iteration moves it onto another lane's.
+   Every access's index is proved inside the object by its interval over the
+   whole loop: the lanes are iterations the loop runs, so the vector access
+   stays inside the same interval, and the verifier re-derives that from the
+   vector program. An object the loop allocates is refused when classified. *)
+
+module Local_access = struct
+  type t = { local : Ssa_value.t; at : Ssa_value.t; write : bool }
+end
+
+let local_accesses body =
+  let rec stmts acc l = List.fold_left stmt acc l
+  and stmt acc : Ssa_region.t Ssa_stmt.t -> Local_access.t list = function
+    | Ssa_stmt.Instr i -> (
+        match i.Ssa_instr.op with
+        | Ssa_op.Local_read { local; at; _ } ->
+            { Local_access.local; at; write = false } :: acc
+        | Ssa_op.Local_write { local; at; _ } ->
+            { Local_access.local; at; write = true } :: acc
+        | _ -> acc)
+    | Ssa_stmt.For { body; _ } | Ssa_stmt.Ordered_sum { body; _ } ->
+        stmts acc body.Ssa_region.body
+    | Ssa_stmt.If { then_; else_; _ } ->
+        stmts (stmts acc then_.Ssa_region.body) else_.Ssa_region.body
+  in
+  List.rev (stmts [] body)
+
+(* The values the body's inner regions define: an index one of them computes
+   may move with an inner loop. *)
+let nested_definitions body =
+  let rec region acc (r : Ssa_region.t) =
+    let acc =
+      List.fold_left
+        (fun acc (p : Ssa_value.t) -> Ssa_id.Value.Set.add p.Ssa_value.id acc)
+        acc r.Ssa_region.params
+    in
+    List.fold_left (stmt ~nested:true) acc r.Ssa_region.body
+  and stmt ~nested acc : Ssa_region.t Ssa_stmt.t -> Ssa_id.Value.Set.t =
+    function
+    | Ssa_stmt.Instr i ->
+        if nested then
+          List.fold_left
+            (fun acc (v : Ssa_value.t) ->
+              Ssa_id.Value.Set.add v.Ssa_value.id acc)
+            acc i.Ssa_instr.results
+        else acc
+    | Ssa_stmt.For { body; _ } | Ssa_stmt.Ordered_sum { body; _ } ->
+        region acc body
+    | Ssa_stmt.If { then_; else_; _ } -> region (region acc then_) else_
+  in
+  List.fold_left (stmt ~nested:false) Ssa_id.Value.Set.empty body
+
+let check_memory esc ~kinds ~policy body =
   let all = accesses esc body in
   let stores = List.filter (fun a -> a.write) all in
+  let inner = nested_definitions body in
+  let nested c = Ssa_id.Value.Set.mem c inner in
+  (* lanes stay apart when a coordinate no inner loop defines moves with the
+     iteration; only then may another follow an inner loop *)
+  let apart coords =
+    List.exists
+      (fun c ->
+        (not (nested c))
+        &&
+        match Ssa_id.Value.Tbl.find_opt kinds c with
+        | Some (Aff _) -> true
+        | Some (Uni | Vec) | None -> false)
+      coords
+  in
   List.iter
     (fun (s : access) ->
       List.iter
         (fun (a : access) ->
           if Ssa_id.Buffer.equal a.buffer s.buffer then (
-            if a.coords <> s.coords then
-              refuse esc (Reason.Loop_carried s.buffer))
+            if
+              a.coords <> s.coords
+              || (List.exists nested a.coords && not (apart a.coords))
+            then refuse esc (Reason.Loop_carried s.buffer))
           else
             match policy with
             | Ssa_effects.Conservative -> refuse esc (Reason.Aliasing a.buffer)
@@ -291,10 +384,48 @@ let check_memory esc ~policy body =
         all)
     stores
 
-(* whether the loop reads a buffer it writes: an overlapping tail would then
-   read cells the vector loop already wrote *)
-let reads_written esc body =
+(* Whether two accesses can reach one cell: they name the same object and
+   their indices' intervals over the whole loop meet. A cell outside every
+   interval the loop writes is never written in it, so an access confined to
+   such cells (the scalar locals a vector local shares its object with) is
+   independent of the writes. *)
+let may_meet ranges (a : Local_access.t) (b : Local_access.t) =
+  Ssa_value.equal a.Local_access.local b.Local_access.local
+  && Ssa_range.meet
+       (Ssa_range.range ranges a.Local_access.at)
+       (Ssa_range.range ranges b.Local_access.at)
+     <> Ssa_range.Empty
+
+let check_locals esc ~ranges body =
+  let all = local_accesses body in
+  let inner = nested_definitions body in
+  List.iter
+    (fun (a : Local_access.t) ->
+      let id = a.Local_access.local.Ssa_value.id in
+      (match Ssa_range.local_slots ranges a.Local_access.local with
+      | Some slots
+        when Ssa_range.subset
+               (Ssa_range.range ranges a.Local_access.at)
+               ~lo:0L ~hi:(Int64.pred slots) ->
+          ()
+      | Some _ | None -> refuse esc (Reason.Local_unproved id));
+      if a.Local_access.write then
+        List.iter
+          (fun (b : Local_access.t) ->
+            if
+              may_meet ranges a b
+              && ((not (Ssa_value.equal b.Local_access.at a.Local_access.at))
+                 || Ssa_id.Value.Set.mem b.Local_access.at.Ssa_value.id inner)
+            then refuse esc (Reason.Local_carried id))
+          all)
+    all
+
+(* whether the loop reads a buffer or a scratch object it writes: an
+   overlapping tail would then read cells the vector loop already wrote. A read
+   of an object no write {!may_meet} reads no such cell. *)
+let reads_written esc ~ranges body =
   let all = accesses esc body in
+  let locals = local_accesses body in
   List.exists
     (fun (a : access) ->
       (not a.write)
@@ -303,6 +434,14 @@ let reads_written esc body =
              s.write && Ssa_id.Buffer.equal a.buffer s.buffer)
            all)
     all
+  || List.exists
+       (fun (a : Local_access.t) ->
+         (not a.Local_access.write)
+         && List.exists
+              (fun (s : Local_access.t) ->
+                s.Local_access.write && may_meet ranges s a)
+              locals)
+       locals
 
 (* ---- emission ----------------------------------------------------------------- *)
 
@@ -425,6 +564,15 @@ let store_op cx buffer steps encode =
       | `Contiguous -> Ssa_target.Op.Contiguous_store
       | `Broadcast | `Strided -> Ssa_target.Op.Strided_store)
 
+(* How a vector access to a scratch object is priced: its cells are eight-byte
+   slots, so binary64 lanes are contiguous and binary32 lanes a slot apart. *)
+let local_op (ty : Ssa_type.t) ~load =
+  match (ty, load) with
+  | Ssa_type.Vec (Ssa_type.F64, _), true -> Ssa_target.Op.Contiguous_load
+  | Ssa_type.Vec (Ssa_type.F64, _), false -> Ssa_target.Op.Contiguous_store
+  | _, true -> Ssa_target.Op.Strided_load
+  | _, false -> Ssa_target.Op.Strided_store
+
 let lanewise_op (op : Ssa_op.t) =
   match op with
   | Ssa_op.Float_binary (Expr.Value.Add, _, _) -> Some Ssa_target.Op.Add
@@ -478,6 +626,17 @@ let emit_instr cx (i : Ssa_instr.t) =
                Ssa_op.Vec_store
                  { buffer; at; steps; encode; value = v; lanes = cx.lanes };
            })
+  | Ssa_op.Local_write { local; at; value } ->
+      (* the index is affine with stride one ({!classify_instr}) *)
+      let v = vec_of cx value in
+      count cx (local_op v.Ssa_value.ty ~load:false);
+      push cx
+        (Ssa_stmt.Instr
+           {
+             i with
+             Ssa_instr.op =
+               Ssa_op.Vec_local_write { local; at; value = v; lanes = cx.lanes };
+           })
   | _ -> (
       let result = List.hd i.Ssa_instr.results in
       match kind_of cx.kinds result with
@@ -497,6 +656,13 @@ let emit_instr cx (i : Ssa_instr.t) =
                   finish ~results:[ r ]
                     (Ssa_op.Vec_iota { base = a; step; lanes = cx.lanes })
               | Uni | Vec -> refuse cx.esc Reason.Non_affine_access)
+          | Ssa_op.Local_read { local; at; cell } ->
+              let r = define (vector_type cx result.Ssa_value.ty) in
+              Ssa_id.Value.Tbl.replace cx.vmap result.Ssa_value.id r;
+              count cx (local_op r.Ssa_value.ty ~load:true);
+              finish ?token:i.Ssa_instr.token
+                ~results:[ r; List.nth i.Ssa_instr.results 1 ]
+                (Ssa_op.Vec_local_read { local; at; cell; lanes = cx.lanes })
           | Ssa_op.Load_in_bounds { buffer; at = Ssa_access.Coord at; decode }
             ->
               let steps = steps_of cx at in
@@ -663,6 +829,7 @@ let rec has_vector (r : Ssa_region.t) =
           match i.Ssa_instr.op with
           | Ssa_op.Lanewise _ | Ssa_op.Mark_lanes _ | Ssa_op.Vec_extract _
           | Ssa_op.Vec_insert _ | Ssa_op.Vec_iota _ | Ssa_op.Vec_load _
+          | Ssa_op.Vec_local_read _ | Ssa_op.Vec_local_write _
           | Ssa_op.Vec_splat _ | Ssa_op.Vec_store _ ->
               true
           | _ -> false)

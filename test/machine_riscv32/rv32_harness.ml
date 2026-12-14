@@ -141,8 +141,8 @@ let planned ?mutation ?alloc_mutation ?frame_mutation ?pad ?stage ~target
   | Ok c -> report ?mutation ?alloc_mutation ?frame_mutation ?pad ?stage c
 
 let program ?mutation ?sites ?alloc_mutation ?frame_mutation ?pad ?stage ?fma
-    ?precision p ~inputs =
-  match Src.case_of_program p ~inputs ?fma ?precision () with
+    ?precision ?planning p ~inputs =
+  match Src.case_of_program p ~inputs ?fma ?precision ?planning () with
   | Error e -> e
   | Ok c ->
       report ?mutation ?sites ?alloc_mutation ?frame_mutation ?pad ?stage c

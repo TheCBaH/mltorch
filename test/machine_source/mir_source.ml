@@ -756,14 +756,19 @@ let selected_observation ~(layout : Mir_layout_map.Entry.t list) ~sites ~record
     events;
   }
 
+(* [planning], when given, replaces the scalar summary built from [fma] and
+   [precision]: a resolved plan's ({!Mir_lower.summary}). *)
 let case_of_program (p : Ssa_program.t)
     ~(inputs : (int * Ssa_memory.cells) list)
     ?(fma = Mir_planning.Fma.Forbidden)
-    ?(precision = Mir_planning.Precision.F64) () =
+    ?(precision = Mir_planning.Precision.F64) ?planning () =
   let planning =
-    Mir_planning.make ~subject:(Mir_lower.subject p) ~policy:"reference_f64"
-      ~schedule:"scalar" ~precision ~lanes:(Mir_type.Lanes.of_int 1) ~fma
-      ~capabilities:[]
+    match planning with
+    | Some planning -> planning
+    | None ->
+        Mir_planning.make ~subject:(Mir_lower.subject p) ~policy:"reference_f64"
+          ~schedule:"scalar" ~precision ~lanes:(Mir_type.Lanes.of_int 1) ~fma
+          ~capabilities:[]
   in
   match Err.payload (Mir_lower.program ~planning:(Some planning) p) with
   | Error r -> Error (Fmt.str "refused: %a" Mir_lower.Refusal.pp r)

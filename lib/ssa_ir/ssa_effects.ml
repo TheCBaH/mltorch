@@ -95,6 +95,9 @@ let of_op (op : Ssa_op.t) =
   | Ssa_op.Local_read _ -> { empty with locals = true; may_fail = true }
   | Ssa_op.Mark _ | Ssa_op.Mark_lanes _ -> { empty with marks = true }
   | Ssa_op.Vec_load { buffer; _ } -> read buffer ~fails:false
+  | Ssa_op.Vec_local_read _ | Ssa_op.Vec_local_write _ ->
+      (* every lane proved inside the object: neither can fail *)
+      { empty with locals = true }
   | Ssa_op.Vec_store { buffer; _ } ->
       { empty with writes = Ssa_id.Buffer.Set.singleton buffer }
   | Ssa_op.Meter_charge | Ssa_op.Meter_reserve _ ->
@@ -121,12 +124,17 @@ and of_region (r : Ssa_region.t) =
   List.fold_left (fun acc s -> union acc (of_stmt s)) empty r.Ssa_region.body
 
 (* Whether any statement of [r], however deeply nested, writes the scratch
-   object [local]. Only [Local_write] writes one. *)
+   object [local]. Only [Local_write] and [Vec_local_write] write one. *)
 let rec writes_local (r : Ssa_region.t) (local : Ssa_value.t) =
   List.exists
     (function
-      | Ssa_stmt.Instr { Ssa_instr.op = Ssa_op.Local_write { local = l; _ }; _ }
-        ->
+      | Ssa_stmt.Instr
+          {
+            Ssa_instr.op =
+              ( Ssa_op.Local_write { local = l; _ }
+              | Ssa_op.Vec_local_write { local = l; _ } );
+            _;
+          } ->
           Ssa_value.equal l local
       | Ssa_stmt.Instr _ -> false
       | Ssa_stmt.For { body; _ } | Ssa_stmt.Ordered_sum { body; _ } ->

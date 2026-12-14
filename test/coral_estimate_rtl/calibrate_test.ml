@@ -584,7 +584,7 @@ let%expect_test "the check set" =
       [6] cycles 13759 instret 4827 ram 11,12
       [7] cycles 73497 instret 44547
       [8] cycles 2004 instret 1646
-      [9] cycles 759266 instret 477740
+      [9] cycles 400177 instret 278497
       [10] cycles 2106 instret 1802
       [11] cycles 129681 instret 78031
       [12] cycles 13759 instret 4827 ram 17,18

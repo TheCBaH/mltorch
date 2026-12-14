@@ -486,7 +486,8 @@ let instr cx ~(limits : Expr.Scan_limits.t) (i : Ssa_instr.t) : A.Stmt.t list =
           (A.Lindex (buffer_var cx buffer, access_offset cx b at), A.Eq, e);
       ]
   | Ssa_op.Vec_extract _ | Ssa_op.Vec_insert _ | Ssa_op.Vec_iota _
-  | Ssa_op.Vec_load _ | Ssa_op.Vec_splat _ | Ssa_op.Vec_store _ ->
+  | Ssa_op.Vec_load _ | Ssa_op.Vec_local_read _ | Ssa_op.Vec_local_write _
+  | Ssa_op.Vec_splat _ | Ssa_op.Vec_store _ ->
       refuse cx Op.Vector
 
 (* ---- control flow -------------------------------------------------------------- *)

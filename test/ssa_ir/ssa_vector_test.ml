@@ -299,3 +299,104 @@ let%expect_test "every lane must be provably inside the buffer" =
     inside, edge to edge: accepted
     last lane stored past the end: r0, stmt5: a proof of every lane of a vector access staying in its buffer cannot be re-derived
     a store to an input: r0, stmt5: b0 is an input and is never written |}]
+
+(* Scratch cells as vectors: lane [k] is cell [at + k], each cell at the type
+   it was written at. *)
+let alloc bld slots = raw (B.local_alloc bld ~slots:(Int64.of_int slots))
+
+let vlocal_read bld ?(cell = Ssa_op.Cell.F64) l at =
+  B.vec_local_read bld l ~cell ~lanes:(lanes 4) (raw (idx bld at))
+
+let vlocal_write bld l at v =
+  B.vec_local_write bld l ~lanes:(lanes 4) (raw (idx bld at)) v
+
+let%expect_test "scratch cells a lane apart" =
+  show
+    (program (fun bld ->
+         let l = alloc bld 10 in
+         let x = vload bld (idx bld 0) in
+         vlocal_write bld l 2 x;
+         let y = vlocal_read bld l 2 in
+         vstore bld (idx bld 0) (bin bld Expr.Value.Add y y);
+         (* binary32 cells: each lane in the low half of its own slot *)
+         let narrow = op1 bld (Ssa_op.Convert (Ssa_op.Convert.F64_to_f32, x)) in
+         vlocal_write bld l 6 narrow;
+         let z = vlocal_read bld ~cell:Ssa_op.Cell.F32 l 6 in
+         vstore bld (idx bld 4)
+           (op1 bld (Ssa_op.Convert (Ssa_op.Convert.F32_to_f64, z)))));
+  (* a scalar read of a cell a vector wrote, and a vector read of cells
+     scalar writes made *)
+  show
+    (program (fun bld ->
+         let l = alloc bld 4 in
+         vlocal_write bld l 0 (vload bld (idx bld 4));
+         let s = B.local_read bld (B.as_local l) (idx bld 3) in
+         B.local_write bld (B.as_local l) (idx bld 0) s;
+         vstore bld (idx bld 0) (vlocal_read bld l 0)));
+  [%expect
+    {|
+    ok | 3 -4 6.5 0 1.5 -2 3.25 0 | loads 4 stores 8 reductions 0 | expansion agrees: true | optimized agrees: true
+    ok | 8 -6.5 7 8 0 0 0 0 | loads 4 stores 4 reductions 0 | expansion agrees: true | optimized agrees: true |}]
+
+let%expect_test
+    "a vector read of a cell never written is a defect, as each lane's" =
+  let p =
+    program (fun bld ->
+        let l = alloc bld 4 in
+        B.local_write bld (B.as_local l) (idx bld 0) (B.f64 bld 1.);
+        vstore bld (idx bld 0) (vlocal_read bld l 0))
+  in
+  List.iter
+    (fun p ->
+      match execute p [| 0.; 0.; 0.; 0.; 0.; 0.; 0.; 0. |] with
+      | exception Invalid_argument m -> Fmt.pr "%s@." m
+      | o -> Fmt.pr "%s@." o.result)
+    [ p; Ssa_vec_expand.program p ];
+  [%expect
+    {|
+    Ssa_interp: a read of a local cell that was never written
+    Ssa_interp: a read of a local cell that was never written |}]
+
+let%expect_test "every lane must be provably inside the scratch object" =
+  refused "last lane past the end"
+    (attempt (fun bld ->
+         let l = alloc bld 5 in
+         vlocal_write bld l 2 (vload bld (idx bld 0))));
+  refused "inside, edge to edge"
+    (attempt (fun bld ->
+         let l = alloc bld 5 in
+         vlocal_write bld l 1 (vload bld (idx bld 0));
+         vstore bld (idx bld 0) (vlocal_read bld l 1)));
+  refused "a data-dependent start"
+    (attempt (fun bld ->
+         let l = alloc bld 64 in
+         let start =
+           B.index_of_i64 bld
+             (B.float_to_i64 bld
+                (B.load_f64 bld (buf 0) ~decode:Ssa_op.Decode.F32_to_f64
+                   (at bld ~h:(idx bld 0) ~w:(idx bld 0))))
+         in
+         ignore
+           (B.vec_local_read bld l ~cell:Ssa_op.Cell.F64 ~lanes:(lanes 4)
+              (raw start))));
+  refused "an object no allocation names"
+    (attempt (fun bld ->
+         let (B.Cons (l, B.Nil)) =
+           B.for_ bld ~lo:(idx bld 0) ~hi:(idx bld 1)
+             ~init:(B.Cons (B.as_local (alloc bld 4), B.Nil))
+             (fun _ _ (B.Cons (l, B.Nil)) -> B.Cons (l, B.Nil))
+         in
+         ignore (vlocal_read bld (raw l) 0)));
+  refused "a vector of the wrong width"
+    (attempt (fun bld ->
+         let l = alloc bld 8 in
+         B.vec_local_write bld l ~lanes:(lanes 2)
+           (raw (idx bld 0))
+           (vload bld (idx bld 0))));
+  [%expect
+    {|
+    last lane past the end: r0, stmt5: a proof of every lane of a vector access staying in its scratch object cannot be re-derived
+    inside, edge to edge: accepted
+    a data-dependent start: r0, stmt7: a proof of every lane of a vector access staying in its scratch object cannot be re-derived
+    an object no allocation names: r1, stmt5: a proof of every lane of a vector access staying in its scratch object cannot be re-derived
+    a vector of the wrong width: Ssa_builder: operand2: expected vec<x2,f64>, found vec<x4,f64> |}]

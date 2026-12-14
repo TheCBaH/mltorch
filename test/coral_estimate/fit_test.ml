@@ -390,7 +390,7 @@ let%expect_test "committed predictions on fit and check sets" =
     layer, all flags                   measured     233590 predicted     218896   -6.3%
     layer, pre layer norm, rope        measured     324512 predicted     289220  -10.9%
     layer, post rms                    measured     273466 predicted     251556   -8.0%
-    layer decomposed, bare             measured    1175220 predicted     859819  -26.8%
+    layer decomposed, bare             measured     816131 predicted     736190   -9.8%
     depthwise 3x3 14x14x32, in RAM     measured     268824 predicted     250504   -6.8%
     depthwise 3x3 14x14x32, staged     measured     246185 predicted     223363   -9.3%
     depthwise 7x7 10x10x32, in RAM     measured     476932 predicted     490976   +2.9%

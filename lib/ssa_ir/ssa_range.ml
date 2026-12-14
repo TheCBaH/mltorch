@@ -310,8 +310,9 @@ let analyze (p : Ssa_program.t) =
     | Ssa_op.Meter_release _ | Ssa_op.Meter_reserve _ | Ssa_op.Meter_reset
     | Ssa_op.Pool_better _ | Ssa_op.Pred_not _ | Ssa_op.Pred_or _
     | Ssa_op.Store _ | Ssa_op.Vec_extract _ | Ssa_op.Vec_insert _
-    | Ssa_op.Vec_iota _ | Ssa_op.Vec_load _ | Ssa_op.Vec_splat _
-    | Ssa_op.Vec_store _ | Ssa_op.View_call _ ->
+    | Ssa_op.Vec_iota _ | Ssa_op.Vec_load _ | Ssa_op.Vec_local_read _
+    | Ssa_op.Vec_local_write _ | Ssa_op.Vec_splat _ | Ssa_op.Vec_store _
+    | Ssa_op.View_call _ ->
         ()
   in
   let rec region (r : Ssa_region.t) = List.iter stmt r.Ssa_region.body
@@ -474,6 +475,25 @@ let lanes_in_bounds t (b : Ssa_buffer.t) ~(at : Ssa_value.t Expr.Coord.t)
             Int64.compare (Int64.add r.lo (Stdlib.min 0L span)) 0L >= 0
             && Int64.compare (Int64.add r.hi (Stdlib.max 0L span)) extent < 0)
     true at
+
+(* The slots of the scratch object [local] names, when an allocation in the
+   program defines it: a value of any other origin names no object this
+   analysis can bound. *)
+let local_slots t (local : Ssa_value.t) =
+  match definition t.defs local with
+  | Some (Ssa_op.Local_alloc { slots; _ }) -> Some slots
+  | Some _ | None -> None
+
+(* Every lane of a vector access to a scratch object inside it: cells [at] to
+   [at + lanes - 1], so [at] inside the first [slots - lanes + 1] cells, by its
+   range or relationally through the loops it is made from. *)
+let local_lanes_in_bounds t ~(local : Ssa_value.t) ~(at : Ssa_value.t) ~lanes =
+  match local_slots t local with
+  | None -> false
+  | Some slots ->
+      let reach = Int64.of_int (Ssa_type.Lanes.to_int lanes - 1) in
+      let extent = Int64.sub slots reach in
+      Int64.compare extent 0L > 0 && in_extent t at extent
 
 (* What a loop's bounds say about how often its body runs. *)
 type trips = At_least_one | Exactly of int64 | Unknown | Zero

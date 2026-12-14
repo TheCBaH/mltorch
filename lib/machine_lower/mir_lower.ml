@@ -87,6 +87,14 @@ let cell st base at =
   in
   emit st (Mir_op.Ptr_add (base, off))
 
+(* Cells [at] to [at + lanes - 1] of a scratch object, every lane proved inside
+   it, so with no guard. *)
+let local_lanes st local at lanes elem =
+  ignore (local_object st local);
+  let addr = cell st (value st local) (value st at) in
+  with_role st Mir_origin.Role.Compute;
+  Mir_lower_vector.local ~addr lanes elem
+
 (* A scan meter word: [off] bytes into the meter. *)
 let meter_word st off =
   with_role st Mir_origin.Role.Address;
@@ -725,6 +733,13 @@ let rec instr st (i : Ssa_instr.t) =
            ~decode:(fun addr d ->
              Mir_lower_cell.decode ~entry:e ~channel st op addr d)
            d)
+  | Ssa_op.Vec_local_read { local; at; cell = c; lanes } ->
+      let elem = Mir_lower_vector.cell_elem c in
+      result (emit st (Mir_op.Vload (local_lanes st local at lanes elem)))
+  | Ssa_op.Vec_local_write { local; at; value = x; lanes } ->
+      let x = v x in
+      let elem = Mir_lower_vector.lane_elem x in
+      emit_unit st (Mir_op.Vstore (local_lanes st local at lanes elem, x))
   | Ssa_op.Vec_splat { element; lanes } ->
       result
         (emit st

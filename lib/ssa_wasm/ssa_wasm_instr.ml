@@ -805,6 +805,42 @@ let instr st ~limits (i : Ssa_instr.t) : I.t list =
             refuse st (`Unsupported_operation "a vector load of a non-float")
       in
       start @ set_chunks st res chunks
+  | Ssa_op.Vec_local_read { local; at; cell; lanes } ->
+      (* every lane proved inside the object: no check; lane [k] is the cell
+         eight bytes on from lane [k - 1] *)
+      let res = first_result i in
+      let o = fresh st Wasm_type.I32 in
+      let lane k =
+        [ get o; i32 (8 * k); n Wasm_op.I32_add ]
+        @
+        match cell with
+        | Ssa_op.Cell.F64 -> [ I.Load (Wasm.Load.F64_load, arg Width.W8) ]
+        | Ssa_op.Cell.F32 -> [ I.Load (Wasm.Load.F32_load, arg Width.W4) ]
+      in
+      local_address st local at
+      @ [ set o ]
+      @ set_chunks st res
+          (gather (elem_of res) (List.init (Ssa_type.Lanes.to_int lanes) lane))
+  | Ssa_op.Vec_local_write { local; at; value; lanes } ->
+      let o = fresh st Wasm_type.I32 in
+      let regs = regs st value in
+      let per = per_register value in
+      let e = elem_of value in
+      local_address st local at
+      @ [ set o ]
+      @ List.concat_map
+          (fun k ->
+            [
+              get o;
+              i32 (8 * Ssa_type.Lane.to_int k);
+              n Wasm_op.I32_add;
+              get regs.((Ssa_type.Lane.chunk k ~per :> int));
+              I.Simd_lane (extract_lane e, (Ssa_type.Lane.slot k ~per :> int));
+              (if e = Ssa_type.F32 then
+                 I.Store (Wasm.Store.F32_store, arg Width.W4)
+               else I.Store (Wasm.Store.F64_store, arg Width.W8));
+            ])
+          (Ssa_type.Lane.all lanes)
   | Ssa_op.Vec_store { buffer; at; steps; encode; value; lanes } -> (
       let b = find_buffer st buffer in
       let delta = lane_delta b steps in

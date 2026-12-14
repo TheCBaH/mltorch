@@ -510,7 +510,8 @@ let convert (p : Ssa_program.t) =
            route realizes one"
     | Ssa_op.Lanewise _ | Ssa_op.Mark_lanes _ | Ssa_op.Vec_extract _
     | Ssa_op.Vec_insert _ | Ssa_op.Vec_iota _ | Ssa_op.Vec_load _
-    | Ssa_op.Vec_splat _ | Ssa_op.Vec_store _ ->
+    | Ssa_op.Vec_local_read _ | Ssa_op.Vec_local_write _ | Ssa_op.Vec_splat _
+    | Ssa_op.Vec_store _ ->
         invalid_arg
           "Loop_of_ssa: a vector operation has no Loop form; expand it to \
            scalar lanes first"

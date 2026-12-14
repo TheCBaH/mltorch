@@ -236,7 +236,8 @@ and instr_ t (i : Ssa_instr.t) =
       ]
   | Ssa_op.Lanewise _ | Ssa_op.Mark_lanes _ | Ssa_op.Vec_extract _
   | Ssa_op.Vec_insert _ | Ssa_op.Vec_iota _ | Ssa_op.Vec_load _
-  | Ssa_op.Vec_splat _ | Ssa_op.Vec_store _ ->
+  | Ssa_op.Vec_local_read _ | Ssa_op.Vec_local_write _ | Ssa_op.Vec_splat _
+  | Ssa_op.Vec_store _ ->
       invalid_arg "Ssa_precision: choose the precision before vectorizing"
   | ( Ssa_op.Attend _ | Ssa_op.Check_access _ | Ssa_op.Check_gather _
     | Ssa_op.Check_local _ | Ssa_op.Check_scan _ | Ssa_op.Const _
@@ -256,7 +257,8 @@ and instr_ t (i : Ssa_instr.t) =
 let vector_op = function
   | Ssa_op.Lanewise _ | Ssa_op.Mark_lanes _ | Ssa_op.Vec_extract _
   | Ssa_op.Vec_insert _ | Ssa_op.Vec_iota _ | Ssa_op.Vec_load _
-  | Ssa_op.Vec_splat _ | Ssa_op.Vec_store _ ->
+  | Ssa_op.Vec_local_read _ | Ssa_op.Vec_local_write _ | Ssa_op.Vec_splat _
+  | Ssa_op.Vec_store _ ->
       true
   | _ -> false
 

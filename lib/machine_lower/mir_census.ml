@@ -329,6 +329,20 @@ let rec op_row (op : Ssa_op.t) =
         "contiguous/broadcast/strided lanes"
         ~conditions:[ defect "a lane outside the buffer (proof)" ]
         ~observable:Observable.Reads
+  | Ssa_op.Vec_local_read _ ->
+      row "vec.local_read" Slice.Vectors
+        "strided lanes, one eight-byte slot apart"
+        ~conditions:
+          [
+            defect "a lane outside its object (proof)";
+            defect "a cell never written";
+          ]
+        ~observable:Observable.Local_state
+  | Ssa_op.Vec_local_write _ ->
+      row "vec.local_write" Slice.Vectors
+        "strided lanes in order, one eight-byte slot apart"
+        ~conditions:[ defect "a lane outside its object (proof)" ]
+        ~observable:Observable.Local_state
   | Ssa_op.Vec_splat _ -> row "vec.splat" Slice.Vectors "splat"
   | Ssa_op.Attend _ ->
       row "attend" Slice.Helpers "an attention helper call"

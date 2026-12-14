@@ -29,9 +29,7 @@ let%expect_test "vector sweep (forced), slice 0 of 4" =
       carries_values                     loops=74 work=0
       no_vector_form:load.in_bounds      loops=60 work=2464
       no_vector_form:local.alloc         loops=20 work=9090
-      no_vector_form:local.read          loops=2 work=48
-      no_vector_form:local.write         loops=2 work=48
       no_vector_form:select              loops=24 work=1072
       non_affine_access                  loops=58 work=6068
-      too_short                          loops=162 work=8580
-      vectorized                         loops=160 work=18310 |}]
+      too_short                          loops=158 work=8564
+      vectorized                         loops=164 work=18406 |}]

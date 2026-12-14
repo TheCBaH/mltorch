@@ -229,7 +229,8 @@ let check_buffers ctx block (op : Ssa_op.t) =
   | Ssa_op.Meter_release _ | Ssa_op.Meter_reserve _ | Ssa_op.Meter_reset
   | Ssa_op.Pool_better _ | Ssa_op.Pred_not _ | Ssa_op.Pred_or _
   | Ssa_op.Select _ | Ssa_op.Vec_extract _ | Ssa_op.Vec_insert _
-  | Ssa_op.Vec_iota _ | Ssa_op.Vec_splat _ ->
+  | Ssa_op.Vec_iota _ | Ssa_op.Vec_local_read _ | Ssa_op.Vec_local_write _
+  | Ssa_op.Vec_splat _ ->
       ()
 
 let consume ctx block ~position ~live (e : Ssa_value.t) =

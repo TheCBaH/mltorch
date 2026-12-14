@@ -261,6 +261,15 @@ let lane_coord (c : int64 Expr.Coord.t) (steps : int64 Expr.Coord.t) k =
       Int64.add x (Int64.mul (Int64.of_int k) (Expr.Coord.get steps axis)))
     c
 
+(* The first cell of a vector access to a scratch object, after checking that
+   its last lane is a cell: the verifier proved it, so outside is a defect. *)
+let local_lanes l at lanes =
+  let n = Int64.of_int (Array.length l.cells) in
+  let last = Int64.add at (Int64.of_int (Ssa_type.Lanes.to_int lanes - 1)) in
+  if Int64.compare at 0L < 0 || Int64.compare last n >= 0 then
+    invalid_arg "Ssa_interp: a vector local access outside its object"
+  else Int64.to_int at
+
 (* A lane of a vector or mask operand, as the scalar value the operation lifted
    to lanes reads. *)
 let lane_value st k x =
@@ -351,6 +360,32 @@ let exec_op st (i : Ssa_instr.t) =
             let at = Int64.to_int at in
             l.cells.(at) <- float_of st value;
             l.written.(at) <- true
+      | Ssa_op.Vec_local_read { local; at; cell = _; lanes } ->
+          (* every lane was proved inside the object: outside is a defect of
+             the proof, never the unbound-local failure *)
+          let l = local_of st local in
+          let first = local_lanes l (int_of st at) lanes in
+          put
+            (V
+               (Array.init (Ssa_type.Lanes.to_int lanes) (fun k ->
+                    let c = first + k in
+                    if not l.written.(c) then
+                      invalid_arg
+                        "Ssa_interp: a read of a local cell that was never \
+                         written"
+                    else l.cells.(c))))
+      | Ssa_op.Vec_local_write { local; at; value; lanes } -> (
+          let l = local_of st local in
+          let first = local_lanes l (int_of st at) lanes in
+          match get st value with
+          | V a ->
+              Array.iteri
+                (fun k x ->
+                  l.cells.(first + k) <- x;
+                  l.written.(first + k) <- true)
+                a
+          | E | F _ | I _ | L _ | M _ | P _ ->
+              invalid_arg "Ssa_interp: a vector local write of a non-vector")
       | Ssa_op.Meter_charge ->
           if Int64.compare st.meter.updates_remaining 0L <= 0 then
             Err.Escape.throw st.esc

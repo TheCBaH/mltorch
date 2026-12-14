@@ -80,6 +80,16 @@ let lane_coord t (at : Ssa_value.t Expr.Coord.t) (steps : int64 Expr.Coord.t) k
   in
   (c, List.rev !pre)
 
+(* The cell lane [k] of a vector local access names, [at + k], by a pure sum the
+   verifier re-proves: the vector access proved [at + lanes - 1] a cell. *)
+let local_cell t (at : Ssa_value.t) k =
+  let at = resolve t at in
+  if k = 0 then (at, [])
+  else
+    let d, d_i = const t (Ssa_const.Index (Int64.of_int k)) in
+    let sum = fresh t at.Ssa_value.ty in
+    (sum, [ d_i; instr ~results:[ sum ] (Ssa_op.Index_add_in_domain (at, d)) ])
+
 let expand_instr t (i : Ssa_instr.t) : Ssa_region.t Ssa_stmt.t list =
   let token = Option.map (resolve t) i.Ssa_instr.token in
   let result = match i.Ssa_instr.results with r :: _ -> Some r | [] -> None in
@@ -173,6 +183,25 @@ let expand_instr t (i : Ssa_instr.t) : Ssa_region.t Ssa_stmt.t list =
                      encode;
                      value = values.(k);
                    }) ))
+  | Ssa_op.Vec_local_read { local; at; cell; lanes } ->
+      let out = Array.of_list (define_lanes t (Option.get result)) in
+      let local = resolve t local in
+      chain (Ssa_type.Lanes.to_int lanes) (fun k ->
+          let at, pre = local_cell t at k in
+          ( pre,
+            fun ~token ~chained ->
+              instr ~token
+                ~results:[ out.(k); chained ]
+                (Ssa_op.Local_read { local; at; cell }) ))
+  | Ssa_op.Vec_local_write { local; at; value; lanes } ->
+      let values = lanes_of t value in
+      let local = resolve t local in
+      chain (Ssa_type.Lanes.to_int lanes) (fun k ->
+          let at, pre = local_cell t at k in
+          ( pre,
+            fun ~token ~chained ->
+              instr ~token ~results:[ chained ]
+                (Ssa_op.Local_write { local; at; value = values.(k) }) ))
   | ( Ssa_op.Check_access _ | Ssa_op.Check_gather _ | Ssa_op.Check_local _
     | Ssa_op.Check_scan _ | Ssa_op.Const _ | Ssa_op.Convert _
     | Ssa_op.Float_binary _ | Ssa_op.Float_compare _ | Ssa_op.Float_fma _

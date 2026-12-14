@@ -57,6 +57,13 @@ let rec op st (o : Ssa_op.t) =
       Fmt.str "vec.load.%s %a%s step %s %s"
         (Ssa_op.Decode.name decode)
         Ssa_id.Buffer.pp buffer (coords st at) (steps s) (lanes l)
+  | Ssa_op.Vec_local_read { local; at; cell; lanes = l } ->
+      Fmt.str "vec.local_read%s %s[%s] %s"
+        (match cell with Ssa_op.Cell.F64 -> "" | Ssa_op.Cell.F32 -> ".f32")
+        (name st local) (name st at) (lanes l)
+  | Ssa_op.Vec_local_write { local; at; value; lanes = l } ->
+      Fmt.str "vec.local_write %s[%s] %s, %s" (name st local) (name st at)
+        (lanes l) (name st value)
   | Ssa_op.Vec_splat { element; lanes = l } ->
       Fmt.str "vec.splat %s %s" (lanes l) (name st element)
   | Ssa_op.Vec_store { buffer; at; steps = s; encode; value; lanes = l } ->

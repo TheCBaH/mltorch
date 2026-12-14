@@ -219,7 +219,7 @@ let%expect_test "held-out accuracy domain and known gaps" =
     depthwise 3x3 28x28x48, staged: -10.8%, limit 12.0%
     layer norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +67.7%
     rms norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +61.4%
-    layer decomposed, bare: outside accuracy gate (data-dependent control flow counted heuristically), error -26.8% |}]
+    layer decomposed, bare: outside accuracy gate (data-dependent control flow counted heuristically), error -9.8% |}]
 
 (* The band-driven view-call kernels held out of the fit: a pointwise chain, a
    single-stage 3x3 window and a window-then-pointwise chain (the other order

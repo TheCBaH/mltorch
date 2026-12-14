@@ -389,3 +389,22 @@ val vec_store :
   Ssa_value.t Expr.Coord.t ->
   Ssa_value.t ->
   unit
+
+val vec_local_read :
+  t ->
+  Ssa_value.t ->
+  cell:Ssa_op.Cell.t ->
+  lanes:Ssa_type.Lanes.t ->
+  Ssa_value.t ->
+  Ssa_value.t
+(** Cells [at] to [at + lanes - 1] of a scratch object
+    ({!Ssa_op.Vec_local_read}). *)
+
+val vec_local_write :
+  t ->
+  Ssa_value.t ->
+  lanes:Ssa_type.Lanes.t ->
+  Ssa_value.t ->
+  Ssa_value.t ->
+  unit
+(** Lane [k] of the value into cell [at + k] ({!Ssa_op.Vec_local_write}). *)

@@ -821,6 +821,32 @@ let instr cx depth (i : Ssa_instr.t) =
                  cx b decode (cell k))
           done);
       line cx depth "}"
+  | Ssa_op.Vec_local_read { local; at; cell; lanes } -> (
+      (* every lane proved inside the object: no check *)
+      let _, r = first_result cx i in
+      match cell with
+      | Ssa_op.Cell.F64 ->
+          line cx depth "memcpy(&%s, &%s[%s], sizeof %s);" r (n local) (n at) r
+      | Ssa_op.Cell.F32 ->
+          (* each lane the low four bytes of its own eight-byte slot *)
+          for k = 0 to Ssa_type.Lanes.to_int lanes - 1 do
+            line cx depth
+              "{ float ssa_cell; memcpy(&ssa_cell, &%s[%s + %d], sizeof \
+               ssa_cell); %s[%d] = ssa_cell; }"
+              (n local) (n at) k r k
+          done)
+  | Ssa_op.Vec_local_write { local; at; value; lanes } -> (
+      match value.Ssa_value.ty with
+      | Ssa_type.Vec (Ssa_type.F32, _) ->
+          for k = 0 to Ssa_type.Lanes.to_int lanes - 1 do
+            line cx depth
+              "{ const float ssa_cell = %s[%d]; memcpy(&%s[%s + %d], \
+               &ssa_cell, sizeof ssa_cell); }"
+              (n value) k (n local) (n at) k
+          done
+      | _ ->
+          line cx depth "memcpy(&%s[%s], &%s, sizeof %s);" (n local) (n at)
+            (n value) (n value))
   | Ssa_op.Vec_store { buffer; at; steps; encode; value; lanes } ->
       let b = find_buffer cx buffer in
       let count = Ssa_type.Lanes.to_int lanes in

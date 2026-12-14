@@ -64,7 +64,8 @@ let attempt ~policy ~elements ~(target : Ssa_target.t) info t
           | Ssa_range.Empty -> false
         in
         List.iter (classify_stmt ~point esc kinds) f.body.Ssa_region.body;
-        check_memory esc ~policy f.body.Ssa_region.body;
+        check_memory esc ~kinds ~policy f.body.Ssa_region.body;
+        check_locals esc ~ranges:info.ranges f.body.Ssa_region.body;
         let cx =
           make_ctx ~esc ~t ~program:info.program ~kinds ~consts:info.consts
             ~lanes ~trips:(fun id ->
@@ -148,7 +149,8 @@ let attempt ~policy ~elements ~(target : Ssa_target.t) info t
               | Some least -> Int64.compare (Int64.sub hi_c full_hi) least >= 0
               | None -> false)
             && (not (has_loop f.body))
-            && not (reads_written esc f.body.Ssa_region.body)
+            && not
+                 (reads_written esc ~ranges:info.ranges f.body.Ssa_region.body)
           then
             (* one more vector ending at the bound: the cells it shares with
                the last full vector are computed again from the same inputs *)

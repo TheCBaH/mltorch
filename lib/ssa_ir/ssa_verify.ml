@@ -9,7 +9,12 @@ type site = { region : Ssa_id.Region.t; statement : Statement.t }
 
 (* What an operation that carries a proof asserts. {!check} accepts it only
    where {!Ssa_range} re-derives it from the program itself. *)
-type claim = Add_in_domain | In_bounds | Lanes_in_bounds | Scale_in_domain
+type claim =
+  | Add_in_domain
+  | In_bounds
+  | Lanes_in_bounds
+  | Local_lanes_in_bounds
+  | Scale_in_domain
 
 type problem =
   | Buffer_aliased of Ssa_id.Buffer.t
@@ -94,6 +99,8 @@ let pp_problem fmt = function
         | In_bounds -> "an access staying in its buffer"
         | Lanes_in_bounds ->
             "every lane of a vector access staying in its buffer"
+        | Local_lanes_in_bounds ->
+            "every lane of a vector access staying in its scratch object"
         | Scale_in_domain -> "a product staying in the index domain")
   | Use_retyped { value; defined; used } ->
       Fmt.pf fmt "%a is defined as %a and used as %a" Ssa_id.Value.pp value
@@ -314,7 +321,7 @@ let instr ctx scope ~live (i : Ssa_instr.t) =
   | Ssa_op.Mark _ | Ssa_op.Mark_lanes _ | Ssa_op.Pool_better _
   | Ssa_op.Pred_not _ | Ssa_op.Pred_or _ | Ssa_op.Select _
   | Ssa_op.Vec_extract _ | Ssa_op.Vec_insert _ | Ssa_op.Vec_iota _
-  | Ssa_op.Vec_splat _ ->
+  | Ssa_op.Vec_local_read _ | Ssa_op.Vec_local_write _ | Ssa_op.Vec_splat _ ->
       ());
   let values =
     match Ssa_typing.result_types op with
@@ -609,6 +616,10 @@ let check_proofs ctx scope =
                 if not (Ssa_range.lanes_in_bounds ranges b ~at ~steps ~lanes)
                 then fail ctx scope (Unproven Lanes_in_bounds)
             | None -> fail ctx scope (Buffer_unknown buffer))
+        | Ssa_op.Vec_local_read { local; at; lanes; _ }
+        | Ssa_op.Vec_local_write { local; at; lanes; _ } ->
+            if not (Ssa_range.local_lanes_in_bounds ranges ~local ~at ~lanes)
+            then fail ctx scope (Unproven Local_lanes_in_bounds)
         | Ssa_op.Check_access _ | Ssa_op.Check_gather _ | Ssa_op.Check_local _
         | Ssa_op.Check_scan _ | Ssa_op.Const _ | Ssa_op.Convert _
         | Ssa_op.Float_binary _ | Ssa_op.Float_compare _ | Ssa_op.Float_fma _

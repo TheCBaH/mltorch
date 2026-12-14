@@ -72,6 +72,19 @@ let rec tree add = function
       in
       tree add (pairs xs)
 
+(* Whether a dry run's terms read consecutive cells: a contiguous load, or
+   consecutive cells of a scratch object (eight-byte slots, so its binary32
+   lanes are priced as strided, but each lane is the next term's cell). *)
+let consecutive cx (probe : Ssa_region.t Ssa_stmt.t list) =
+  List.mem_assoc Ssa_target.Op.Contiguous_load cx.ops
+  || List.exists
+       (function
+         | Ssa_stmt.Instr { Ssa_instr.op = Ssa_op.Vec_local_read _; _ } -> true
+         | Ssa_stmt.Instr _ | Ssa_stmt.For _ | Ssa_stmt.If _
+         | Ssa_stmt.Ordered_sum _ ->
+             false)
+       probe
+
 let elt_type esc (v : Ssa_value.t) =
   match v.Ssa_value.ty with
   | Ssa_type.Scalar (Ssa_type.F32 | Ssa_type.F64) -> v.Ssa_value.ty
@@ -162,11 +175,11 @@ let schedule ~fuse ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t)
         in
         (out, v, chain')
       in
+      check_locals (body_escape esc) ~ranges:info.ranges f.body.Ssa_region.body;
       (* a dry run decides whether the term reads consecutive cells at all *)
       let probe_base, _ = const_stmt idx_ty (Ssa_const.Index lo_c) in
-      ignore (part ~base:probe_base ~eff:eff_param);
-      if not (List.mem_assoc Ssa_target.Op.Contiguous_load cx.ops) then
-        keep esc Reason.Contiguous_load_missing;
+      let probe, _, _ = part ~base:probe_base ~eff:eff_param in
+      if not (consecutive cx probe) then keep esc Reason.Contiguous_load_missing;
       cx.ops <- [];
       let full = Int64.to_int (Int64.div n (Int64.of_int width)) in
       let parts =
@@ -474,10 +487,10 @@ let ordered ~(target : Ssa_target.t) info t (s : Ssa_region.t Ssa_stmt.t) =
         in
         (out, v, chain')
       in
+      check_locals (body_escape esc) ~ranges:info.ranges f.body.Ssa_region.body;
       let probe_base, _ = const_stmt idx_ty (Ssa_const.Index lo_c) in
-      ignore (part ~base:probe_base ~eff:eff_param);
-      if not (List.mem_assoc Ssa_target.Op.Contiguous_load cx.ops) then
-        keep esc Reason.Contiguous_load_missing;
+      let probe, _, _ = part ~base:probe_base ~eff:eff_param in
+      if not (consecutive cx probe) then keep esc Reason.Contiguous_load_missing;
       cx.ops <- [];
       let out = ref [] in
       let emit s = out := s :: !out in

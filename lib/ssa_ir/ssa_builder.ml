@@ -377,6 +377,12 @@ let vec_store b buffer ~encode ~lanes ~steps at value =
   ignore
     (instr b (Ssa_op.Vec_store { buffer; at; steps; encode; value; lanes }))
 
+let vec_local_read b local ~cell ~lanes at =
+  one b (Ssa_op.Vec_local_read { local; at; cell; lanes })
+
+let vec_local_write b local ~lanes at value =
+  ignore (instr b (Ssa_op.Vec_local_write { local; at; value; lanes }))
+
 (* Runs [f] against a block that is thrown away. It spends value and region ids,
    which only leaves gaps: an id names a definition, it is not an ordinal. *)
 let probe b f =
