@@ -618,3 +618,16 @@ depthwise errors from -12.9 to -18.0% (3x3) and -5.3, -7.5% (7x7) to -6.8 to
 pool's term is its load alone, so its add, which also waits on the load, is
 now priced at the accumulate's rate. Counting that add as a term instead
 drove the term's rate to 0 and the fit-set mean to 6.22%.
+
+Streaming attention's fast `exp` (2026-12-14). The fused attention function
+took `exp` with the fast pieces and its constants as `.vf` scalars, and its
+calls measure 55 to 63% fewer cycles (64 x 64 d64 373,849 to 161,371). The
+committed rates predicted them 120 to 170% high. The refit moves the
+attention rates alone, beyond the third decimal of three packed bfloat16
+ones: `attend.scores` 57.3 to 17.6, `attend.qblocks.dtcm` 11,183 to 5,042,
+`attend.qblocks.ram` 4,680 to 0, `attend.out.ram` 70.1 to 20.7,
+`attend.kblocks.ram` 976 to 2,111, and the staging features, zero before,
+now carry a little (`attend.stage_q` 3.2 and 5.9 a word). Every attention case
+of the fit set is within 4%; the held-out `sdpa bf16 41x61 d32` goes from
+-10.3% to -8.5% and the layers from -3.4..-9.5% to -4.8..-10.9%, inside
+their limits.

@@ -19,6 +19,11 @@ module Phase : sig
   type t = Context | Exp | Normalize | Scores
 end
 
+(** The [exp] the online softmax evaluates ({!Zvt_sdpa_exp}). *)
+module Exp : sig
+  type t = Zvt_sdpa_exp.t = Fast | Reference
+end
+
 (** Fault injection for the evidence suite: each is one deliberate defect a run
     must detect. No consumer passes one. Alphabetical. *)
 module Mutation : sig
@@ -54,6 +59,7 @@ val module_ :
   ?budget:Coral_transfer.Transfer_units.Bytes.t ->
   ?dtcm:int64 * Coral_transfer.Transfer_units.Bytes.t ->
   ?skip:Phase.t list ->
+  ?exp:Exp.t ->
   Attention_block.t ->
   ( Rivet_riscv32_encode.Instruction.t Rivet_asm_core.Normalized_ast.module_,
     Coralnpu_kernels.Kernel_refusal.t )

@@ -114,3 +114,174 @@ let%expect_test "each grouping's sum schedule" =
     1x67 grouped: 2 parts
     2x160 grouped8: 1 parts
     2x160 grouped: 4 parts |}]
+
+(* The automatic order of an ordered binary32 kernel
+   ([Registers.ordered_fp32]): groups of four first only where LMUL 8 lowers
+   a loop to scalar code that LMUL 4 vectorizes. An add of x to itself keeps
+   groups of eight below sixteen trips (scalar at every width), takes four at
+   16 to 31, where only LMUL 4 has a full vector, and eight again from 32;
+   each graph runs under the order chosen, bitwise. *)
+let%expect_test "the automatic order follows the plans" =
+  let module F = Native_test.Graph_fixtures in
+  let graph op ~h ~w () =
+    F.build "order"
+      Graph_builder.(
+        let* x = input ~shape:(F.s 1 1 1 1 h w) () in
+        match op with
+        | `Add -> add x x
+        | `Exp -> exp x
+        | `Sigmoid -> sigmoid x
+        | `Silu -> silu x
+        | `Softmax axis -> softmax { Reduce.Softmax.axis } x)
+  in
+  let run label op ~h ~w =
+    let g = graph op ~h ~w in
+    let orders =
+      List.map
+        (fun inv -> R.Registers.ordered_fp32 ~contractions:true inv)
+        (T.bundle (g ())).Loop_ir.Loop_bundle.invocations
+    in
+    Fmt.pr "%s %dx%d: %a@." label h w
+      Fmt.(list ~sep:(any "; ") (list ~sep:(any " ") string))
+      (List.map (List.map R.Registers.name) orders);
+    T.check
+      ~candidates:(fun inv ->
+        List.map candidate (R.Registers.ordered_fp32 ~contractions:true inv))
+      ~pipeline:(planned Ssa_ir.Ssa_target.zve32f128)
+      ~contractions:true ~oracle:T.Fp32 ~calls:1 "  ran" g
+  in
+  List.iter (fun w -> run "add" `Add ~h:1 ~w) [ 4; 8; 15; 16; 17; 31; 32; 33 ];
+  run "sigmoid" `Sigmoid ~h:1 ~w:16;
+  run "silu" `Silu ~h:1 ~w:16;
+  run "sigmoid" `Sigmoid ~h:16 ~w:64;
+  run "exp" `Exp ~h:16 ~w:64;
+  List.iter
+    (fun (h, w) ->
+      run "softmax C" (`Softmax Axis.C) ~h ~w;
+      run "softmax W" (`Softmax Axis.W) ~h ~w)
+    [ (16, 16); (16, 64); (16, 67) ];
+  [%expect
+    {|
+    add 1x4: grouped8 grouped single
+      grouped8
+      ran (1 invocations): bitwise
+    add 1x8: grouped8 grouped single
+      grouped8
+      ran (1 invocations): bitwise
+    add 1x15: grouped8 grouped single
+      grouped8
+      ran (1 invocations): bitwise
+    add 1x16: grouped grouped8 single
+      grouped
+      ran (1 invocations): bitwise
+    add 1x17: grouped grouped8 single
+      grouped
+      ran (1 invocations): bitwise
+    add 1x31: grouped grouped8 single
+      grouped
+      ran (1 invocations): bitwise
+    add 1x32: grouped8 grouped single
+      grouped8
+      ran (1 invocations): bitwise
+    add 1x33: grouped8 grouped single
+      grouped8
+      ran (1 invocations): bitwise
+    sigmoid 1x16: grouped grouped8 single
+      grouped
+      ran (1 invocations): bitwise
+    silu 1x16: grouped grouped8 single
+      grouped
+      ran (1 invocations): bitwise
+    sigmoid 16x64: grouped8 grouped single
+      grouped
+      ran (1 invocations): bitwise
+    exp 16x64: grouped8 grouped single
+      grouped
+      ran (1 invocations): bitwise
+    softmax C 16x16: grouped grouped8 single
+      grouped
+      ran (1 invocations): bitwise
+    softmax W 16x16: grouped grouped8 single
+      grouped
+      ran (1 invocations): bitwise
+    softmax C 16x64: grouped8 grouped single
+      grouped
+      ran (1 invocations): bitwise
+    softmax W 16x64: grouped grouped8 single
+      grouped
+      ran (1 invocations): bitwise
+    softmax C 16x67: grouped8 grouped single
+      grouped
+      ran (1 invocations): bitwise
+    softmax W 16x67: grouped grouped8 single
+      grouped
+      ran (1 invocations): bitwise |}]
+
+(* The rule over hand-made reports: planning failures, a mixed plan and the
+   lane bounds on either side. *)
+let%expect_test "the order rule" =
+  let module V = Ssa_ir.Ssa_vectorize in
+  let decision outcome =
+    {
+      V.Decision.loop = Ssa_ir.Ssa_id.Region.of_int 0;
+      trips = 0L;
+      work = 0L;
+      executions = 1L;
+      ops = [];
+      outcome;
+    }
+  in
+  let short trips =
+    decision
+      (V.Decision.Kept_scalar
+         (V.Reason.Too_short
+            {
+              trips;
+              lanes =
+                (Ssa_ir.Ssa_target.f32
+                   (R.Registers.target R.Registers.Grouped8))
+                  .Ssa_ir.Ssa_target.lanes;
+            }))
+  in
+  let vector = decision V.Decision.Vectorized in
+  let show label ~m8 ~m4 =
+    let order =
+      R.Registers.order ~vectorized:(function
+        | R.Registers.Grouped8 -> m8
+        | R.Registers.Grouped -> m4
+        | R.Registers.Single -> None)
+    in
+    Fmt.pr "%s: %a@." label
+      Fmt.(list ~sep:(any " ") string)
+      (List.map R.Registers.name order)
+  in
+  let lanes r =
+    Ssa_ir.Ssa_type.Lanes.to_int
+      (Ssa_ir.Ssa_target.f32 (R.Registers.target r)).Ssa_ir.Ssa_target.lanes
+  in
+  Fmt.pr "lanes: grouped %d, grouped8 %d@."
+    (lanes R.Registers.Grouped)
+    (lanes R.Registers.Grouped8);
+  show "15 trips" ~m8:(Some [ short 15L ]) ~m4:(Some [ vector ]);
+  show "16 trips" ~m8:(Some [ short 16L ]) ~m4:(Some [ vector ]);
+  show "31 trips" ~m8:(Some [ short 31L ]) ~m4:(Some [ vector ]);
+  show "32 trips" ~m8:(Some [ short 32L ]) ~m4:(Some [ vector ]);
+  show "16 trips, LMUL 4 scalar"
+    ~m8:(Some [ short 16L ])
+    ~m4:(Some [ short 16L ]);
+  show "16 trips, LMUL 4 unplanned" ~m8:(Some [ short 16L ]) ~m4:None;
+  show "mixed at LMUL 8" ~m8:(Some [ vector; short 16L ]) ~m4:(Some [ vector ]);
+  show "LMUL 8 unplanned" ~m8:None ~m4:(Some [ vector ]);
+  show "no loops" ~m8:(Some []) ~m4:(Some [ vector ]);
+  [%expect
+    {|
+    lanes: grouped 16, grouped8 32
+    15 trips: grouped8 grouped single
+    16 trips: grouped grouped8 single
+    31 trips: grouped grouped8 single
+    32 trips: grouped8 grouped single
+    16 trips, LMUL 4 scalar: grouped8 grouped single
+    16 trips, LMUL 4 unplanned: grouped8 grouped single
+    mixed at LMUL 8: grouped8 grouped single
+    LMUL 8 unplanned: grouped8 grouped single
+    no loops: grouped8 grouped single |}]

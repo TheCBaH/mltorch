@@ -55,6 +55,42 @@ module Registers = struct
 
   (* the preference order a kernel tries *)
   let auto = [ Grouped8; Grouped; Single ]
+
+  let target = function
+    | Grouped8 -> Ssa_ir.Ssa_target.zve32f128_m8
+    | Grouped | Single -> Ssa_ir.Ssa_target.zve32f128
+
+  (* the binary32 lanes one vector iteration of the grouping's plan covers *)
+  let lanes r =
+    Int64.of_int
+      (Ssa_ir.Ssa_type.Lanes.to_int
+         (Ssa_ir.Ssa_target.f32 (target r)).Ssa_ir.Ssa_target.lanes)
+
+  let order ~vectorized =
+    let open Ssa_ir.Ssa_vectorize in
+    let vector (d : Decision.t) = d.Decision.outcome = Decision.Vectorized in
+    (* a loop LMUL 4 covers in full vectors but LMUL 8 finds too short *)
+    let short (d : Decision.t) =
+      match d.Decision.outcome with
+      | Decision.Kept_scalar (Reason.Too_short { trips; _ }) ->
+          lanes Grouped <= trips && trips < lanes Grouped8
+      | _ -> false
+    in
+    match vectorized Grouped8 with
+    | Some m8 when (not (List.exists vector m8)) && List.exists short m8 -> (
+        match vectorized Grouped with
+        | Some m4 when List.exists vector m4 -> [ Grouped; Grouped8; Single ]
+        | _ -> auto)
+    | _ -> auto
+
+  let ordered_fp32 ?contractions ?in_place inv =
+    order ~vectorized:(fun r ->
+        Result.to_option
+          (Result.map
+             (fun (p : Ssa_ir.Ssa_plan.t) -> p.Ssa_ir.Ssa_plan.vectorized)
+             (Ssa_backends.plan ?contractions ?in_place
+                ~numerics:Ssa_ir.Ssa_numerics.Fp32_ordered ~target:(target r)
+                inv)))
 end
 
 type published = {

@@ -1205,13 +1205,38 @@ were shared, whose image went from
 55,280 bytes (before the contraction loop) to under the 8 KiB, and the Pre
 LayerNorm with RoPE layer from 10,824 bytes to under it.
 
-Cost at 64x64 d64, by leaving a phase out: exp pass 291 k (75%), scores 32 k,
-context 29 k, normalize 18 k, the rest 16 k. `F32_math.exp` emitted over vector
-registers in construction order needs 7 register groups (29 in a depth-first
-walk), so it runs at LMUL 4 at 65.8 cycles an element; at LMUL 1 it is 189, slower
-than the generated scalar exp (148). The softmax is exp-bound; the levers not
-taken are `.vf` operand forms (the constants are rebuilt with `li` + `vmv.v.x` at
-each use) and one shared copy of the code.
+The online softmax's `exp` is `F32_math.Make_fast` over `Vexpr`, the
+two exact pieces as Machine IR emits them (`Vexpr.Fast`): `2^n` as the bits
+of `n + 1.5 * 2^23 + 127` moved up 23 (`vfadd.vv`, `vsll.vi`), truncation as
+`vfcvt.rtz.x.f.v` then `vfcvt.f.x.v`, exact for the `|x| < 2^23` its call
+sites prove. Both have `F32_math.Value.exp`'s bits for every input; the
+reference sequences (`F32_math.Make`, the `pow2` bit cascade and the
+add-subtract truncation) stay as `Zvt_sdpa.Exp.Reference`, taken when the fast
+emission refuses. Standalone over 1,024 inputs at LMUL 4
+(`vexp_test.ml`): 352 instructions and 7 register groups become 90 and 6,
+67,387 cycles 17,019 (65.8 to 16.6 an element), and both run bit for bit
+alike, NaN payloads included, on each side of every rounding boundary of
+`t = x log2 e`, at the clamps and through the subnormal results; a wrong
+bias in `pow2_int` turns that red.
+
+Its constants are `.vf` scalars (`Vexpr.emit ~scalars`): the distinct ones,
+in the order built, take the caller-saved binary32 registers (ft0-ft11,
+fa0-fa7; nothing else in the function writes one), loaded once at entry
+(`Plan.setup`), each then the scalar of `vfadd`/`vfsub`/`vfrsub`/`vfmul`/
+`vfdiv`/`vfrdiv`, `vmfeq`/`vmflt`/`vmfgt` or `vfmerge.vfm`, or broadcast
+with `vfmv.v.f` where no form takes it. The same operations, the same bits.
+Standalone the fast exp drops from 90 instructions and 6 register groups to
+39 and 4, but only from 17,019 to 15,968 cycles: the vector unit, not issue,
+bounds it.
+
+Cost at 64x64 d64, by leaving a phase out: exp pass 88 k of 161 k (with the
+reference sequences and broadcast constants 294 k of 374 k); scores 32 k,
+context 29 k, normalize 18 k, the rest 16 k. The whole call is 2.32x faster
+(373,821 to 161,343 cycles; 165,797 with the fast pieces alone), every
+fixture of the suite bitwise and every mutation still detected; `.text` is
+1,096 bytes smaller. The resident bfloat16 layers on the VME core save
+27,334 cycles each (bare 229,883 to 202,549; Pre LayerNorm with RoPE 351,846
+to 324,512). The lever not taken is one shared copy of the code.
 
 Two softmax identities keep a register group free: `p`'s select on `z = -inf` is
 `exp (z - ms)` with `ms = m'` and 0 where `m' = -inf`; `a`'s select on

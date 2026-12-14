@@ -78,7 +78,7 @@ lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_status : int
 lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_desc_addr : int
 lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_start : int
 lib/coralnpu_kernels/rvv_staging.mli	wire	val dma_done_or_error : int
-lib/coralnpu_kernels_zvt/vexpr.mli	tally	type t = { items : Machine_rivet_riscv32_module.Rv32_kernel_item.t list; result : Machine_rivet_riscv32_module.Rv32_kernel_reg.Vreg.t; peak : int; } end
+lib/coralnpu_kernels_zvt/vexpr.mli	tally	type t = { setup : Machine_rivet_riscv32_module.Rv32_kernel_item.t list; items : Machine_rivet_riscv32_module.Rv32_kernel_item.t list; result : Machine_rivet_riscv32_module.Rv32_kernel_reg.Vreg.t; peak : int; } end
 lib/coralnpu_kernels_zvt/dma_gemm.ml	defn	type t = private int
 lib/coralnpu_kernels_zvt/dma_gemm.ml	wire	val words : int list -> string
 lib/coralnpu_kernels_zvt/dma_gemm.ml	wire	val andi : Coralnpu_kernels.Peak_kernels.Insn.Gpr.t -> Coralnpu_kernels.Peak_kernels.Insn.Gpr.t -> int -> Coralnpu_kernels.Peak_kernels.Item.t

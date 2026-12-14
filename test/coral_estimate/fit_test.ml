@@ -211,13 +211,17 @@ let%expect_test "rates" =
   List.iter (fun (k, v) -> Fmt.pr "%-28s %10.3f@." k v) rates;
   [%expect
     {|
-    attend.dwork.ram                  0.363
-    attend.kblocks.ram              976.048
-    attend.out.ram                   70.051
-    attend.qblocks.dtcm           11181.511
-    attend.qblocks.ram             4677.965
-    attend.scores                    57.325
-    class.bf16_round                 10.116
+    attend.dwork.dtcm                 0.027
+    attend.dwork.ram                  0.081
+    attend.kblocks.ram             2111.301
+    attend.out.ram                   20.676
+    attend.qblocks.dtcm            5042.291
+    attend.scores                    17.648
+    attend.stage_kv.dtcm              0.218
+    attend.stage_kv.ram               0.650
+    attend.stage_q.dtcm               3.217
+    attend.stage_q.ram                5.907
+    class.bf16_round                  9.834
     class.check_index                22.355
     class.f32_cos                   270.326
     class.f32_div                    11.480
@@ -228,11 +232,11 @@ let%expect_test "rates" =
     class.int_div                    17.250
     class.int_op                      1.667
     class.load_dtcm                   4.063
-    class.load_ram                    5.723
+    class.load_ram                    5.722
     class.local                       4.000
     class.scalar_iteration            2.503
     class.store_dtcm                  3.086
-    class.store_ram                   7.384
+    class.store_ram                   7.383
     class.vec_cos                   270.277
     class.vec_exp                   111.766
     class.vec_f32_div                 7.181
@@ -251,10 +255,10 @@ let%expect_test "rates" =
     class.vec_sum_term                5.455
     overlap                           0.515
     zvt.bf16.cols_k.ram               1.357
-    zvt.bf16.packed.call           3133.227
-    zvt.bf16.packed.rows_k.dtcm       0.489
-    zvt.bf16.packed.rows_k.ram        0.551
-    zvt.bf16.packed.tiles.ram       167.877
+    zvt.bf16.packed.call           3136.138
+    zvt.bf16.packed.rows_k.dtcm       0.487
+    zvt.bf16.packed.rows_k.ram        0.550
+    zvt.bf16.packed.tiles.ram       169.130
     zvt.bf16.rows_k.dtcm              1.040
     zvt.bf16.rows_k.ram               1.187
     zvt.bf16.tiles.ram              169.693
@@ -340,31 +344,31 @@ let%expect_test "committed predictions on fit and check sets" =
     linear 16x128 k32                  measured      18139 predicted      18138   +0.0%
     linear 32x32 k128                  measured      22990 predicted      23001   +0.0%
     linear 48x80 k32                   measured      33912 predicted      33928   +0.0%
-    linear bf16 9x32 k64               measured       4113 predicted       4294   +4.4%
-    linear bf16 16x64 k64              measured      10249 predicted       9401   -8.3%
-    linear bf16 64x64 k64              measured      27570 predicted      28057   +1.8%
-    linear bf16 32x128 k32             measured      23333 predicted      24059   +3.1%
-    linear bf16 48x48 k48              measured      16015 predicted      16010   +0.0%
-    sdpa bf16 32x32 d32                measured      87679 predicted      81063   -7.5%
-    sdpa bf16 64x64 d64                measured     373849 predicted     374415   +0.2%
-    sdpa bf16 16x48 d32                measured      66192 predicted      69881   +5.6%
-    sdpa bf16 16x16 d32 bk16           measured      25118 predicted      25857   +2.9%
-    sdpa bf16 32x64 d64 bk16           measured     202789 predicted     204117   +0.7%
-    sdpa bf16 64x32 d32                measured     175341 predicted     171095   -2.4%
+    linear bf16 9x32 k64               measured       4113 predicted       4293   +4.4%
+    linear bf16 16x64 k64              measured      10249 predicted       9402   -8.3%
+    linear bf16 64x64 k64              measured      27570 predicted      28061   +1.8%
+    linear bf16 32x128 k32             measured      23333 predicted      24071   +3.2%
+    linear bf16 48x48 k48              measured      16015 predicted      16015   +0.0%
+    sdpa bf16 32x32 d32                measured      34585 predicted      33228   -3.9%
+    sdpa bf16 64x64 d64                measured     161371 predicted     161198   -0.1%
+    sdpa bf16 16x48 d32                measured      25978 predicted      26539   +2.2%
+    sdpa bf16 16x16 d32 bk16           measured      11468 predicted      11652   +1.6%
+    sdpa bf16 32x64 d64 bk16           measured      93351 predicted      93619   +0.3%
+    sdpa bf16 64x32 d32                measured      69119 predicted      69103   +0.0%
     linear 9x32 k64, in RAM            measured       5760 predicted       5760   +0.0%
     linear 32x32 k64, in RAM           measured      14798 predicted      14798   +0.0%
     linear bf16 16x256 k64             measured      52499 predicted      52486   +0.0%
     linear bf16 32x128 k128            measured      95525 predicted      95499   +0.0%
     linear bf16 49x512 k64             measured     391020 predicted     390930   +0.0%
     linear bf16 16x256 k64, in RAM     measured      58643 predicted      58635   +0.0%
-    linear bf16 16x64 k64, in RAM      measured      10441 predicted       9659   -7.5%
-    linear bf16 64x64 k64, in RAM      measured      27698 predicted      29089   +5.0%
-    sdpa bf16 32x32 d32, in RAM        measured      88127 predicted      86389   -2.0%
-    sdpa bf16 16x16 d32 bk16, in RAM   measured      25278 predicted      25546   +1.1%
-    sdpa bf16 64x64 d64, in RAM        measured     373849 predicted     374415   +0.2%
-    sdpa bf16 9x29 d64 masked          measured      44625 predicted      45016   +0.9%
-    layer, bare 16x32                  measured     109642 predicted     113143   +3.2%
-    layer, bare 32x64                  measured     533645 predicted     513088   -3.9%
+    linear bf16 16x64 k64, in RAM      measured      10441 predicted       9660   -7.5%
+    linear bf16 64x64 k64, in RAM      measured      27698 predicted      29093   +5.0%
+    sdpa bf16 32x32 d32, in RAM        measured      35033 predicted      34983   -0.1%
+    sdpa bf16 16x16 d32 bk16, in RAM   measured      11628 predicted      11644   +0.1%
+    sdpa bf16 64x64 d64, in RAM        measured     161371 predicted     161198   -0.1%
+    sdpa bf16 9x29 d64 masked          measured      20510 predicted      20473   -0.2%
+    layer, bare 16x32                  measured      95992 predicted      98525   +2.6%
+    layer, bare 32x64                  measured     424207 predicted     411936   -2.9%
     depthwise 3x3 8x8x32, in RAM       measured      82740 predicted      76362   -7.7%
     depthwise 3x3 8x8x32, staged       measured      78002 predicted      70928   -9.1%
     depthwise 7x7 8x8x32, in RAM       measured     280141 predicted     283386   +1.2%
@@ -381,11 +385,11 @@ let%expect_test "committed predictions on fit and check sets" =
     layer norm over C 16x64            measured      19796 predicted      33194  +67.7%
     rms norm over C 16x64              measured      10715 predicted      17298  +61.4%
     linear 32x96 k48                   measured      32144 predicted      32338   +0.6%
-    sdpa bf16 41x61 d32                measured     241297 predicted     216368  -10.3%
-    layer, bare                        measured     229883 predicted     222162   -3.4%
-    layer, all flags                   measured     260924 predicted     248140   -4.9%
-    layer, pre layer norm, rope        measured     351846 predicted     318464   -9.5%
-    layer, post rms                    measured     300800 predicted     280800   -6.6%
+    sdpa bf16 41x61 d32                measured      89192 predicted      81601   -8.5%
+    layer, bare                        measured     202549 predicted     192918   -4.8%
+    layer, all flags                   measured     233590 predicted     218896   -6.3%
+    layer, pre layer norm, rope        measured     324512 predicted     289220  -10.9%
+    layer, post rms                    measured     273466 predicted     251556   -8.0%
     layer decomposed, bare             measured    1175220 predicted     859819  -26.8%
     depthwise 3x3 14x14x32, in RAM     measured     268824 predicted     250504   -6.8%
     depthwise 3x3 14x14x32, staged     measured     246185 predicted     223363   -9.3%
@@ -452,4 +456,4 @@ let%expect_test "predicted where measured elsewhere" =
             (percent ~predicted:p ~measured:m))
     Cases.elsewhere;
   [%expect
-    {| fastvit 49 x 512, 16 x 32: measured 40109063 predicted 18893267 -52.9% |}]
+    {| fastvit 49 x 512, 16 x 32: measured 40109063 predicted 15920319 -60.3% |}]

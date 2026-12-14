@@ -206,11 +206,11 @@ let%expect_test "held-out accuracy domain and known gaps" =
     softmax over C 64x64: -5.0%, limit 6.5%
     softmax over W 16x16: -8.1%, limit 8.5%
     linear 32x96 k48: +0.6%, limit 2.0%
-    sdpa bf16 41x61 d32: -10.3%, limit 11.0%
-    layer, bare: -3.4%, limit 15.0%
-    layer, all flags: -4.9%, limit 9.0%
-    layer, pre layer norm, rope: -9.5%, limit 30.0%
-    layer, post rms: -6.6%, limit 10.0%
+    sdpa bf16 41x61 d32: -8.5%, limit 11.0%
+    layer, bare: -4.8%, limit 15.0%
+    layer, all flags: -6.3%, limit 9.0%
+    layer, pre layer norm, rope: -10.9%, limit 30.0%
+    layer, post rms: -8.0%, limit 10.0%
     depthwise 3x3 14x14x32, in RAM: -6.8%, limit 8.0%
     depthwise 3x3 14x14x32, staged: -9.3%, limit 10.5%
     depthwise 7x7 10x10x32, in RAM: +2.9%, limit 4.0%

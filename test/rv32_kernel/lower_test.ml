@@ -79,6 +79,21 @@ let samples =
       insn "vfsub.vv" [ reg "v4"; reg "v8"; reg "v12" ] );
     ( Vand_vi { dst = Vreg.v4; src = Vreg.v8; imm = Imm.Simm5.of_int 1 },
       insn "vand.vi" [ reg "v4"; reg "v8"; imm 1 ] );
+    ( Vf { op = Insn.Vf_op.Vfrsub; dst = Vreg.v4; a = Vreg.v8; scalar = Fpr.ft3 },
+      insn "vfrsub.vf" [ reg "v4"; reg "v8"; reg "ft3" ] );
+    ( Vfmerge_vfm { dst = Vreg.v4; otherwise = Vreg.v8; scalar = Fpr.ft1 },
+      insn "vfmerge.vfm" [ reg "v4"; reg "v8"; reg "ft1"; reg "v0" ] );
+    ( Vfmv_v_f { dst = Vreg.v12; src = Fpr.fa2 },
+      insn "vfmv.v.f" [ reg "v12"; reg "fa2" ] );
+    ( Vmcmp_vf
+        { cmp = Insn.Cmp_vf.Fgt; dst = Vreg.v0; a = Vreg.v8; scalar = Fpr.ft2 },
+      insn "vmfgt.vf" [ reg "v0"; reg "v8"; reg "ft2" ] );
+    ( Fmv_w_x { dst = Fpr.ft0; src = Gpr.t0 },
+      insn "fmv.w.x" [ reg "ft0"; reg "t0" ] );
+    ( Vfcvt { op = Insn.Cvt_op.F_x; dst = Vreg.v4; src = Vreg.v8 },
+      insn "vfcvt.f.x.v" [ reg "v4"; reg "v8" ] );
+    ( Vfcvt { op = Insn.Cvt_op.Rtz_x_f; dst = Vreg.v8; src = Vreg.v8 },
+      insn "vfcvt.rtz.x.f.v" [ reg "v8"; reg "v8" ] );
     ( Vfmacc_vf { acc = Vreg.v8; scalar = Fpr.fa4; src = Vreg.v0 },
       insn "vfmacc.vf" [ reg "v8"; reg "fa4"; reg "v0" ] );
     ( Vfncvtbf16 { dst = Vreg.v4; src = Vreg.v8 },
@@ -119,6 +134,8 @@ let samples =
         },
       insn "vsetvli"
         [ reg "t0"; reg "zero"; sym "e8"; sym "m2"; sym "ta"; sym "ma" ] );
+    ( Vsll_vi { dst = Vreg.v4; src = Vreg.v8; shamt = Imm.Shamt.of_int 23 },
+      insn "vsll.vi" [ reg "v4"; reg "v8"; imm 23 ] );
     ( Vsse { eew = Vtype.Sew.E8; src = Vreg.v0; base = Gpr.a5; stride = Gpr.t6 },
       insn "vsse8.v" [ reg "v0"; mem "a5" 0; reg "t6" ] );
     ( Vsrl_vi { dst = Vreg.v4; src = Vreg.v8; shamt = Imm.Shamt.of_int 16 },
@@ -155,7 +172,7 @@ let%expect_test "each variant lowers to the form Rv32_asm makes" =
           | _ -> Fmt.pr "unexpected module shape@."))
     samples;
   Fmt.pr "%d variants compared@." (List.length samples);
-  [%expect {| 49 variants compared |}]
+  [%expect {| 57 variants compared |}]
 
 let bf16 =
   [

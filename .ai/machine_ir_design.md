@@ -506,8 +506,8 @@ scheme serves every route. The realized stage runs only a published artifact.
 routes and pipelines, of which the first that lowers is taken (a refusal of
 every one reports the last). The Coral model driver uses it for register
 grouping (`--registers=auto`, its default on a Zve32f core,
-`Rv32_mir_route.Registers.auto`): groups of eight, then four, then one
-register. Every transformer kernel measured on Coral's RTL core is fastest at
+`Rv32_mir_route.Registers.ordered_fp32`): groups of eight, then four, then one
+register (`Registers.auto`), with one exception below. Every transformer kernel measured on Coral's RTL core is fastest at
 LMUL 8 (ordered RMS norm 2x160 1654 cycles against 2009). A relaxed sum too
 short to schedule across thirty-two lanes once put four first (RMS norm 1x67,
 525 against 426); since an ordered-lanes target schedules two vectors with
@@ -515,9 +515,31 @@ one accumulator (see the SSA record), LMUL 8 wins there too (412 against
 415), and the order is fixed. A kernel LMUL 8 cannot
 allocate (a masked form whose two vector operands outlive it) still
 compiles at LMUL 4.
+
+The exception: a lowering that succeeds can hold only scalar code. The
+vectorizer keeps a loop scalar as `Too_short` below one full vector of the
+planned width, and the planned width is not the physical one: `Single` and
+`Grouped` both plan `zve32f128` (sixteen binary32 lanes), `Grouped8` plans
+thirty-two. A loop of 16 to 31 trips is therefore scalar at LMUL 8 and vector
+at LMUL 4, and the fixed order took the scalar one. `Registers.order` puts four
+first when the LMUL 8 plan vectorizes nothing, keeps a loop too short with
+trips in `[lanes Grouped, lanes Grouped8)` (read from `Ssa_target.f32` of each
+target, so the bounds follow the targets), and the LMUL 4 plan vectorizes a
+loop; a failed plan, or any loop LMUL 8 already vectorizes (an enclosing one
+can subsume several short inner loops), keeps the fixed order, and every
+fallback stays in the list. `ordered_fp32` evaluates it over `Fp32_ordered`
+plans with the route's own `contractions` and `in_place`, at about the cost
+of one more plan per invocation (0.57 s over csatv2's 1,015). On the VME
+core: softmax over C and over W at 16x16 91,672 to 51,672 and 51,880 cycles,
+over W at 16x64 366,465 to 207,236, sigmoid 1x16 2,901 to 423, an add of 16,
+17 and 31 lanes 248/259/413 to 84/103/105; the same add at 4, 8, 15 (scalar at
+every width) and at 32, 33 (LMUL 8 wins) keeps groups of eight. A narrower
+plan for `Single`, or partial vectors below one full vector, would be needed
+for loops under sixteen trips; reordering cannot reach them.
 Evidence: `test/machine_rivet_riscv32_mir/candidates_test.ml` (a fallback
-taken, a lone LMUL 8 refused, the first candidate preferred); dropping the
-fallback turns it red.
+taken, a lone LMUL 8 refused, the first candidate preferred; the order rule
+on hand-made reports and the add, sigmoid, SiLU, exp and softmax graphs run
+under the order it picks, bitwise); dropping the fallback turns it red.
 
 ## Assembly handoff
 

@@ -8,14 +8,18 @@
 
 let vme : Coral_model.Rates.t =
   [
-    ("attend.dwork.ram", 0.363);
-    ("attend.kblocks.ram", 976.048);
-    ("attend.out.ram", 70.066);
-    ("attend.qblocks.dtcm", 11182.842);
-    ("attend.qblocks.ram", 4680.159);
-    ("attend.scores", 57.322);
-    ("attend.stage_kv.ram", 0.000);
-    ("class.bf16_round", 10.116);
+    ("attend.dwork.dtcm", 0.027);
+    ("attend.dwork.ram", 0.081);
+    ("attend.kblocks.ram", 2111.301);
+    ("attend.out.ram", 20.676);
+    ("attend.qblocks.dtcm", 5042.291);
+    ("attend.qblocks.ram", 0.000);
+    ("attend.scores", 17.648);
+    ("attend.stage_kv.dtcm", 0.218);
+    ("attend.stage_kv.ram", 0.650);
+    ("attend.stage_q.dtcm", 3.217);
+    ("attend.stage_q.ram", 5.907);
+    ("class.bf16_round", 9.834);
     ("class.check_index", 22.355);
     ("class.f32_cos", 270.308);
     ("class.f32_div", 11.480);
@@ -51,9 +55,9 @@ let vme : Coral_model.Rates.t =
     ("zvt.bf16.cols_k.ram", 1.357);
     ("zvt.bf16.packed.call", 3136.168);
     ("zvt.bf16.packed.cols_k.dtcm", 0.000);
-    ("zvt.bf16.packed.rows_k.dtcm", 0.488);
-    ("zvt.bf16.packed.rows_k.ram", 0.551);
-    ("zvt.bf16.packed.tiles.ram", 167.877);
+    ("zvt.bf16.packed.rows_k.dtcm", 0.487);
+    ("zvt.bf16.packed.rows_k.ram", 0.550);
+    ("zvt.bf16.packed.tiles.ram", 169.130);
     ("zvt.bf16.rows_k.dtcm", 1.040);
     ("zvt.bf16.rows_k.ram", 1.187);
     ("zvt.bf16.tiles.ram", 169.693);

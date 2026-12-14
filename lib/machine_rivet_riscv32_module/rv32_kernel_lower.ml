@@ -101,6 +101,7 @@ let operands ~spelling : Insn.t -> Operand.t list = function
   | La { dst; target } -> [ gpr dst; sym (spelling target) ]
   | Flh { dst; base; offset } | Flw { dst; base; offset } ->
       [ fpr dst; mem base (Imm.Imm12.to_int offset) ]
+  | Fmv_w_x { dst; src } -> [ fpr dst; gpr src ]
   | Fmv_x_w { dst; src } -> [ gpr dst; fpr src ]
   | Li { dst; imm = i } -> [ gpr dst; imm (Imm.Li.to_int i) ]
   | Lui { dst; imm = i } -> [ gpr dst; imm (Imm.U20.to_int i) ]
@@ -116,9 +117,15 @@ let operands ~spelling : Insn.t -> Operand.t list = function
       [ vreg dst; vreg a; vreg b ]
   | Vand_vi { dst; src; imm = i } ->
       [ vreg dst; vreg src; imm (Imm.Simm5.to_int i) ]
+  | Vf { dst; a; scalar; _ } | Vmcmp_vf { dst; a; scalar; _ } ->
+      [ vreg dst; vreg a; fpr scalar ]
   | Vfmacc_vf { acc; scalar; src } | Vfwmaccbf16_vf { acc; scalar; src } ->
       [ vreg acc; fpr scalar; vreg src ]
-  | Vfncvtbf16 { dst; src } | Vfwcvtbf16 { dst; src } -> [ vreg dst; vreg src ]
+  | Vfmerge_vfm { dst; otherwise; scalar } ->
+      [ vreg dst; vreg otherwise; fpr scalar; vreg Vreg.v0 ]
+  | Vfmv_v_f { dst; src } -> [ vreg dst; fpr src ]
+  | Vfcvt { dst; src; _ } | Vfncvtbf16 { dst; src } | Vfwcvtbf16 { dst; src } ->
+      [ vreg dst; vreg src ]
   | Vle { dst; base; _ } -> [ vreg dst; mem base 0 ]
   | Vmacc_vx { acc; scalar; src } | Vwmacc_vx { acc; scalar; src } ->
       [ vreg acc; gpr scalar; vreg src ]
@@ -126,7 +133,9 @@ let operands ~spelling : Insn.t -> Operand.t list = function
       [ vreg dst; vreg otherwise; vreg chosen; vreg Vreg.v0 ]
   | Vmv_v_i { dst; imm = i } -> [ vreg dst; imm (Imm.Simm5.to_int i) ]
   | Vmv_v_x { dst; src } -> [ vreg dst; gpr src ]
-  | Vnsrl_wi { dst; src; shamt } | Vsrl_vi { dst; src; shamt } ->
+  | Vnsrl_wi { dst; src; shamt }
+  | Vsll_vi { dst; src; shamt }
+  | Vsrl_vi { dst; src; shamt } ->
       [ vreg dst; vreg src; imm (Imm.Shamt.to_int shamt) ]
   | Vse { src; base; _ } -> [ vreg src; mem base 0 ]
   | Vsse { src; base; stride; _ } -> [ vreg src; mem base 0; gpr stride ]

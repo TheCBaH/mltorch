@@ -32,6 +32,33 @@ module Registers : sig
       transformer kernel measured on Coral's RTL core. A relaxed RMS norm of
       sixty-seven terms preferred four while two vectors were too few to
       schedule its sum; at LMUL 8 two now schedule, with one accumulator. *)
+
+  val target : t -> Ssa_ir.Ssa_target.t
+  (** The Zve32f target at VLEN 128 a grouping's kernel is planned against:
+      thirty-two binary32 lanes for groups of eight, sixteen otherwise. The
+      physical width and the planned one differ for [Single]: four lanes a
+      register, but planned at sixteen like [Grouped], so a loop too short for
+      one stays scalar for both. *)
+
+  val order : vectorized:(t -> Ssa_ir.Ssa_vectorize.report option) -> t list
+  (** {!auto}, except groups of four first ([Grouped; Grouped8; Single]) when
+      the plan at {!target}[ Grouped8] vectorizes no loop, keeps one scalar as
+      too short with between {!target}[ Grouped]'s lanes and fewer than
+      [Grouped8]'s trips, and the plan at [Grouped] vectorizes a loop: a
+      lowering at LMUL 8 then succeeds holding only scalar code. [vectorized r]
+      is the vectorizer's report of the plan at {!target}[ r], [None] when
+      planning failed, which keeps {!auto}; [Grouped]'s is asked only when the
+      first test passes. A plan that vectorizes anything at LMUL 8 keeps it,
+      since one enclosing vector loop can subsume several inner ones. *)
+
+  val ordered_fp32 :
+    ?contractions:bool ->
+    ?in_place:Ssa_ir.Ssa_contract.Capability.t ->
+    Loop_ir.Loop_bundle.invocation ->
+    t list
+  (** {!order} over [Fp32_ordered] plans of the invocation ({!Ssa_backends.plan}
+      with the same [contractions] and [in_place] the route lowers with): the
+      automatic order of an ordered binary32 kernel. *)
 end
 
 type published = {

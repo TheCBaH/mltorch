@@ -488,17 +488,17 @@ let%expect_test "the fit set" =
     linear bf16 48x48 k48 (1 invocations): bitwise
       [0] cycles 16015 instret 7280 ram 2,3
     sdpa bf16 32x32 d32 (1 invocations): bitwise
-      [0] cycles 87679 instret 30256
+      [0] cycles 34585 instret 9637
     sdpa bf16 64x64 d64 (1 invocations): bitwise
-      [0] cycles 373849 instret 127358 ram 0,1,2,8
+      [0] cycles 161371 instret 44765 ram 0,1,2,8
     sdpa bf16 16x48 d32 (1 invocations): bitwise
-      [0] cycles 66192 instret 23479
+      [0] cycles 25978 instret 7868
     sdpa bf16 16x16 d32 bk16 (1 invocations): bitwise
-      [0] cycles 25118 instret 8690
+      [0] cycles 11468 instret 3408
     sdpa bf16 32x64 d64 bk16 (1 invocations): bitwise
-      [0] cycles 202789 instret 72454 ram 1,2,8
+      [0] cycles 93351 instret 29925 ram 1,2,8
     sdpa bf16 64x32 d32 (1 invocations): bitwise
-      [0] cycles 175341 instret 60394 ram 8
+      [0] cycles 69119 instret 19117 ram 8
     linear 9x32 k64, in RAM (1 invocations): bitwise
       [0] cycles 5760 instret 2085 ram 0,1,2,3
     linear 32x32 k64, in RAM (1 invocations): bitwise
@@ -516,17 +516,17 @@ let%expect_test "the fit set" =
     linear bf16 64x64 k64, in RAM (1 invocations): bitwise
       [0] cycles 27698 instret 11208 ram 0,1,2,3
     sdpa bf16 32x32 d32, in RAM (1 invocations): bitwise
-      [0] cycles 88127 instret 30256 ram 0,1,2,7,8
+      [0] cycles 35033 instret 9637 ram 0,1,2,7,8
     sdpa bf16 16x16 d32 bk16, in RAM (1 invocations): bitwise
-      [0] cycles 25278 instret 8690 ram 0,1,2,7,8
+      [0] cycles 11628 instret 3408 ram 0,1,2,7,8
     sdpa bf16 64x64 d64, in RAM (1 invocations): bitwise
-      [0] cycles 373849 instret 127358 ram 0,1,2,7,8
+      [0] cycles 161371 instret 44765 ram 0,1,2,7,8
     sdpa bf16 9x29 d64 masked (1 invocations): bitwise
-      [0] cycles 44625 instret 15376 ram 2,4
+      [0] cycles 20510 instret 6025 ram 2,4
     layer, bare 16x32 (1 invocations): bitwise
-      [0] cycles 109642 instret 78056 ram 7,8,9,10,11,12,13,14,15
+      [0] cycles 95992 instret 72774 ram 7,8,9,10,11,12,13,14,15
     layer, bare 32x64 (1 invocations): bitwise
-      [0] cycles 533645 instret 340113 ram 0,1,2,3,4,5,7,8,9,10,11,12,13,14,15
+      [0] cycles 424207 instret 297584 ram 0,1,2,3,4,5,7,8,9,10,11,12,13,14,15
     depthwise 3x3 8x8x32, in RAM (1 invocations): bitwise
       [0] cycles 82740 instret 61058 ram 0,1,2,3
     depthwise 3x3 8x8x32, staged (1 invocations): bitwise
@@ -565,15 +565,15 @@ let%expect_test "the check set" =
     linear 32x96 k48 (1 invocations): bitwise
       [0] cycles 32144 instret 12104 ram 1,3
     sdpa bf16 41x61 d32 (1 invocations): bitwise
-      [0] cycles 241297 instret 84947 ram 8
+      [0] cycles 89192 instret 25829 ram 8
     layer, bare (1 invocations): bitwise
-      [0] cycles 229883 instret 157681 ram 1,2,3,4,5,7,8,9,10,11,12,13,14,15
+      [0] cycles 202549 instret 147078 ram 1,2,3,4,5,7,8,9,10,11,12,13,14,15
     layer, all flags (1 invocations): bitwise
-      [0] cycles 260924 instret 172180 ram 1,3,5,7,10,11,12,13,14,15,16,17,18,19,20
+      [0] cycles 233590 instret 161577 ram 1,3,5,7,10,11,12,13,14,15,16,17,18,19,20
     layer, pre layer norm, rope (1 invocations): bitwise
-      [0] cycles 351846 instret 215438 ram 3,5,7,9,12,13,14,15,16,17,18,19,20,21,22,23,24
+      [0] cycles 324512 instret 204835 ram 3,5,7,9,12,13,14,15,16,17,18,19,20,21,22,23,24
     layer, post rms (1 invocations): bitwise
-      [0] cycles 300800 instret 188835 ram 2,4,6,8,11,12,13,14,15,16,17,18,19,20,21,22
+      [0] cycles 273466 instret 178232 ram 2,4,6,8,11,12,13,14,15,16,17,18,19,20,21,22
     layer decomposed, bare (14 invocations): bitwise
       [0] cycles 13759 instret 4827 ram 5,6
       [1] cycles 73497 instret 44547

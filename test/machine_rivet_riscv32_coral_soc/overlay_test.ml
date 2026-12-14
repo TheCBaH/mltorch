@@ -1,4 +1,4 @@
-(* Two fused-attention functions that do not fit the instruction memory
+(* Three fused-attention functions that do not fit the instruction memory
    together, on the subsystem. Resident, the image is refused at the ITCM; as
    overlays, each loaded on demand by the DMA into one slot and its bss in one
    shared DTCM region, both outputs are bitwise the streaming reference's. *)
@@ -58,7 +58,11 @@ let case t =
   ([ bf16_bytes q; bf16_bytes k; bf16_bytes v ], f32_bytes out)
 
 let shapes =
-  [ make ~tq:32 ~tk:32 ~d:32 ~bk:32; make ~tq:16 ~tk:32 ~d:96 ~bk:16 ]
+  [
+    make ~tq:32 ~tk:32 ~d:32 ~bk:32;
+    make ~tq:16 ~tk:32 ~d:96 ~bk:16;
+    make ~tq:16 ~tk:32 ~d:64 ~bk:32;
+  ]
 
 (* Calls each function with its operands' slots, then its output's. *)
 let caller =
@@ -144,9 +148,9 @@ let%expect_test "resident, the image is refused at the instruction memory" =
   (match Err.payload (build ~overlays:false) with
   | Ok _ -> Fmt.pr "built@."
   | Error e -> Fmt.pr "refused: %a@." Coral_image.pp_error e);
-  [%expect {| refused: itcm: 9420 bytes needed, 8192 available |}]
+  [%expect {| refused: itcm: 10580 bytes needed, 8192 available |}]
 
-let%expect_test "as overlays, both attentions run bitwise" =
+let%expect_test "as overlays, every attention runs bitwise" =
   let image =
     or_fail Coral_image.pp_error (Err.payload (build ~overlays:true))
   in
@@ -176,4 +180,5 @@ let%expect_test "as overlays, both attentions run bitwise" =
     {|
     attention 0: bitwise
     attention 1: bitwise
-    178833 cycles |}]
+    attention 2: bitwise
+    136313 cycles |}]

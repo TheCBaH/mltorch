@@ -11,7 +11,7 @@ module A = Attention_block
 module P = Peak_zvt
 module K = Coralnpu_kernels.Peak_kernels
 module Kernel_refusal = Coralnpu_kernels.Kernel_refusal
-module M = F32_math.Make (Vexpr.Ops)
+module Exp = Zvt_sdpa_exp
 
 (* The phases a measurement may leave out: the result is wrong, the cycles are
    the others'. Alphabetical. *)
@@ -119,7 +119,7 @@ let sw rs off = insn (Insn.Sw { src = rs; base = Gpr.sp; offset = imm12 off })
 let la dst target = insn (Insn.La { dst; target })
 let addi dst src n = insn (Insn.Addi { dst; src; imm = imm12 n })
 
-let items esc ?mutation ?dtcm ?(skip = []) (t : A.t) =
+let items esc ?mutation ?dtcm ?(skip = []) ?(exp = Exp.Fast) (t : A.t) =
   let ok x = ok esc x
   and li rd n = li esc rd n
   and add_from ~tmp rd rs n = add_from esc ~tmp rd rs n
@@ -481,13 +481,9 @@ let items esc ?mutation ?dtcm ?(skip = []) (t : A.t) =
   let exp_l = label "exp" in
   let exp_plan =
     match
-      Vexpr.emit ~lmul:Vtype.Lmul.M4 ~scratch:Gpr.t0
+      Zvt_sdpa_exp.plan exp
         ~free:(without [ vreg 4; vreg 8 ])
-        ~inputs:[| (vreg 4, `Consumed); (vreg 8, `Consumed) |]
-        (M.exp
-           (O.sub
-              (Vexpr.input (Vexpr.Input.of_int 0))
-              (Vexpr.input (Vexpr.Input.of_int 1))))
+        ~a:(vreg 4) ~b:(vreg 8)
     with
     | Error e -> Kernel_refusal.refuse esc (Vector_expression e)
     | Ok plan -> plan
@@ -948,7 +944,8 @@ let items esc ?mutation ?dtcm ?(skip = []) (t : A.t) =
   ignore dtcm;
   let entry = Label.named name in
   [ Item.text; Item.align 4; Item.export ~name entry; Item.label entry ]
-  @ prologue @ body @ epilogue @ exp_routine @ [ Item.bss ]
+  @ prologue @ exp_plan.Vexpr.Plan.setup @ body @ epilogue @ exp_routine
+  @ [ Item.bss ]
   @ List.concat_map
       (fun (l, size) ->
         [
@@ -963,11 +960,11 @@ let items esc ?mutation ?dtcm ?(skip = []) (t : A.t) =
         (arrays_l, g.Geometry.arrays_bytes);
       ]
 
-let module_ ?mutation ?budget ?dtcm ?skip t =
+let module_ ?mutation ?budget ?dtcm ?skip ?exp t =
   let ( let* ) = Result.bind in
   let* items, total =
     Kernel_refusal.generate_checked @@ fun esc ->
-    let items = items esc ?mutation ?dtcm ?skip t in
+    let items = items esc ?mutation ?dtcm ?skip ?exp t in
     (items, Geometry.total (Geometry.make esc t))
   in
   match budget with

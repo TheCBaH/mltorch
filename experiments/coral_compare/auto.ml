@@ -13,14 +13,7 @@ let config =
     deadline = 600.;
   }
 
-let target_of = function
-  | R.Grouped8 -> Ssa_ir.Ssa_target.zve32f128_m8
-  | R.Grouped | R.Single -> Ssa_ir.Ssa_target.zve32f128
-
-let lanes registers =
-  let open Ssa_ir in
-  let target = Ssa_target.f32 (target_of registers) in
-  Int64.of_int (Ssa_type.Lanes.to_int target.Ssa_target.lanes)
+let target_of = R.target
 
 let run op width order =
   let height =
@@ -56,46 +49,33 @@ let run op width order =
     let on_run (o : C.Run.t) = runs := (R.name registers, o.mcycle) :: !runs in
     (C.route ~registers ~on_run ~on_elf config, planned (target_of registers))
   in
+  (* the vectorizer's decisions at each width, for the disassembly check *)
+  let report inv =
+    List.iter
+      (fun r ->
+        match
+          Ssa_backends.plan ~contractions:true
+            ~numerics:Ssa_ir.Ssa_numerics.Fp32_ordered ~target:(target_of r) inv
+        with
+        | Error e -> Printf.eprintf "%s: %s\n%!" (R.name r) e
+        | Ok plan ->
+            List.iter
+              (fun (d : Ssa_ir.Ssa_vectorize.Decision.t) ->
+                Printf.eprintf "%s trips=%Ld executions=%Ld %s\n%!" (R.name r)
+                  d.trips d.executions
+                  (match d.outcome with
+                  | Vectorized -> "vectorized"
+                  | Kept_scalar why -> Ssa_ir.Ssa_vectorize.Reason.name why))
+              plan.vectorized)
+      [ R.Grouped8; R.Grouped ]
+  in
   let candidates inv =
+    if Sys.getenv_opt "CORAL_PROBE_PLAN" = Some "1" then report inv;
     let narrower = [ R.Grouped; R.Grouped8; R.Single ] in
-    let report m target =
-      let plan =
-        Result.get_ok
-          (Ssa_backends.plan ~contractions:true
-             ~numerics:Ssa_ir.Ssa_numerics.Fp32_ordered ~target inv)
-      in
-      if Sys.getenv_opt "CORAL_PROBE_PLAN" = Some "1" then
-        List.iter
-          (fun (d : Ssa_ir.Ssa_vectorize.Decision.t) ->
-            let result =
-              match d.outcome with
-              | Vectorized -> "vectorized"
-              | Kept_scalar why -> Ssa_ir.Ssa_vectorize.Reason.name why
-            in
-            Printf.eprintf "%s trips=%Ld executions=%Ld %s\n%!" m d.trips
-              d.executions result)
-          plan.vectorized;
-      plan.vectorized
-    in
-    let vector (d : Ssa_ir.Ssa_vectorize.Decision.t) =
-      d.outcome = Ssa_ir.Ssa_vectorize.Decision.Vectorized
-    in
-    let short (d : Ssa_ir.Ssa_vectorize.Decision.t) =
-      match d.outcome with
-      | Kept_scalar (Too_short { trips; _ }) ->
-          lanes R.Grouped <= trips && trips < lanes R.Grouped8
-      | _ -> false
-    in
-    let prefer_four () =
-      let m8 = report "m8" (target_of R.Grouped8) in
-      (not (List.exists vector m8))
-      && List.exists short m8
-      && List.exists vector (report "m4" (target_of R.Grouped))
-    in
     let widths =
       match order with
       | "m4-first" -> narrower
-      | "coverage" when prefer_four () -> narrower
+      | "coverage" -> R.ordered_fp32 ~contractions:true inv
       | _ -> R.auto
     in
     List.map candidate widths

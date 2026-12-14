@@ -67,6 +67,39 @@ end
 
 (* The comparisons that write a mask: [vmf<cmp>.vv dst, a, b] sets element [i]
    of [dst] when [a[i] <cmp> b[i]], false for a NaN. Alphabetical. *)
+(* Single-width conversions between binary32 and int32 lanes: [F_x] is
+   [vfcvt.f.x.v] (int32 to binary32 under [frm]), [Rtz_x_f]
+   [vfcvt.rtz.x.f.v] (binary32 to int32, toward zero). *)
+module Cvt_op = struct
+  type t = F_x | Rtz_x_f
+
+  let mnemonic = function F_x -> "vfcvt.f.x.v" | Rtz_x_f -> "vfcvt.rtz.x.f.v"
+end
+
+(* A vector and a binary32 scalar, [op dst, a, scalar]: [Vfrdiv] and
+   [Vfrsub] take the scalar first ([scalar / a], [scalar - a]). *)
+module Vf_op = struct
+  type t = Vfadd | Vfdiv | Vfmul | Vfrdiv | Vfrsub | Vfsub
+
+  let mnemonic = function
+    | Vfadd -> "vfadd.vf"
+    | Vfdiv -> "vfdiv.vf"
+    | Vfmul -> "vfmul.vf"
+    | Vfrdiv -> "vfrdiv.vf"
+    | Vfrsub -> "vfrsub.vf"
+    | Vfsub -> "vfsub.vf"
+end
+
+(* A vector compared with a binary32 scalar into a mask, [a op scalar]. *)
+module Cmp_vf = struct
+  type t = Feq | Fgt | Flt
+
+  let mnemonic = function
+    | Feq -> "vmfeq.vf"
+    | Fgt -> "vmfgt.vf"
+    | Flt -> "vmflt.vf"
+end
+
 module Cmp = struct
   type t = Feq | Flt
 
@@ -136,6 +169,8 @@ type t =
       (** [fence.i] (Zifencei): later instruction fetches see every earlier
           store, as after code is written into the instruction memory. *)
   | Flh of { dst : Fpr.t; base : Gpr.t; offset : Imm.Imm12.t }
+  | Fmv_w_x of { dst : Fpr.t; src : Gpr.t }
+      (** The bits of [src] as a binary32, unchanged. *)
   | Fmv_x_w of { dst : Gpr.t; src : Fpr.t }
       (** The bits of [src], unchanged, a NaN's payload included. *)
   | J of { target : Rv32_kernel_label.t }
@@ -161,7 +196,13 @@ type t =
   | Sw of { src : Gpr.t; base : Gpr.t; offset : Imm.Imm12.t }
   | Valu of { op : Alu_op.t; dst : Vreg.t; a : Vreg.t; b : Vreg.t }
   | Vand_vi of { dst : Vreg.t; src : Vreg.t; imm : Imm.Simm5.t }
+  | Vf of { op : Vf_op.t; dst : Vreg.t; a : Vreg.t; scalar : Fpr.t }
+  | Vfcvt of { op : Cvt_op.t; dst : Vreg.t; src : Vreg.t }
   | Vfmacc_vf of { acc : Vreg.t; scalar : Fpr.t; src : Vreg.t }
+  | Vfmerge_vfm of { dst : Vreg.t; otherwise : Vreg.t; scalar : Fpr.t }
+      (** [vfmerge.vfm dst, otherwise, scalar, v0]: [scalar] where bit [i] of
+          [v0] is set, else [otherwise[i]]. *)
+  | Vfmv_v_f of { dst : Vreg.t; src : Fpr.t }
   | Vfncvtbf16 of { dst : Vreg.t; src : Vreg.t }
       (** Zvfbfmin [vfncvtbf16.f.f.w]: binary32 elements of [src] (2 x SEW) to
           bfloat16 under [frm]. *)
@@ -178,6 +219,7 @@ type t =
     }  (** [stride] bytes from an element's address to the next *)
   | Vmacc_vx of { acc : Vreg.t; scalar : Gpr.t; src : Vreg.t }
   | Vmcmp of { cmp : Cmp.t; dst : Vreg.t; a : Vreg.t; b : Vreg.t }
+  | Vmcmp_vf of { cmp : Cmp_vf.t; dst : Vreg.t; a : Vreg.t; scalar : Fpr.t }
   | Vmerge_vvm of { dst : Vreg.t; otherwise : Vreg.t; chosen : Vreg.t }
       (** [vmerge.vvm dst, otherwise, chosen, v0]: element [i] is [chosen[i]]
           where bit [i] of [v0] is set, else [otherwise[i]]. *)
@@ -189,6 +231,7 @@ type t =
           32-bit pairs for the high ones. *)
   | Vse of { eew : Rv32_kernel_vtype.Sew.t; src : Vreg.t; base : Gpr.t }
   | Vsetvli of { avl : Rv32_kernel_vtype.Avl.t; vtype : Rv32_kernel_vtype.t }
+  | Vsll_vi of { dst : Vreg.t; src : Vreg.t; shamt : Imm.Shamt.t }
   | Vsse of {
       eew : Rv32_kernel_vtype.Sew.t;
       src : Vreg.t;
@@ -212,12 +255,13 @@ let extension = function
   | Msetmtype _ | Msettn _ | Vtle _ | Vtmm _ | Vtse _ | Vtzero _ ->
       Some zvt_feature
   | Add _ | Addi _ | Andi _ | Beqz _ | Bnez _ | Call _ | Csrr _ | Csrw _
-  | Fcvt_bf16_s _ | Fcvt_s_bf16 _ | Fence | Fence_i | Flh _ | Flw _ | Fmv_x_w _
-  | J _ | Jalr _ | La _ | Li _ | Lui _ | Lw _ | Mv _ | Ret | Srli _ | Sub _
-  | Sw _ | Valu _ | Vand_vi _ | Vfmacc_vf _ | Vfncvtbf16 _ | Vfwcvtbf16 _
-  | Vfwmaccbf16_vf _ | Vle _ | Vlse _ | Vmacc_vx _ | Vmcmp _ | Vmerge_vvm _
-  | Vmv_v_i _ | Vmv_v_x _ | Vnsrl_wi _ | Vse _ | Vsetvli _ | Vsrl_vi _ | Vsse _
-  | Vv _ | Vwmacc_vx _ ->
+  | Fcvt_bf16_s _ | Fcvt_s_bf16 _ | Fence | Fence_i | Flh _ | Flw _ | Fmv_w_x _
+  | Fmv_x_w _ | J _ | Jalr _ | La _ | Li _ | Lui _ | Lw _ | Mv _ | Ret | Srli _
+  | Sub _ | Sw _ | Valu _ | Vand_vi _ | Vf _ | Vfcvt _ | Vfmacc_vf _
+  | Vfmerge_vfm _ | Vfmv_v_f _ | Vfncvtbf16 _ | Vfwcvtbf16 _ | Vfwmaccbf16_vf _
+  | Vle _ | Vlse _ | Vmacc_vx _ | Vmcmp _ | Vmcmp_vf _ | Vmerge_vvm _
+  | Vmv_v_i _ | Vmv_v_x _ | Vnsrl_wi _ | Vse _ | Vsetvli _ | Vsll_vi _
+  | Vsrl_vi _ | Vsse _ | Vv _ | Vwmacc_vx _ ->
       None
 
 (* The one exhaustive spelling of each mnemonic; the printer and the lowering
@@ -237,6 +281,7 @@ let mnemonic = function
   | Fence_i -> "fence.i"
   | Flh _ -> "flh"
   | Flw _ -> "flw"
+  | Fmv_w_x _ -> "fmv.w.x"
   | Fmv_x_w _ -> "fmv.x.w"
   | J _ -> "j"
   | Jalr _ -> "jalr"
@@ -253,7 +298,11 @@ let mnemonic = function
   | Sw _ -> "sw"
   | Valu { op; _ } -> Alu_op.mnemonic op
   | Vand_vi _ -> "vand.vi"
+  | Vf { op; _ } -> Vf_op.mnemonic op
+  | Vfcvt { op; _ } -> Cvt_op.mnemonic op
   | Vfmacc_vf _ -> "vfmacc.vf"
+  | Vfmerge_vfm _ -> "vfmerge.vfm"
+  | Vfmv_v_f _ -> "vfmv.v.f"
   | Vfncvtbf16 _ -> "vfncvtbf16.f.f.w"
   | Vfwcvtbf16 _ -> "vfwcvtbf16.f.f.v"
   | Vfwmaccbf16_vf _ -> "vfwmaccbf16.vf"
@@ -261,12 +310,14 @@ let mnemonic = function
   | Vlse { eew; _ } -> Fmt.str "vlse%a.v" Rv32_kernel_vtype.Sew.pp_bits eew
   | Vmacc_vx _ -> "vmacc.vx"
   | Vmcmp { cmp; _ } -> Cmp.mnemonic cmp
+  | Vmcmp_vf { cmp; _ } -> Cmp_vf.mnemonic cmp
   | Vmerge_vvm _ -> "vmerge.vvm"
   | Vmv_v_i _ -> "vmv.v.i"
   | Vmv_v_x _ -> "vmv.v.x"
   | Vnsrl_wi _ -> "vnsrl.wi"
   | Vse { eew; _ } -> Fmt.str "vse%a.v" Rv32_kernel_vtype.Sew.pp_bits eew
   | Vsetvli _ -> "vsetvli"
+  | Vsll_vi _ -> "vsll.vi"
   | Vsrl_vi _ -> "vsrl.vi"
   | Vsse { eew; _ } -> Fmt.str "vsse%a.v" Rv32_kernel_vtype.Sew.pp_bits eew
   | Vtmm { op; _ } -> Tile_op.mnemonic op
@@ -293,6 +344,7 @@ let pp ppf i =
   | Csrw { csr; src } -> Fmt.pf ppf "%s %a, %a" m Csr.pp csr Gpr.pp src
   | Fcvt_bf16_s { dst; src } | Fcvt_s_bf16 { dst; src } ->
       Fmt.pf ppf "%s %a, %a" m Fpr.pp dst Fpr.pp src
+  | Fmv_w_x { dst; src } -> Fmt.pf ppf "%s %a, %a" m Fpr.pp dst Gpr.pp src
   | Fmv_x_w { dst; src } -> Fmt.pf ppf "%s %a, %a" m Gpr.pp dst Fpr.pp src
   | J { target } -> Fmt.pf ppf "%s %a" m Rv32_kernel_label.pp target
   | Jalr { base } -> Fmt.pf ppf "%s ra, 0(%a)" m Gpr.pp base
@@ -319,9 +371,15 @@ let pp ppf i =
       Fmt.pf ppf "%s %a, %a, %a" m Vreg.pp dst Vreg.pp a Vreg.pp b
   | Vand_vi { dst; src; imm } ->
       Fmt.pf ppf "%s %a, %a, %a" m Vreg.pp dst Vreg.pp src Imm.Simm5.pp imm
+  | Vf { dst; a; scalar; _ } | Vmcmp_vf { dst; a; scalar; _ } ->
+      Fmt.pf ppf "%s %a, %a, %a" m Vreg.pp dst Vreg.pp a Fpr.pp scalar
+  | Vfmerge_vfm { dst; otherwise; scalar } ->
+      Fmt.pf ppf "%s %a, %a, %a, v0" m Vreg.pp dst Vreg.pp otherwise Fpr.pp
+        scalar
+  | Vfmv_v_f { dst; src } -> Fmt.pf ppf "%s %a, %a" m Vreg.pp dst Fpr.pp src
   | Vfmacc_vf { acc; scalar; src } | Vfwmaccbf16_vf { acc; scalar; src } ->
       Fmt.pf ppf "%s %a, %a, %a" m Vreg.pp acc Fpr.pp scalar Vreg.pp src
-  | Vfncvtbf16 { dst; src } | Vfwcvtbf16 { dst; src } ->
+  | Vfcvt { dst; src; _ } | Vfncvtbf16 { dst; src } | Vfwcvtbf16 { dst; src } ->
       Fmt.pf ppf "%s %a, %a" m Vreg.pp dst Vreg.pp src
   | Vle { dst; base; _ } -> Fmt.pf ppf "%s %a, (%a)" m Vreg.pp dst Gpr.pp base
   | Vlse { dst; base; stride; _ } ->
@@ -334,7 +392,9 @@ let pp ppf i =
   | Vmv_v_i { dst; imm } ->
       Fmt.pf ppf "%s %a, %a" m Vreg.pp dst Imm.Simm5.pp imm
   | Vmv_v_x { dst; src } -> Fmt.pf ppf "%s %a, %a" m Vreg.pp dst Gpr.pp src
-  | Vnsrl_wi { dst; src; shamt } | Vsrl_vi { dst; src; shamt } ->
+  | Vnsrl_wi { dst; src; shamt }
+  | Vsll_vi { dst; src; shamt }
+  | Vsrl_vi { dst; src; shamt } ->
       Fmt.pf ppf "%s %a, %a, %a" m Vreg.pp dst Vreg.pp src Imm.Shamt.pp shamt
   | Vse { src; base; _ } -> Fmt.pf ppf "%s %a, (%a)" m Vreg.pp src Gpr.pp base
   | Vsse { src; base; stride; _ } ->
@@ -388,15 +448,19 @@ let out_of_range i =
       check (module Imm.Imm12) offset
   | Li { imm; _ } -> check (module Imm.Li) imm
   | Lui { imm; _ } -> check (module Imm.U20) imm
-  | Srli { shamt; _ } | Vnsrl_wi { shamt; _ } | Vsrl_vi { shamt; _ } ->
+  | Srli { shamt; _ }
+  | Vnsrl_wi { shamt; _ }
+  | Vsll_vi { shamt; _ }
+  | Vsrl_vi { shamt; _ } ->
       check (module Imm.Shamt) shamt
   | Vand_vi { imm; _ } | Vmv_v_i { imm; _ } -> check (module Imm.Simm5) imm
   | Add _ | Beqz _ | Bnez _ | Call _ | Csrr _ | Csrw _ | Fcvt_bf16_s _
-  | Fcvt_s_bf16 _ | Fence | Fence_i | Fmv_x_w _ | J _ | Jalr _ | La _
-  | Msetmtype _ | Msettn _ | Mv _ | Ret | Sub _ | Valu _ | Vfmacc_vf _
-  | Vfncvtbf16 _ | Vfwcvtbf16 _ | Vfwmaccbf16_vf _ | Vle _ | Vlse _ | Vmacc_vx _
-  | Vmcmp _ | Vmerge_vvm _ | Vmv_v_x _ | Vse _ | Vsetvli _ | Vsse _ | Vtle _
-  | Vtmm _ | Vtse _ | Vtzero _ | Vv _ | Vwmacc_vx _ ->
+  | Fcvt_s_bf16 _ | Fence | Fence_i | Fmv_w_x _ | Fmv_x_w _ | J _ | Jalr _
+  | La _ | Msetmtype _ | Msettn _ | Mv _ | Ret | Sub _ | Valu _ | Vf _ | Vfcvt _
+  | Vfmacc_vf _ | Vfmerge_vfm _ | Vfmv_v_f _ | Vfncvtbf16 _ | Vfwcvtbf16 _
+  | Vfwmaccbf16_vf _ | Vle _ | Vlse _ | Vmacc_vx _ | Vmcmp _ | Vmcmp_vf _
+  | Vmerge_vvm _ | Vmv_v_x _ | Vse _ | Vsetvli _ | Vsse _ | Vtle _ | Vtmm _
+  | Vtse _ | Vtzero _ | Vv _ | Vwmacc_vx _ ->
       []
 
 (* The labels [i] branches to. *)
@@ -408,12 +472,13 @@ let targets = function
   | La { target; _ } ->
       [ target ]
   | Add _ | Addi _ | Andi _ | Csrr _ | Csrw _ | Fcvt_bf16_s _ | Fcvt_s_bf16 _
-  | Fence | Fence_i | Flh _ | Flw _ | Fmv_x_w _ | Jalr _ | Li _ | Lui _ | Lw _
-  | Msetmtype _ | Msettn _ | Mv _ | Ret | Srli _ | Sub _ | Sw _ | Valu _
-  | Vand_vi _ | Vfmacc_vf _ | Vfncvtbf16 _ | Vfwcvtbf16 _ | Vfwmaccbf16_vf _
-  | Vle _ | Vlse _ | Vmacc_vx _ | Vmcmp _ | Vmerge_vvm _ | Vmv_v_i _ | Vmv_v_x _
-  | Vnsrl_wi _ | Vse _ | Vsetvli _ | Vsrl_vi _ | Vsse _ | Vtle _ | Vtmm _
-  | Vtse _ | Vtzero _ | Vv _ | Vwmacc_vx _ ->
+  | Fence | Fence_i | Flh _ | Flw _ | Fmv_w_x _ | Fmv_x_w _ | Jalr _ | Li _
+  | Lui _ | Lw _ | Msetmtype _ | Msettn _ | Mv _ | Ret | Srli _ | Sub _ | Sw _
+  | Valu _ | Vand_vi _ | Vf _ | Vfcvt _ | Vfmacc_vf _ | Vfmerge_vfm _
+  | Vfmv_v_f _ | Vfncvtbf16 _ | Vfwcvtbf16 _ | Vfwmaccbf16_vf _ | Vle _ | Vlse _
+  | Vmacc_vx _ | Vmcmp _ | Vmcmp_vf _ | Vmerge_vvm _ | Vmv_v_i _ | Vmv_v_x _
+  | Vnsrl_wi _ | Vse _ | Vsetvli _ | Vsll_vi _ | Vsrl_vi _ | Vsse _ | Vtle _
+  | Vtmm _ | Vtse _ | Vtzero _ | Vv _ | Vwmacc_vx _ ->
       []
 
 (* The registers [i] reads, in operand order. [zero] is a constant, not a
@@ -432,7 +497,7 @@ let reads i =
       gprs [ src ]
   | Beqz { src; _ } | Bnez { src; _ } -> gprs [ src ]
   | Call _ | Csrr _ | Fence | Fence_i | J _ | La _ -> []
-  | Csrw { src; _ } -> gprs [ src ]
+  | Csrw { src; _ } | Fmv_w_x { src; _ } -> gprs [ src ]
   | Fcvt_bf16_s { src; _ } | Fcvt_s_bf16 { src; _ } | Fmv_x_w { src; _ } ->
       [ Reg_ref.Fpr src ]
   | Jalr { base } -> gprs [ base ]
@@ -447,9 +512,16 @@ let reads i =
   | Vmacc_vx { acc; scalar; src } | Vwmacc_vx { acc; scalar; src } ->
       vregs [ acc ] @ gprs [ scalar ] @ vregs [ src ]
   | Valu { a; b; _ } | Vmcmp { a; b; _ } -> vregs [ a; b ]
+  | Vf { a; scalar; _ } | Vmcmp_vf { a; scalar; _ } ->
+      vregs [ a ] @ [ Reg_ref.Fpr scalar ]
+  | Vfmerge_vfm { otherwise; scalar; _ } ->
+      vregs [ otherwise ] @ [ Reg_ref.Fpr scalar ] @ vregs [ Vreg.v0 ]
+  | Vfmv_v_f { src; _ } -> [ Reg_ref.Fpr src ]
   | Vand_vi { src; _ }
+  | Vfcvt { src; _ }
   | Vfncvtbf16 { src; _ }
   | Vfwcvtbf16 { src; _ }
+  | Vsll_vi { src; _ }
   | Vsrl_vi { src; _ } ->
       vregs [ src ]
   | Vmerge_vvm { otherwise; chosen; _ } -> vregs [ otherwise; chosen; Vreg.v0 ]
@@ -489,6 +561,7 @@ let writes i =
   | Call _ | Jalr _ -> gpr Gpr.ra
   | Fcvt_bf16_s { dst; _ }
   | Fcvt_s_bf16 { dst; _ }
+  | Fmv_w_x { dst; _ }
   | Flh { dst; _ }
   | Flw { dst; _ } ->
       [ Reg_ref.Fpr dst ]
@@ -504,15 +577,21 @@ let writes i =
       [ Reg_ref.Vreg acc ]
   | Valu { dst; _ }
   | Vand_vi { dst; _ }
+  | Vf { dst; _ }
+  | Vfcvt { dst; _ }
+  | Vfmerge_vfm { dst; _ }
+  | Vfmv_v_f { dst; _ }
   | Vfncvtbf16 { dst; _ }
   | Vfwcvtbf16 { dst; _ }
   | Vle { dst; _ }
   | Vlse { dst; _ }
   | Vmcmp { dst; _ }
+  | Vmcmp_vf { dst; _ }
   | Vmerge_vvm { dst; _ }
   | Vmv_v_i { dst; _ }
   | Vmv_v_x { dst; _ }
   | Vnsrl_wi { dst; _ }
+  | Vsll_vi { dst; _ }
   | Vsrl_vi { dst; _ }
   | Vv { dst; _ } ->
       [ Reg_ref.Vreg dst ]

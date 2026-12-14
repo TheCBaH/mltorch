@@ -13,6 +13,7 @@
   coralnpu_kernels
   err_trace.err
   fmt
+  loop_ir
   machine_alloc
   machine_interp
   machine_ir
@@ -23,7 +24,9 @@
   machine_target_riscv32
   rivet.asm_core
   rivet.foundation
-  rivet.riscv32_encode)
+  rivet.riscv32_encode
+  ssa_backends
+  ssa_ir)
  (enabled_if
   (and
    %{lib-available:rivet.riscv32_encode}

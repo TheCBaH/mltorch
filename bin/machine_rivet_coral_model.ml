@@ -23,10 +23,12 @@
    reference; the binary32 policy admits both)
    [--fuse]   (each pointwise segment one invocation, [Loop_bundle.build]'s
    [fuse])
-   [--registers=auto|single|grouped|grouped8]   (the vector registers a
-   kernel takes on a Zve32f core: one register, groups of four (LMUL 4) or
-   of eight (LMUL 8); [auto], the default, tries
-   [Rv32_mir_route.Registers.auto]'s order, taking the first that compiles) *)
+   [--registers=auto|single|grouped|grouped8|widest]   (the vector registers
+   a kernel takes on a Zve32f core: one register, groups of four (LMUL 4) or
+   of eight (LMUL 8); [auto], the default, tries each invocation's
+   [Rv32_mir_route.Registers.ordered_fp32] order, taking the first that
+   compiles; [widest] always tries [Registers.auto]'s, eight then four then
+   one, for comparison) *)
 
 open Loop_ir
 module M = Machine_model.Mir_model
@@ -110,9 +112,10 @@ let () =
       (fun acc a ->
         match String.split_on_char '=' a with
         | [ "--registers"; "auto" ] -> None
-        | [ "--registers"; "grouped" ] -> Some R.Grouped
-        | [ "--registers"; "grouped8" ] -> Some R.Grouped8
-        | [ "--registers"; "single" ] -> Some R.Single
+        | [ "--registers"; "grouped" ] -> Some [ R.Grouped ]
+        | [ "--registers"; "grouped8" ] -> Some [ R.Grouped8 ]
+        | [ "--registers"; "single" ] -> Some [ R.Single ]
+        | [ "--registers"; "widest" ] -> Some R.auto
         | [ "--registers"; n ] ->
             Printf.eprintf "coral model: unknown --registers=%S\n" n;
             exit 2
@@ -189,7 +192,9 @@ let () =
             }
           in
           let runs = ref [] in
-          let on_run (o : C.Run.t) = runs := o :: !runs in
+          let on_run registers (o : C.Run.t) =
+            runs := (registers, o) :: !runs
+          in
           (* the target follows the configuration: a core without Zve32f is
              planned scalar *)
           let vector = List.mem "zve32f" profile.Coral_profile.extensions in
@@ -201,23 +206,27 @@ let () =
           let planned target =
             Ssa_backends.Pipeline.Planned { numerics; target }
           in
-          let target_of = function
-            | R.Grouped8 -> Ssa_ir.Ssa_target.zve32f128_m8
-            | R.Grouped | R.Single -> target
-          in
+          let target_of r = if vector then R.target r else target in
           let pipeline = planned target in
           let route registers =
-            C.route ~registers ~home ~stage ~on_run config
+            C.route ~registers ~home ~stage ~on_run:(on_run registers) config
           in
           let candidate registers =
             (route registers, planned (target_of registers))
           in
           (* a scalar core plans no vector, so its route takes one register *)
-          let candidates (_ : Loop_bundle.invocation) =
+          let candidates inv =
             if not vector then []
             else
               List.map candidate
-                (match registers with Some r -> [ r ] | None -> R.auto)
+                (match registers with
+                | Some order -> order
+                | None ->
+                    R.ordered_fp32 ~contractions:!contractions
+                      ?in_place:
+                        (Machine_model.Mir_model_route.in_place
+                           (route R.Grouped8))
+                      inv)
           in
           let t0 = Unix.gettimeofday () in
           match
@@ -276,15 +285,17 @@ let () =
                           (List.filter not (List.map2 same outs oracle))
                       in
                       List.iteri
-                        (fun i (o : C.Run.t) ->
-                          Fmt.pr "invocation %d: %Ld cycles@." i o.C.Run.mcycle)
+                        (fun i (r, (o : C.Run.t)) ->
+                          Fmt.pr "invocation %d: %Ld cycles (%s)@." i
+                            o.C.Run.mcycle (R.name r))
                         runs;
                       Fmt.pr
                         "%d runs, %Ld cycles; %d outputs, %d differ from the \
                          oracle (%.1f s)@."
                         (List.length runs)
                         (List.fold_left
-                           (fun a (o : C.Run.t) -> Int64.add a o.C.Run.mcycle)
+                           (fun a (_, (o : C.Run.t)) ->
+                             Int64.add a o.C.Run.mcycle)
                            0L runs)
                         (List.length outs) differ
                         (Unix.gettimeofday () -. t0);
@@ -294,5 +305,5 @@ let () =
         "usage: machine_rivet_coral_model <model.pt2> --dir=DIR \
          --configuration=NAME [--contractions] [--prepack] [--lowered] [--fuse]\n\
         \         [--deadline=SECONDS] [--activation=approx|coarse|reference]\n\
-        \         [--registers=auto|single|grouped|grouped8]";
+        \         [--registers=auto|single|grouped|grouped8|widest]";
       exit 2

@@ -26,7 +26,8 @@ baselines. They have no corresponding program in the package kernel manifest.
 ## Automatic width selection
 
 [The order probe](auto.ml) compares `Registers.auto` with LMUL 4 first
-and a third order, `coverage`. The latter tries LMUL 4 first only when the
+and a third order, `coverage`, which is the library rule
+`Registers.ordered_fp32` the model driver now uses. It tries LMUL 4 first only when the
 LMUL 8 plan vectorizes nothing, reports a loop too short for its FP32
 width but long enough for LMUL 4, and LMUL 4 vectorizes at least one
 loop. The bounds come from `Ssa_target.f32` on each target, which
@@ -34,7 +35,8 @@ currently gives 16 ≤ trips < 32. The probe uses ordered FP32.
 The [trial rows](trials.csv) record the selected group and cycles. Across
 19 fixtures all three orders matched the oracle bitwise. The rule improved
 nine cases against `auto`, with ten unchanged. Host planning time is
-excluded. There is no production selector change.
+excluded. The rows were measured with the probe's own copy of the rule,
+before it moved into the library.
 
 | Shape | Kernel | Current | LMUL 4 first | Coverage |
 |---|---|---:|---:|---:|
