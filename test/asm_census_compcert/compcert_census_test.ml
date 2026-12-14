@@ -48,8 +48,8 @@ let%expect_test "baseline census of CompCert's assembly" =
     {|
     chain reference_f64: arithmetic 12, conversion 12, memory_move 7; fadd x6; fcmp x1; fcsel x1; fcvt x12; fdiv x1; fmov x5; fmul x3; fsub x1; ldr x1
     chain fp32_ordered: arithmetic 0, conversion 0, memory_move 1; fcsel x1
-    softmax reference_f64: arithmetic 13, conversion 4, memory_move 13; fadd x1; fcmp x8; fcsel x2; fcvt x4; fdiv x2; fmov x2; fsub x2; ldr x6; str x3
-    softmax fp32_ordered: arithmetic 0, conversion 0, memory_move 88; fcsel x88 |}]
+    softmax reference_f64: arithmetic 12, conversion 3, memory_move 13; fadd x1; fcmp x8; fcsel x2; fcvt x3; fdiv x2; fmov x2; fsub x1; ldr x6; str x3
+    softmax fp32_ordered: arithmetic 0, conversion 0, memory_move 45; fcsel x45 |}]
 
 (* The check can fail: a [(double)] cast injected into one kernel's C is seen.
    The same product of two binary32 values, once in binary32 and once through

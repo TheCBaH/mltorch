@@ -103,7 +103,7 @@ product with a bias, which has a transfer plan and an RVV kernel adding the
 bias as its epilogue; the Zvt kernel refuses one (tabs shown as ~).
 
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact coral | tail -2
-  estimated cycles: 1452896
+  estimated cycles: 1452746
   note: every buffer assumed in dtcm
 
   $ ../bin/native_graph.exe lower --model model.json --node n0 --artifact coral:rvv_kernel
@@ -112,7 +112,7 @@ bias as its epilogue; the Zvt kernel refuses one (tabs shown as ~).
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral | tail -3
   contract contract.f32.b1.m3136.n16.k48.a0_48_1.b0_48_1.c50176_16_1.zero.ordered.ecol0_1 (dtcm dtcm dtcm) x1
-  estimated cycles: 367605
+  estimated cycles: 367663
   note: every buffer assumed in dtcm
 
   $ ../bin/native_graph.exe lower --model model.json --node n424 --artifact coral:transfer_plan

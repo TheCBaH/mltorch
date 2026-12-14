@@ -31,5 +31,5 @@ let%expect_test "vector sweep (model), slice 0 of 4" =
       no_vector_form:select              loops=24 work=1072
       non_affine_access                  loops=70 work=6504
       too_short                          loops=164 work=8582
-      unprofitable                       loops=86 work=4740
+      unprofitable                       loops=92 work=6916
       vectorized                         loops=110 work=13836 |}]

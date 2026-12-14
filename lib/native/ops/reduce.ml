@@ -618,32 +618,74 @@ module Softmax = struct
   end
 
   (* Authoritative declarative Region computation.  Inputs have already been
-     resolved by role at the graph boundary. *)
+     resolved by role at the graph boundary.
+
+     [reuse] computes each shifted exponential once per key, into a vector
+     local [e] along [axis], and both the denominator and the output read it:
+
+       m = max(x);  e[i] = exp(x[i] - m);  z = sum(e);  y = e[out] / z
+
+     [recompute] is the original form, which evaluates [exp(x - m)] in the
+     denominator and again in the output. Both keep the max, the sum's seed and
+     order, the division and the output rounding: [e] only caches values each
+     use computed identically, so [specialize_pixel] expands either to the same
+     expression. [program] takes [reuse] unless it fails the limits, the
+     [extent] local slots against [max_local_slots] above all, and then the
+     original, which needs two. *)
   module Computation = struct
     open Region_context
 
-    let program ~limits params ~x =
+    let max_of ~at ~hi =
+      Expr.Builder.run
+        (Expr.Builder.reduction ~kind:Expr.Reduction.Max ~lo:Expr.Index.zero ~hi
+           (fun axis -> Expr.Builder.return (at axis)))
+
+    let sum_of ~hi f =
+      Expr.Builder.run
+        (Expr.Builder.reduction ~kind:Expr.Reduction.Sum ~lo:Expr.Index.zero ~hi
+           (fun axis -> Expr.Builder.return (f axis)))
+
+    let reuse ~limits params ~x =
       match partition [ params.axis ] with
       | Error error -> Error error
       | Ok partition ->
           let at axis = load x (Expr.Coord.set output_coord params.axis axis) in
           let extent = Dim.to_int (Vec6.get x.Tensor_sig.shape params.axis) in
-          let max =
-            Expr.Builder.run
-              (Expr.Builder.reduction ~kind:Expr.Reduction.Max
-                 ~lo:Expr.Index.zero ~hi:(Expr.Index.const extent) (fun axis ->
-                   Expr.Builder.return (at axis)))
-          in
+          program
+            (Region_program.Builder.run
+               (Region_program.Builder.scalar
+                  (max_of ~at ~hi:(Expr.Index.const extent))
+                  (fun max ->
+                    Region_program.Builder.vector ~extent:(Slot.extent extent)
+                      (fun i ->
+                        Expr.Builder.return
+                          (Expr.Value.exp (Expr.Value.sub (at i) max)))
+                      (fun e ->
+                        Region_program.Builder.scalar
+                          (sum_of ~hi:(Expr.Index.const extent) e)
+                          (fun denominator ->
+                            Region_program.Builder.finish
+                              ~max_size:limits.Kernel.Limits.max_size
+                              ~max_depth:limits.Kernel.Limits.max_depth
+                              ~partition
+                              ~output:
+                                (Expr.Value.div
+                                   (e (Expr.Index.output params.axis))
+                                   denominator))))))
+
+    let recompute ~limits params ~x =
+      match partition [ params.axis ] with
+      | Error error -> Error error
+      | Ok partition ->
+          let at axis = load x (Expr.Coord.set output_coord params.axis axis) in
+          let extent = Dim.to_int (Vec6.get x.Tensor_sig.shape params.axis) in
+          let max = max_of ~at ~hi:(Expr.Index.const extent) in
           program
             (Region_program.Builder.run
                (Region_program.Builder.scalar max (fun max ->
                     let denominator =
-                      Expr.Builder.run
-                        (Expr.Builder.reduction ~kind:Expr.Reduction.Sum
-                           ~lo:Expr.Index.zero ~hi:(Expr.Index.const extent)
-                           (fun axis ->
-                             Expr.Builder.return
-                               (Expr.Value.exp (Expr.Value.sub (at axis) max))))
+                      sum_of ~hi:(Expr.Index.const extent) (fun axis ->
+                          Expr.Value.exp (Expr.Value.sub (at axis) max))
                     in
                     Region_program.Builder.scalar denominator
                       (fun denominator ->
@@ -655,6 +697,23 @@ module Softmax = struct
                                (Expr.Value.exp
                                   (Expr.Value.sub (load_output x) max))
                                denominator)))))
+
+    (* The admission [Region_computation.program] applies to whichever form
+       this returns, run here first so a refused [reuse] falls back. *)
+    let admitted ~limits ~x program =
+      Region_program.preflight
+        ~max_local_slots:limits.Kernel.Limits.max_local_slots
+        ~max_scan_state:limits.Kernel.Limits.max_scan_state
+        ~max_scan_updates:limits.Kernel.Limits.max_scan_updates_per_key
+        ~output_shape:x.Tensor_sig.shape program
+
+    let program ~limits params ~x =
+      match reuse ~limits params ~x with
+      | Ok reused -> (
+          match admitted ~limits ~x reused with
+          | Ok () -> Ok reused
+          | Error _ -> recompute ~limits params ~x)
+      | Error _ -> recompute ~limits params ~x
   end
 end
 

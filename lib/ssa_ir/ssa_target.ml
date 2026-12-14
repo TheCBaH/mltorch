@@ -403,6 +403,26 @@ let rec with_row_block row_block t =
 let rec with_unroll unroll t =
   { t with unroll; at = (fun p -> with_unroll unroll (t.at p)) }
 
+(* A backend that applies a binary32 transcendental sequence lane by lane, as
+   the C emitter does: each lane is moved out, through the scalar sequence and
+   back, two moves a lane on top of it, where a native sequence is one per
+   register. Measured on softmax's fill loop (exp of each element into a
+   scratch row): vectorized under the native price it ran 4-9% slower than
+   scalar on C. *)
+let rec lanewise_sequences t =
+  let lanes = float_of_int (Ssa_type.Lanes.to_int t.lanes) in
+  {
+    t with
+    support =
+      (function Op.Transcendental_sequence -> Expanded | op -> t.support op);
+    cost =
+      (function
+      | Op.Transcendental_sequence as op ->
+          lanes *. (scalar_cost ~precision:t.precision op +. 2.)
+      | op -> t.cost op);
+    at = (fun p -> lanewise_sequences (t.at p));
+  }
+
 let f32 t = t.at Ssa_numerics.Precision.F32
 let all = [ neon128; scalar; wasm128; wasm128_relaxed; zve32f128 ]
 

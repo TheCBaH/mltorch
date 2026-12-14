@@ -14,7 +14,7 @@ let%expect_test "the per-op composition of Sdpa at 64x64" =
   [%expect
     {|
     sdpa composition 64x64 d64 (5 invocations): bitwise
-      cycles 4211318 = 30616 + 13334 + 4092795 + 16267 + 58306 |}]
+      cycles 325923 = 11606 + 11334 + 258137 + 14406 + 30440 |}]
 
 let%expect_test "generated exp and softmax cycles per element at 64x64" =
   Machine_rivet_riscv32_coral_vme_test.Exp_softmax.run config
@@ -22,14 +22,14 @@ let%expect_test "generated exp and softmax cycles per element at 64x64" =
   [%expect
     {|
     exp 64x64, planned (1 invocations): bitwise
-      cycles 607246, 148.3 per element
+      cycles 123207, 30.1 per element
     softmax over C 64x64, planned (1 invocations): bitwise
-      cycles 4190117, 1023.0 per element
+      cycles 258137, 63.0 per element
     softmax over W 64x64, planned (1 invocations): bitwise
-      cycles 4190117, 1023.0 per element
+      cycles 264270, 64.5 per element
     exp 64x64, forced vector (1 invocations): bitwise
-      cycles 607246, 148.3 per element
+      cycles 123207, 30.1 per element
     softmax over C 64x64, forced vector (1 invocations): bitwise
-      cycles 4190117, 1023.0 per element
+      cycles 258137, 63.0 per element
     softmax over W 64x64, forced vector (1 invocations): bitwise
-      cycles 4190117, 1023.0 per element |}]
+      cycles 264270, 64.5 per element |}]

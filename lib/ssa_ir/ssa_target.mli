@@ -195,6 +195,11 @@ val with_unroll : Ssa_blocking.Unroll.t -> t -> t
 (** The same target unrolling its vector loops [n] times (the [unroll] field),
     at every precision. *)
 
+val lanewise_sequences : t -> t
+(** The same target for a backend that applies a binary32 transcendental
+    sequence lane by lane (the C emitter): the sequence is {!Expanded}, priced
+    at two moves a lane over the scalar sequence, at every precision. *)
+
 val f32 : t -> t
 (** [f32 t] is [t.at F32]: the target a binary32 kernel is planned against. *)
 

@@ -185,6 +185,14 @@ let sites (inv : Loop_ir.Loop_bundle.invocation) =
   Loop_ir.Loop_js_failure.sites inv.Loop_ir.Loop_bundle.program
 
 let c_via ~frontend ~pipeline ~name inv =
+  (* the C emitter applies a binary32 sequence lane by lane *)
+  let pipeline =
+    match pipeline with
+    | Pipeline.Planned { numerics; target } ->
+        Pipeline.Planned
+          { numerics; target = Ssa_target.lanewise_sequences target }
+    | Pipeline.Exact | Pipeline.Representation -> pipeline
+  in
   let* p, precision = prepare ~frontend pipeline inv in
   let* buffers = arguments inv p ~named:Ssa_c.arguments in
   (* the policy that permits contraction on a target with a fused operation

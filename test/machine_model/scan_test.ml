@@ -260,8 +260,8 @@ let%expect_test "under pressure: both checked; what each mutation breaks" =
       reference checked: 38 instructions; 0 register moves, 61 stores, 64 loads, 0 slot moves, 0 rematerialized; 47 slots (320 bytes)
       linear scan checked: 38 instructions; 9 register moves, 19 stores, 19 loads, 0 slot moves, 5 rematerialized; 11 slots (76 bytes)
     aarch64, 3 registers softmax/0:
-      reference checked: 62 instructions; 0 register moves, 86 stores, 97 loads, 0 slot moves, 0 rematerialized; 68 slots (456 bytes)
-      linear scan checked: 62 instructions; 14 register moves, 34 stores, 34 loads, 0 slot moves, 7 rematerialized; 17 slots (120 bytes)
+      reference checked: 66 instructions; 0 register moves, 92 stores, 106 loads, 0 slot moves, 0 rematerialized; 71 slots (480 bytes)
+      linear scan checked: 66 instructions; 15 register moves, 27 stores, 24 loads, 0 slot moves, 8 rematerialized; 15 slots (104 bytes)
     aarch64, 3 registers sdpa/0:
       reference checked: 123 instructions; 0 register moves, 180 stores, 209 loads, 0 slot moves, 0 rematerialized; 140 slots (988 bytes)
       linear scan checked: 123 instructions; 22 register moves, 89 stores, 82 loads, 0 slot moves, 18 rematerialized; 26 slots (188 bytes)
@@ -281,22 +281,22 @@ let%expect_test "under pressure: both checked; what each mutation breaks" =
       reference checked: 38 instructions; 0 register moves, 61 stores, 64 loads, 0 slot moves, 0 rematerialized; 47 slots (308 bytes)
       linear scan checked: 38 instructions; 9 register moves, 19 stores, 18 loads, 0 slot moves, 5 rematerialized; 12 slots (80 bytes)
     x86_64, 3 registers softmax/0:
-      reference checked: 79 instructions; 0 register moves, 103 stores, 124 loads, 0 slot moves, 0 rematerialized; 85 slots (576 bytes)
-      linear scan checked: 79 instructions; 22 register moves, 37 stores, 35 loads, 0 slot moves, 10 rematerialized; 16 slots (112 bytes)
+      reference checked: 86 instructions; 0 register moves, 112 stores, 135 loads, 0 slot moves, 0 rematerialized; 91 slots (628 bytes)
+      linear scan checked: 86 instructions; 21 register moves, 33 stores, 27 loads, 0 slot moves, 17 rematerialized; 15 slots (104 bytes)
     x86_64, 3 registers sdpa/0:
       reference checked: 151 instructions; 0 register moves, 207 stores, 245 loads, 0 slot moves, 0 rematerialized; 167 slots (1184 bytes)
       linear scan checked: 151 instructions; 26 register moves, 88 stores, 76 loads, 0 slot moves, 33 rematerialized; 26 slots (184 bytes)
     x86_64, 3 registers conv/0:
       reference checked: 100 instructions; 0 register moves, 134 stores, 155 loads, 0 slot moves, 0 rematerialized; 109 slots (688 bytes)
       linear scan checked: 100 instructions; 11 register moves, 62 stores, 54 loads, 0 slot moves, 12 rematerialized; 28 slots (180 bytes)
-    aarch64, 3 registers call interval: caught on 2 kernels; first softmax/0: checker: fn0 bb6: [slot0:8] does not hold %25
+    aarch64, 3 registers call interval: caught on 2 kernels; first softmax/0: checker: fn0 bb6: [slot0:8] does not hold %28
     aarch64, 3 registers hole: NOT CAUGHT
     aarch64, 3 registers live tie: NOT CAUGHT
     aarch64, 3 registers needed eviction: caught on 2 kernels; first chain/0: physical verifier: allocated fn0 bb5 i242: target constraint: an instruction operand in memory
     aarch64, 3 registers split move: caught on 7 kernels; first chain/0: checker: fn0 bb1: [slot1:8] does not hold %231
-    x86_64, 3 registers call interval: caught on 2 kernels; first softmax/0: checker: fn0 bb7: xmm1.d does not hold %14
+    x86_64, 3 registers call interval: caught on 2 kernels; first softmax/0: checker: fn0 bb7: rdi does not hold %221
     x86_64, 3 registers hole: NOT CAUGHT
-    x86_64, 3 registers live tie: caught on 5 kernels; first chain/0: physical verifier: allocated fn0 bb8 i281: target constraint: an instruction operand in memory
+    x86_64, 3 registers live tie: caught on 6 kernels; first chain/0: physical verifier: allocated fn0 bb8 i281: target constraint: an instruction operand in memory
     x86_64, 3 registers needed eviction: caught on 7 kernels; first chain/0: physical verifier: allocated fn0 bb2 i212: target constraint: an instruction operand in memory
     x86_64, 3 registers split move: caught on 7 kernels; first chain/0: checker: fn0 bb1: edi does not hold %26 |}]
 
@@ -318,8 +318,8 @@ let%expect_test "both allocators pass the same checker; what each costs" =
       reference checked: 38 instructions; 0 register moves, 61 stores, 64 loads, 0 slot moves, 0 rematerialized; 47 slots (320 bytes)
       linear scan checked: 38 instructions; 14 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes)
     aarch64 softmax/0:
-      reference checked: 62 instructions; 0 register moves, 86 stores, 97 loads, 0 slot moves, 0 rematerialized; 68 slots (456 bytes)
-      linear scan checked: 62 instructions; 33 register moves, 6 stores, 7 loads, 0 slot moves, 0 rematerialized; 5 slots (36 bytes)
+      reference checked: 66 instructions; 0 register moves, 92 stores, 106 loads, 0 slot moves, 0 rematerialized; 71 slots (480 bytes)
+      linear scan checked: 66 instructions; 33 register moves, 6 stores, 5 loads, 0 slot moves, 0 rematerialized; 5 slots (36 bytes)
     aarch64 sdpa/0:
       reference checked: 123 instructions; 0 register moves, 180 stores, 209 loads, 0 slot moves, 0 rematerialized; 140 slots (988 bytes)
       linear scan checked: 123 instructions; 60 register moves, 14 stores, 18 loads, 0 slot moves, 0 rematerialized; 12 slots (88 bytes)
@@ -339,8 +339,8 @@ let%expect_test "both allocators pass the same checker; what each costs" =
       reference checked: 38 instructions; 0 register moves, 61 stores, 64 loads, 0 slot moves, 0 rematerialized; 47 slots (308 bytes)
       linear scan checked: 38 instructions; 12 register moves, 5 stores, 5 loads, 0 slot moves, 3 rematerialized; 4 slots (28 bytes)
     x86_64 softmax/0:
-      reference checked: 79 instructions; 0 register moves, 103 stores, 124 loads, 0 slot moves, 0 rematerialized; 85 slots (576 bytes)
-      linear scan checked: 79 instructions; 40 register moves, 18 stores, 23 loads, 0 slot moves, 9 rematerialized; 13 slots (92 bytes)
+      reference checked: 86 instructions; 0 register moves, 112 stores, 135 loads, 0 slot moves, 0 rematerialized; 91 slots (628 bytes)
+      linear scan checked: 86 instructions; 34 register moves, 15 stores, 17 loads, 0 slot moves, 3 rematerialized; 11 slots (76 bytes)
     x86_64 sdpa/0:
       reference checked: 151 instructions; 0 register moves, 207 stores, 245 loads, 0 slot moves, 0 rematerialized; 167 slots (1184 bytes)
       linear scan checked: 151 instructions; 61 register moves, 30 stores, 30 loads, 0 slot moves, 15 rematerialized; 22 slots (160 bytes)
@@ -353,14 +353,14 @@ let%expect_test "linear-scan mutations with full pools" =
   X64.mutations ();
   [%expect
     {|
-    aarch64 call interval: caught on 2 kernels; first softmax/0: checker: fn0 bb2: w1 does not hold %26
+    aarch64 call interval: caught on 2 kernels; first softmax/0: checker: fn0 bb2: w1 does not hold %29
     aarch64 hole: NOT CAUGHT
     aarch64 live tie: NOT CAUGHT
     aarch64 needed eviction: NOT CAUGHT
-    aarch64 split move: caught on 3 kernels; first softmax/0: checker: fn0 bb7: w23 does not hold %13
-    x86_64 call interval: caught on 2 kernels; first softmax/0: checker: fn0 bb2: esi does not hold %26
+    aarch64 split move: caught on 3 kernels; first softmax/0: checker: fn0 bb7: x24 does not hold %225
+    x86_64 call interval: caught on 2 kernels; first softmax/0: checker: fn0 bb2: esi does not hold %29
     x86_64 hole: NOT CAUGHT
-    x86_64 live tie: caught on 5 kernels; first chain/0: checker: fn0 bb2: r13d does not hold %34
+    x86_64 live tie: caught on 6 kernels; first chain/0: checker: fn0 bb2: r13d does not hold %34
     x86_64 needed eviction: NOT CAUGHT
     x86_64 split move: caught on 7 kernels; first chain/0: checker: fn0 bb3: edi does not hold %26 |}]
 
@@ -393,13 +393,13 @@ let%expect_test "transfer cycles through the frame" =
     aarch64, 3 registers chain/1: checked; 58 instructions; 13 register moves, 37 stores, 32 loads, 0 slot moves, 3 rematerialized; 16 slots (116 bytes)
     aarch64, 3 registers chain/2: checked; 30 instructions; 6 register moves, 11 stores, 9 loads, 0 slot moves, 2 rematerialized; 7 slots (48 bytes)
     aarch64, 3 registers bmm/0: checked; 38 instructions; 9 register moves, 19 stores, 19 loads, 0 slot moves, 5 rematerialized; 11 slots (76 bytes)
-    aarch64, 3 registers softmax/0: checked; 62 instructions; 14 register moves, 34 stores, 34 loads, 0 slot moves, 7 rematerialized; 17 slots (120 bytes)
+    aarch64, 3 registers softmax/0: checked; 66 instructions; 15 register moves, 27 stores, 24 loads, 0 slot moves, 8 rematerialized; 15 slots (104 bytes)
     aarch64, 3 registers sdpa/0: checked; 123 instructions; 22 register moves, 89 stores, 82 loads, 0 slot moves, 18 rematerialized; 26 slots (188 bytes)
     aarch64, 3 registers conv/0: checked; 105 instructions; 7 register moves, 69 stores, 56 loads, 0 slot moves, 11 rematerialized; 30 slots (196 bytes)
     aarch64, cycles in the frame chain/0: checked; 91 instructions; 6 register moves, 63 stores, 51 loads, 0 slot moves, 8 rematerialized; 27 slots (180 bytes)
     aarch64, cycles in the frame chain/1: checked; 58 instructions; 9 register moves, 41 stores, 36 loads, 0 slot moves, 3 rematerialized; 17 slots (124 bytes)
     aarch64, cycles in the frame chain/2: checked; 30 instructions; 4 register moves, 12 stores, 10 loads, 0 slot moves, 2 rematerialized; 8 slots (56 bytes)
     aarch64, cycles in the frame bmm/0: checked; 38 instructions; 8 register moves, 20 stores, 20 loads, 0 slot moves, 5 rematerialized; 12 slots (84 bytes)
-    aarch64, cycles in the frame softmax/0: checked; 62 instructions; 14 register moves, 34 stores, 34 loads, 0 slot moves, 7 rematerialized; 17 slots (120 bytes)
+    aarch64, cycles in the frame softmax/0: checked; 66 instructions; 13 register moves, 28 stores, 25 loads, 0 slot moves, 8 rematerialized; 16 slots (112 bytes)
     aarch64, cycles in the frame sdpa/0: checked; 123 instructions; 18 register moves, 92 stores, 85 loads, 0 slot moves, 18 rematerialized; 27 slots (196 bytes)
     aarch64, cycles in the frame conv/0: checked; 105 instructions; 7 register moves, 69 stores, 56 loads, 0 slot moves, 11 rematerialized; 30 slots (196 bytes) |}]

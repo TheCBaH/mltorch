@@ -238,8 +238,9 @@ let%expect_test "innermost loop bodies" =
     {|
     div 32x128: iteration=256 vec_f32_div=1024 vec_load_dtcm=2048 vec_store_dtcm=1024
     softmax over C 16x16: f32_op=256 scalar_iteration=256 load_dtcm=256
-    softmax over C 16x16: f32_op=256 int_op=32 iteration=16 vec_f32_op=64 vec_other=256 vec_load_dtcm=64 vec_exp=64
-    softmax over C 16x16: iteration=16 vec_f32_div=64 vec_f32_op=64 vec_load_dtcm=64 vec_exp=64 vec_store_dtcm=64 |}]
+    softmax over C 16x16: int_op=16 iteration=16 local=16 vec_f32_op=64 vec_other=64 vec_load_dtcm=64 vec_exp=64 vec_store_strided_dtcm=64
+    softmax over C 16x16: f32_op=256 int_op=48 iteration=16 vec_other=256 vec_load_strided_dtcm=64
+    softmax over C 16x16: int_op=16 iteration=16 vec_f32_div=64 vec_load_strided_dtcm=64 vec_store_dtcm=64 |}]
 
 (* A view call is counted as the helper calls it lowers to (one per row of an
    axis with a base per row, as Mir_lower_contract.view_call emits), with its

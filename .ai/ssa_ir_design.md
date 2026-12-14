@@ -372,6 +372,13 @@ its own name becomes its interface and hides its siblings (the lowering is
   sequence, one scalar call's price per register); a binary64 one stays
   `Transcendental` (expanded). The row exists in `Loop_target` too, identical,
   and the Loop vectorizer never counts it, so its decisions do not move.
+  The C emitter has no vector instance: it applies the scalar sequence lane by
+  lane, so `Ssa_backends.c` plans with `Ssa_target.lanewise_sequences`, which
+  makes the sequence expanded at two moves a lane over the scalar price.
+  Priced natively, softmax's fill loop (each element's exp into a strided
+  scratch row) vectorized on C and ran 4-9% slower than scalar; with the C
+  price it stays scalar there, and a sigmoid, with more lanewise arithmetic
+  around its exp, still vectorizes. Wasm and Machine IR keep the native price.
   `Ssa_target` is the Loop target description as data: legality
   (native or expanded per operation) kept apart from cost, per precision, with
   the logical width a `Lanes` value; `forced` zeroes every price so a test takes

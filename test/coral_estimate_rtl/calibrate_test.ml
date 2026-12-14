@@ -441,9 +441,9 @@ let%expect_test "the fit set" =
     add 16x64, scalar, in RAM (1 invocations): bitwise
       [0] cycles 20665 instret 10443 ram 0,1,2
     softmax over C 16x16 (1 invocations): bitwise
-      [0] cycles 22482 instret 12020
+      [0] cycles 15982 instret 8953
     softmax over C 32x32 (1 invocations): bitwise
-      [0] cycles 88280 instret 47031
+      [0] cycles 62750 instret 34841
     sum over C 16x64 (1 invocations): bitwise
       [0] cycles 1635 instret 1672
     sum over C 32x128 (1 invocations): bitwise
@@ -555,9 +555,9 @@ let%expect_test "the check set" =
     exp 64x64 (1 invocations): bitwise
       [0] cycles 123207 instret 65577 ram 1
     softmax over C 64x64 (1 invocations): bitwise
-      [0] cycles 350040 instret 186167 ram 1
+      [0] cycles 249310 instret 137593 ram 1
     softmax over W 16x16 (1 invocations): bitwise
-      [0] cycles 54663 instret 33554
+      [0] cycles 16275 instret 9141
     layer norm over C 16x64 (1 invocations): bitwise
       [0] cycles 19796 instret 8223
     rms norm over C 16x64 (1 invocations): bitwise

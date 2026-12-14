@@ -96,3 +96,15 @@ add x+x,1x32,VME invocation sum,auto grouped8,coverage grouped8,88,88,1.0
 add x+x,1x33,VME invocation sum,auto grouped8,m4-first grouped,107,114,0.939
 add x+x,1x33,VME invocation sum,auto grouped8,coverage grouped8,107,107,1.0
 Vexpr divide stride,1x1024,VME invocation sum,4 to 4 bytes,8 to 4 bytes,4348,4411,0.986
+softmax C,16x16,VME invocation,original coverage,reuse coverage,51672,13433,3.847
+softmax C,16x64,VME invocation,original coverage,reuse coverage,204548,52352,3.907
+softmax C,16x67,VME invocation,original coverage,reuse coverage,218759,59909,3.652
+softmax W,16x16,VME invocation,original coverage,reuse coverage,51880,13736,3.777
+softmax W,16x64,VME invocation,original coverage,reuse coverage,207236,54670,3.791
+softmax W,16x67,VME invocation,original coverage,reuse coverage,216944,57499,3.773
+softmax C,16x16,VME invocation,original auto,reuse auto,91672,56921,1.611
+softmax C,16x64,VME invocation,original auto,reuse auto,204548,52352,3.907
+softmax C,16x67,VME invocation,original auto,reuse auto,218759,59909,3.652
+softmax W,16x16,VME invocation,original auto,reuse auto,91672,56921,1.611
+softmax W,16x64,VME invocation,original auto,reuse auto,366465,227465,1.611
+softmax W,16x67,VME invocation,original auto,reuse auto,383634,238121,1.611

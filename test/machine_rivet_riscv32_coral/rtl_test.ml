@@ -49,7 +49,7 @@ let%expect_test "scalar and Zve32f on the RTL vector core" =
       cycles 5883 -> 1284 (4.58x), instructions 3985 -> 894 (4.46x)
     softmax over H, W=32, scalar (1 invocations): bitwise
     softmax over H, W=32, zve32f128 (1 invocations): bitwise
-      cycles 174081 -> 174081 (1.00x), instructions 106040 -> 106040 (1.00x)
+      cycles 109092 -> 109092 (1.00x), instructions 66235 -> 66235 (1.00x)
     layer_norm over H, W=32, scalar (1 invocations): bitwise
     layer_norm over H, W=32, zve32f128 (1 invocations): bitwise
       cycles 34532 -> 34532 (1.00x), instructions 18438 -> 18438 (1.00x)

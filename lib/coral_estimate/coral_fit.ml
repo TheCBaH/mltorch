@@ -1,4 +1,6 @@
-(* Lawson-Hanson NNLS over a small dense system. *)
+(* Lawson-Hanson NNLS over a small dense system. Every multiply-add is an
+   explicit [Float.fma]: the problem is ill-conditioned, and the arm64 backend
+   fuses a bare [a *. b +. c] where x86-64 does not, which moved the optimum. *)
 
 let solve_ls a b cols =
   (* least squares on the columns [cols] of [a] by the normal equations with a
@@ -11,14 +13,14 @@ let solve_ls a b cols =
     for j = 0 to k - 1 do
       let s = ref 0. in
       for r = 0 to n - 1 do
-        s := !s +. (a.(r).(cols.(i)) *. a.(r).(cols.(j)))
+        s := Float.fma a.(r).(cols.(i)) a.(r).(cols.(j)) !s
       done;
       m.(i).(j) <- !s
     done;
-    m.(i).(i) <- (m.(i).(i) *. (1. +. 1e-12)) +. 1e-18;
+    m.(i).(i) <- Float.fma m.(i).(i) (1. +. 1e-12) 1e-18;
     let s = ref 0. in
     for r = 0 to n - 1 do
-      s := !s +. (a.(r).(cols.(i)) *. b.(r))
+      s := Float.fma a.(r).(cols.(i)) b.(r) !s
     done;
     m.(i).(k) <- !s
   done;
@@ -36,7 +38,7 @@ let solve_ls a b cols =
         if r <> p then
           let fct = m.(r).(p) /. piv in
           for c = p to k do
-            m.(r).(c) <- m.(r).(c) -. (fct *. m.(p).(c))
+            m.(r).(c) <- Float.fma (-.fct) m.(p).(c) m.(r).(c)
           done
       done
   done;
@@ -80,9 +82,9 @@ let fit ?(priors = []) ?(weight = 1.) samples =
         for r = 0 to n - 1 do
           let pred = ref 0. in
           for c = 0 to nf - 1 do
-            pred := !pred +. (a.(r).(c) *. x.(c))
+            pred := Float.fma a.(r).(c) x.(c) !pred
           done;
-          s := !s +. (a.(r).(j) *. (b.(r) -. !pred))
+          s := Float.fma a.(r).(j) (b.(r) -. !pred) !s
         done;
         !s)
   in
@@ -111,7 +113,7 @@ let fit ?(priors = []) ?(weight = 1.) samples =
                 1. zc
             in
             List.iter
-              (fun (j, v) -> x.(j) <- x.(j) +. (alpha *. (v -. x.(j))))
+              (fun (j, v) -> x.(j) <- Float.fma alpha (v -. x.(j)) x.(j))
               zc;
             List.iter
               (fun (j, _) ->

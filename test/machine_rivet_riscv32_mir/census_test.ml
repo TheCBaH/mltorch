@@ -91,10 +91,10 @@ let%expect_test "forms of the vector fixtures" =
       instructions 153, configurations 2, spills 0, reloads 0, remats 0, frame 64 bytes, helper calls 0
       vector vfadd.vv 8, vfmerge.vfm 4, vle32.v 20, vmflt.vf 4, vse32.v 12
     softmax over H, W=32, scalar:
-      instructions 283, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
+      instructions 197, configurations 0, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
       vector none
     softmax over H, W=32, zve32f128:
-      instructions 283, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
+      instructions 197, configurations 0, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
       vector none
     layer_norm over H, W=32, scalar:
       instructions 126, configurations 0, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0
@@ -199,7 +199,7 @@ let%expect_test "forms with register groups" =
       instructions 75, configurations 2 (m4 2), spills 0, reloads 0, remats 0, frame 16 bytes, helper calls 0
       vector vfadd.vv 2, vfmerge.vfm 1, vle32.v 5, vmflt.vf 1, vse32.v 3
     softmax over H, W=32:
-      instructions 283, configurations 0, spills 0, reloads 0, remats 0, frame 32 bytes, helper calls 0
+      instructions 197, configurations 0, spills 0, reloads 0, remats 0, frame 48 bytes, helper calls 0
       vector none
     layer_norm over H, W=32:
       instructions 126, configurations 0, spills 0, reloads 0, remats 0, frame 80 bytes, helper calls 0

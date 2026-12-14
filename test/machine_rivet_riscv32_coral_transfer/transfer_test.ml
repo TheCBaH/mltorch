@@ -188,63 +188,63 @@ let%expect_test "the transfer model against the subsystem, reduced" =
     {|
     bmm 1x9x32 k64, chosen (1 invocations): bitwise
     bmm 1x9x32 k64, A in place, B in place (1 invocations): bitwise
-      measured 6234, predicted 7080 (+13.6%)
+      measured 6212, predicted 7080 (+14.0%)
     bmm 1x9x32 k64, A copied, B in place (1 invocations): bitwise
-      measured 6438, predicted 7488 (+16.3%)
+      measured 6423, predicted 7488 (+16.6%)
     bmm 1x9x32 k64, A streamed by 9 rows, B in place (1 invocations): bitwise
-      measured 6474, predicted 7488 (+15.7%)
+      measured 6443, predicted 7488 (+16.2%)
     bmm 1x9x32 k64, A streamed by 9 rows, B in place, C by the DMA (1 invocations): bitwise
-      measured 7372, predicted 8595 (+16.6%)
+      measured 7346, predicted 8595 (+17.0%)
     bmm 1x9x32 k64, A in place, B copied (1 invocations): bitwise
-      measured 12384, predicted 13588 (+9.7%)
+      measured 12368, predicted 13588 (+9.9%)
     bmm 1x9x32 k64, A copied, B copied (1 invocations): bitwise
-      measured 12551, predicted 13995 (+11.5%)
+      measured 12536, predicted 13995 (+11.6%)
     bmm 1x9x32 k64, A streamed by 9 rows, B copied (1 invocations): bitwise
-      measured 12630, predicted 13995 (+10.8%)
+      measured 12600, predicted 13995 (+11.1%)
     bmm 1x9x32 k64, A streamed by 9 rows, B copied, C by the DMA (1 invocations): bitwise
-      measured 13528, predicted 15103 (+11.6%)
+      measured 13503, predicted 15103 (+11.8%)
     bmm 1x9x32 k64, A in place, B shared (1 invocations): bitwise
-      measured 7432, predicted 8902 (+19.8%)
+      measured 7422, predicted 8902 (+19.9%)
     bmm 1x9x32 k64, A copied, B shared (1 invocations): bitwise
-      measured 7599, predicted 9309 (+22.5%)
+      measured 7589, predicted 9309 (+22.7%)
     bmm 1x9x32 k64, A streamed by 9 rows, B shared (1 invocations): bitwise
-      measured 7678, predicted 9309 (+21.2%)
+      measured 7653, predicted 9309 (+21.6%)
     bmm 1x9x32 k64, A streamed by 9 rows, B shared, C by the DMA (1 invocations): bitwise
-      measured 8576, predicted 10417 (+21.5%)
+      measured 8551, predicted 10417 (+21.8%)
       chosen: A in place, B in place; measured best: A in place, B in place; chosen/best 1.000
     linear 36x48 k96 packed, chosen (1 invocations, 1 packed): bitwise
     linear 36x48 k96 packed, A in place, B in place (1 invocations, 1 packed): bitwise
-      measured 73686, predicted 76748 (+4.2%)
+      measured 73301, predicted 76748 (+4.7%)
     linear 36x48 k96 packed, A copied, B in place (1 invocations, 1 packed): bitwise
-      measured 64243, predicted 68918 (+7.3%)
+      measured 63869, predicted 68918 (+7.9%)
     linear 36x48 k96 packed, A streamed by 24 rows, B in place (1 invocations, 1 packed): bitwise
-      measured 61686, predicted 64886 (+5.2%)
+      measured 61274, predicted 64886 (+5.9%)
     linear 36x48 k96 packed, A streamed by 15 rows, B in place, C by the DMA (1 invocations, 1 packed): bitwise
-      measured 61838, predicted 65701 (+6.2%)
+      measured 61426, predicted 65701 (+7.0%)
     linear 36x48 k96 packed, A in place, B copied (1 invocations, 1 packed): bitwise
-      measured 82952, predicted 86477 (+4.2%)
+      measured 82545, predicted 86477 (+4.8%)
     linear 36x48 k96 packed, A in place, B shared (1 invocations, 1 packed): bitwise
-      measured 71832, predicted 76005 (+5.8%)
+      measured 71425, predicted 76005 (+6.4%)
       chosen: A streamed by 24 rows, B in place; measured best: A streamed by 24 rows, B in place; chosen/best 1.000
     linear 45x56 k80 packed, chosen (1 invocations, 1 packed): bitwise
     linear 45x56 k80 packed, A in place, B in place (1 invocations, 1 packed): bitwise
-      measured 88703, predicted 83916 (-5.4%)
+      measured 85079, predicted 83916 (-1.4%)
     linear 45x56 k80 packed, A copied, B in place (1 invocations, 1 packed): bitwise
-      measured 81294, predicted 75757 (-6.8%)
+      measured 76830, predicted 75757 (-1.4%)
     linear 45x56 k80 packed, A streamed by 30 rows, B in place (1 invocations, 1 packed): bitwise
-      measured 77501, predicted 71557 (-7.7%)
+      measured 73032, predicted 71557 (-2.0%)
     linear 45x56 k80 packed, A streamed by 18 rows, B in place, C by the DMA (1 invocations, 1 packed): bitwise
-      measured 78790, predicted 73916 (-6.2%)
+      measured 74321, predicted 73916 (-0.5%)
     linear 45x56 k80 packed, A in place, B copied (1 invocations, 1 packed): bitwise
-      measured 98645, predicted 91807 (-6.9%)
+      measured 94181, predicted 91807 (-2.5%)
     linear 45x56 k80 packed, A streamed by 3 rows, B copied (1 invocations, 1 packed): bitwise
-      measured 79088, predicted 71889 (-9.1%)
+      measured 74620, predicted 71889 (-3.7%)
     linear 45x56 k80 packed, A in place, B shared (1 invocations, 1 packed): bitwise
-      measured 87936, predicted 81571 (-7.2%)
+      measured 83472, predicted 81571 (-2.3%)
     linear 45x56 k80 packed, A streamed by 3 rows, B shared (1 invocations, 1 packed): bitwise
-      measured 68374, predicted 61653 (-9.8%)
+      measured 63906, predicted 61653 (-3.5%)
       chosen: A streamed by 3 rows, B shared; measured best: A streamed by 3 rows, B shared; chosen/best 1.000
-    worst error 22.5% over 26 plans |}]
+    worst error 22.7% over 26 plans |}]
 
 let%expect_test ("the transfer model against the subsystem" [@tags "disabled"])
     =

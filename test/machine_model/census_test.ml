@@ -74,9 +74,9 @@ let%expect_test "baseline census of the fixtures" =
     chain simd_fp32_ordered neon128: arithmetic 14, conversion 22, helper_call 0, memory_move 7, helpers []
     chain simd_fp32_ordered scalar: arithmetic 13, conversion 18, helper_call 0, memory_move 5, helpers []
     chain fp32_ordered scalar: arithmetic 0, conversion 0, helper_call 0, memory_move 0, helpers []
-    softmax exact: arithmetic 5, conversion 6, helper_call 2, memory_move 5, helpers [exp]
-    softmax simd_fp32_ordered neon128: arithmetic 7, conversion 10, helper_call 6, memory_move 15, helpers [exp]
-    softmax simd_fp32_ordered scalar: arithmetic 5, conversion 6, helper_call 2, memory_move 5, helpers [exp]
+    softmax exact: arithmetic 4, conversion 5, helper_call 1, memory_move 8, helpers [exp]
+    softmax simd_fp32_ordered neon128: arithmetic 5, conversion 8, helper_call 1, memory_move 10, helpers [exp]
+    softmax simd_fp32_ordered scalar: arithmetic 4, conversion 5, helper_call 1, memory_move 8, helpers [exp]
     softmax fp32_ordered scalar: arithmetic 0, conversion 0, helper_call 0, memory_move 0, helpers []
     layer_norm exact: arithmetic 15, conversion 8, helper_call 0, memory_move 9, helpers []
     layer_norm simd_fp32_ordered neon128: arithmetic 19, conversion 14, helper_call 0, memory_move 11, helpers []
@@ -146,9 +146,9 @@ let%expect_test "vector coverage of the fixtures" =
     chain ssa narrowed wasm128 (0 refused): too_short 7/105
     chain ssa exact wasm128 (0 refused): too_short 7/105
     chain loop fp32_ordered wasm128 (0 refused): too_short 8/453, vectorized 1/27
-    wide ssa narrowed neon128 (0 refused): carries_values 1/0, vectorized 2/1024
-    wide ssa exact neon128 (0 refused): carries_values 1/0, vectorized 2/1024
-    wide loop fp32_ordered neon128 (0 refused): loop_carried 2/1024, vectorized 2/1024
-    wide ssa narrowed wasm128 (0 refused): carries_values 1/0, vectorized 2/1024
-    wide ssa exact wasm128 (0 refused): carries_values 1/0, vectorized 2/1024
-    wide loop fp32_ordered wasm128 (0 refused): loop_carried 2/1024, vectorized 2/1024 |}]
+    wide ssa narrowed neon128 (0 refused): carries_values 1/0, vectorized 3/1536
+    wide ssa exact neon128 (0 refused): carries_values 1/0, vectorized 3/1536
+    wide loop fp32_ordered neon128 (0 refused): expression:local array read 1/512, loop_carried 2/1024, statement:local array 2/528, vectorized 1/512
+    wide ssa narrowed wasm128 (0 refused): carries_values 1/0, vectorized 3/1536
+    wide ssa exact wasm128 (0 refused): carries_values 1/0, vectorized 3/1536
+    wide loop fp32_ordered wasm128 (0 refused): expression:local array read 1/512, loop_carried 2/1024, statement:local array 2/528, vectorized 1/512 |}]

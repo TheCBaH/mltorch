@@ -631,3 +631,25 @@ now carry a little (`attend.stage_q` 3.2 and 5.9 a word). Every attention case
 of the fit set is within 4%; the held-out `sdpa bf16 41x61 d32` goes from
 -10.3% to -8.5% and the layers from -3.4..-9.5% to -4.8..-10.9%, inside
 their limits.
+
+Softmax's exponential row (2026-12-14). Softmax now computes each shifted
+`exp` once per element into a vector local, and the vectorizer takes the
+loop that fills it, so its calibration cases measure 29 to 70% fewer cycles
+(`softmax over C 16x16` 22,482 to 15,982, `softmax over W 16x16` 54,663 to
+16,275). The refit moves `class.vec_other` 11.6 to 12.1 and `class.vec_exp` 111.8 to 111.4 and leaves
+the attention key/value staging (`attend.stage_kv`, 0.2 and 0.65 a word) and `attend.dwork` (0.03 and 0.08) where they were;
+the rest moves by at most 1.1% (`class.int_op` 1.667 to 1.685). Every
+attention case stays within 0.1% of its previous prediction. The fit-set softmax cases are within 1.4%; the
+held-out `softmax over C 64x64` goes from -5.0% to -2.2% and `softmax over W
+16x16` from -8.1% to +0.0%, limits unchanged. The norms over C, outside the
+gate, go from +67.7% and +61.4% to +73.5% and +66.6% with `vec_other`.
+The vectorizer change before it, which took SDPA's vector locals too, had
+already moved `layer decomposed, bare` from 1,175,220 to 816,131 cycles
+(-26.8% to -9.8%, outside the gate, no refit).
+
+The fit's arithmetic is explicit about fusion. Its system is ill-conditioned
+(`attend.stage_kv` and `attend.dwork` trade against each other at almost equal
+residual), and the arm64 backend fuses a bare `a *. b +. c` where x86-64 does
+not, so the same data gave `stage_kv` 0 on one and 0.218 on the other. Every
+multiply-add in `Coral_fit` is now `Float.fma`, which rounds once on both, and
+`the committed rates are the fit` holds on either architecture.

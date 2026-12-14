@@ -540,7 +540,12 @@ over W at 16x64 366,465 to 207,236, sigmoid 1x16 2,901 to 423, an add of 16,
 17 and 31 lanes 248/259/413 to 84/103/105; the same add at 4, 8, 15 (scalar at
 every width) and at 32, 33 (LMUL 8 wins) keeps groups of eight. A narrower
 plan for `Single`, or partial vectors below one full vector, would be needed
-for loops under sixteen trips; reordering cannot reach them.
+for loops under sixteen trips; reordering cannot reach them. On a whole
+model (mobilenetv3_small_050 on `rvv-core-mini-highmem-axi`, contractions
+and prepacking on) the rule moves nine of 159 invocations to four and the
+model falls from 210,924,805 cycles under eight-first to 47,731,295 (4.42x),
+both bitwise; one invocation (n387) is 163.2 M to 14.1 M of it, the next two
+15.0 M to 1.39 M and 561 k to 64 k.
 Evidence: `test/machine_rivet_riscv32_mir/candidates_test.ml` (a fallback
 taken, a lone LMUL 8 refused, the first candidate preferred; the order rule
 on hand-made reports and the add, sigmoid, SiLU, exp and softmax graphs run

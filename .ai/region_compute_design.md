@@ -110,6 +110,24 @@ the per-key cost to `Wk*(2E+3)`, against Stage A's `Wk*E*(E+2)`: roughly
 `V`-element output accumulator or blocked online-softmax state, which would
 close the rest of the gap to `Theta(Q*K*(E+V))` — still out of scope.
 
+Plain Softmax caches its exponential row the same way: a scalar max `m`, a
+vector local `e[i] = exp(x[i] - m)` along the reduction axis, a scalar `z`
+summing `e` in order from the same seed, and the output `e[axis] / z`, read at
+the output's own coordinate on that axis.  Without it every output recomputes
+its own exponential beside the `K` the denominator already took, so a key of
+`K` outputs costs `2K` exponentials; with it, `K`.  The max, seed, summation
+order, division and output rounding are unchanged, so the result is the same
+bits (`Region_program.reconstructs` still proves the cached reads back to the
+original expression).  The cache costs `K` local slots a key, which
+`Kernel.Limits.max_local_slots` bounds: `Softmax.Computation.program` builds
+the cached form, preflights it against the caller's limits, and builds the
+original two-scalar form when the cached one would be refused.  That choice
+is the only one: every lowering of the program (Loop, SSA, Machine IR, each
+target's scratch placement) preflights the same limits, and none refuses a
+scratch that `max_local_slots` admits.  The original form is kept for that
+fallback and as the differential oracle the tests compare the cached one
+against.
+
 The numerical point worth stating precisely, since a shaped-local cache
 sounds like it could open a tolerance question and does not: caching `s`/`p`
 only SUBSTITUTES values that were already computed identically at every use
@@ -250,7 +268,11 @@ At `(64, 32)`, all three routes report the same operation counters:
 | --- | ---: | ---: | ---: | ---: | ---: |
 | RMSNorm | 64 | 128 | 2048 | 8192 | 2048 |
 | LayerNorm | 64 | 256 | 2048 | 12288 | 4096 |
-| Softmax | 64 | 128 | 2048 | 6144 | 4096 |
+| Softmax | 64 | 2176 | 2048 | 4096 | 4096 |
+
+Softmax's `locals` count each cell of its exponential row (`1 + 32 + 1` a
+key), and its loads fall from 6144 to 4096 because the output reads that row
+instead of loading its input again.
 
 Those counters observe only Region keys, local evaluations, emitter visits,
 expression loads, and reductions.  They do not observe partition-membership

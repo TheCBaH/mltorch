@@ -2,8 +2,10 @@
 
 Trying LMUL 4 first cuts guest cycles by about 44% on four of six
 softmax fixtures. The remaining two already use LMUL 4. The exp reuse
-experiment compares both graphs at LMUL 4. INT8 and window results are
-microbenchmarks awaiting model consumers.
+experiment compares both graphs at LMUL 4. Softmax's shared definition now
+computes each exponential once, which cuts its single call by 3.6× to 3.9×
+under the `coverage` order. INT8 and window results are microbenchmarks awaiting
+model consumers.
 
 [Trial measurements](trials.csv) give cycles and speedup (baseline divided
 by trial). These are experiments on mltorch `f95b93ae`, CoralNPU v0.0.12
@@ -37,6 +39,15 @@ The [trial rows](trials.csv) record the selected group and cycles. Across
 nine cases against `auto`, with ten unchanged. Host planning time is
 excluded. The rows were measured with the probe's own copy of the rule,
 before it moved into the library.
+
+On a whole model the rule matters more than on any probe here.
+mobilenetv3_small_050 on `rvv-core-mini-highmem-axi` (contractions and
+prepacking on) runs in 47,731,295 guest cycles under the rule and
+210,924,805 with groups of eight first (`--registers=widest`), 4.42×; both
+match the oracle bitwise. Nine of 159 invocations move to groups of four;
+invocation 1 (n387) alone goes from 163,221,302 to 14,114,548, invocation 3
+from 14,973,918 to 1,387,100 and invocation 6 from 561,430 to 63,635. The
+eight-first run needed a deadline above an hour for invocation 1.
 
 | Shape | Kernel | Current | LMUL 4 first | Coverage |
 |---|---|---:|---:|---:|
@@ -156,7 +167,8 @@ extra decimal places in its temporary timing output. The Wasm runner
 reports the warm median. Compare changes within a column using the
 [samples](host_rows.csv). Compilation, startup and buffer transfers
 are outside the timer. All 40 cases matched the FP32 oracle on finite
-fixture inputs. No post-change timings are available yet.
+fixture inputs. The timings after exp reuse are under
+[Exp reuse in the shared definition](#exp-reuse-in-the-shared-definition).
 
 | Fixture | C Loop | C SSA | Wasm Loop | Wasm SSA |
 |---|---:|---:|---:|---:|
@@ -239,6 +251,63 @@ only from 215,813 to 204,548. LMUL 8 failed register verification for exp
 and the 16×64 C softmax. Even when it compiled, 16×16 C softmax regressed
 from 51,672 at LMUL 4 to 91,672 at LMUL 8. Keep a verified narrower
 candidate and include spills and short rows in selection.
+
+## Exp reuse in the shared definition
+
+The softmax definition in [the operation](../../lib/native/ops/reduce.ml)
+now keeps each key's shifted exponentials in a vector local. The
+denominator sums that row in the original order and the output divides
+its own cell, so one call computes each exponential once. A row needs one
+local slot per element, and when the slot limit refuses that the original
+form is built instead. The SSA vectorizer had kept the fill loop scalar
+because the row shares its scratch object with the maximum it reads. It
+now compares the two accesses' index intervals, so the fill loop gets
+vector exp with an overlapping tail.
+
+Cycles are guest counters for one call on `vme-core-mini-axi`, with
+ordered FP32 under `Registers.auto` (Auto) and the `coverage` order
+(`Registers.ordered_fp32`, which the model driver uses). Every row matched
+the oracle bitwise.
+
+| Shape | Axis | Auto before | Coverage before | Auto after | Coverage after | Speedup |
+|---|---|---:|---:|---:|---:|---:|
+| 16×16 | C | 91,672 | 51,672 | 56,921 | 13,433 | 3.85× |
+| 16×16 | W | 91,672 | 51,880 | 56,921 | 13,736 | 3.78× |
+| 16×64 | C | 204,548 | 204,548 | 52,352 | 52,352 | 3.91× |
+| 16×64 | W | 366,465 | 207,236 | 227,465 | 54,670 | 3.79× |
+| 16×67 | C | 218,759 | 218,759 | 59,909 | 59,909 | 3.65× |
+| 16×67 | W | 383,634 | 216,944 | 238,121 | 57,499 | 3.77× |
+
+Speedup compares coverage before and after. At LMUL 1 the
+generated softmax at 16×16 falls from 54,484 to 16,553 cycles over C and
+from 54,663 to 16,848 over W. The four-call probe above is still 1.6× to
+1.9× faster. Its max and sum run vectorized across rows, while the single
+call keeps both scalar within a row.
+
+Host times are microseconds per warm call. Each is the median of four
+interleaved runs of the host probe against the build before the change,
+and each run is the median of five processes. The layer norm controls
+are unchanged within 1%.
+
+| Fixture | C Loop | C SSA | Wasm Loop | Wasm SSA |
+|---|---:|---:|---:|---:|
+| softmax C 16×16 | 6.040 → 3.086 | 5.988 → 3.212 | 10.875 → 6.083 | 6.625 → 1.541 |
+| softmax W 16×16 | 6.088 → 3.014 | 6.051 → 3.250 | 11.084 → 6.126 | 6.750 → 1.625 |
+| softmax C 16×64 | 23.770 → 13.346 | 23.481 → 13.168 | 42.958 → 23.125 | 25.855 → 5.417 |
+| softmax W 16×64 | 23.954 → 12.061 | 23.596 → 12.713 | 44.125 → 24.291 | 26.709 → 6.104 |
+| softmax C 16×67 | 24.772 → 13.252 | 24.380 → 14.018 | 45.000 → 24.333 | 28.167 → 6.542 |
+| softmax W 16×67 | 25.435 → 12.562 | 24.961 → 13.471 | 46.084 → 25.438 | 28.062 → 6.375 |
+
+The C SSA column was first measured with the fill loop vectorized, which
+the C emitter does lane by lane (one scalar exp a lane and strided packing):
+4% to 9% slower than the same definition's fill loop kept scalar. The C
+backend now prices a binary32 sequence lane by lane, so the loop stays
+scalar there. In three interleaved runs against that pricing switched off,
+C SSA went from 3.06–3.08 to 2.85–2.96 µs at C 16×16, 12.04–12.79 to
+11.44–11.60 at C 16×64, 13.03–13.27 to 11.85–12.64 at C 16×67, 3.05–3.09 to
+2.77–2.81 at W 16×16, 11.60–12.06 to 10.89–10.99 at W 16×64 and 12.40–12.53
+to 11.32–11.59 at W 16×67. The Wasm and Machine IR targets have a real
+vector exp and keep the vectorized loop.
 
 ## Matrix kernels
 

@@ -52,7 +52,7 @@ let%expect_test "Zve32f bundles on the subsystem and standalone" =
       cycles 1285 on the subsystem, 1284 standalone (+1)
     softmax over H, W=32, subsystem (1 invocations): bitwise
     softmax over H, W=32, standalone (1 invocations): bitwise
-      cycles 174147 on the subsystem, 174081 standalone (+66)
+      cycles 109123 on the subsystem, 109092 standalone (+31)
     layer_norm over H, W=32, subsystem (1 invocations): bitwise
     layer_norm over H, W=32, standalone (1 invocations): bitwise
       cycles 34437 on the subsystem, 34532 standalone (-95)

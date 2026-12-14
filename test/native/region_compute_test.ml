@@ -527,7 +527,7 @@ let%expect_test "Regionized reductions are linear in each output region" =
     {|
     rms: keys=2 locals=4 emitters=6 loads=24 reductions=6
     layer: keys=2 locals=8 emitters=6 loads=36 reductions=12
-    softmax: keys=2 locals=4 emitters=6 loads=18 reductions=12 |}]
+    softmax: keys=2 locals=10 emitters=6 loads=12 reductions=12 |}]
 
 let%expect_test "Native Direct materializes authored Regions once per key" =
   let rms =
@@ -573,7 +573,7 @@ let%expect_test "Native Direct materializes authored Regions once per key" =
     {|
     rms: keys=2 locals=4 emitters=6 loads=24 reductions=6
     layer: keys=2 locals=8 emitters=6 loads=36 reductions=12
-    softmax: keys=2 locals=4 emitters=6 loads=18 reductions=12
+    softmax: keys=2 locals=10 emitters=6 loads=12 reductions=12
     tight=local list exceeds limit 1 |}]
 
 (* This is deliberately a structural trace matrix rather than another dense

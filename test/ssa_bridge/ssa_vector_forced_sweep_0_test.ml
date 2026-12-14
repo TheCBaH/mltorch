@@ -32,4 +32,4 @@ let%expect_test "vector sweep (forced), slice 0 of 4" =
       no_vector_form:select              loops=24 work=1072
       non_affine_access                  loops=58 work=6068
       too_short                          loops=158 work=8564
-      vectorized                         loops=164 work=18406 |}]
+      vectorized                         loops=170 work=20582 |}]

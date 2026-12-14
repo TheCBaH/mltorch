@@ -187,20 +187,23 @@ let%expect_test "softmax" =
     function loop_kernel(b0, b1) {
       let x0 = 0;
       let x1 = 0;
-      const a0 = new Float64Array(2);
+      const a0 = new Float64Array(6);
       for (let i0 = 0; i0 < 32; i0++) {
         x0 = -Infinity;
         for (let i1 = 0; i1 < 4; i1++) {
           x0 = Math.max(x0, b0[4 * i0 + i1]);
         }
         a0[0] = x0;
-        x1 = 0;
         for (let i2 = 0; i2 < 4; i2++) {
-          x1 = x1 + Math.exp(b0[4 * i0 + i2] - a0[0]);
+          a0[1 + i2] = Math.exp(b0[4 * i0 + i2] - a0[0]);
         }
-        a0[1] = x1;
+        x1 = 0;
         for (let i3 = 0; i3 < 4; i3++) {
-          b1[4 * i0 + i3] = Math.exp(b0[4 * i0 + i3] - a0[0]) / a0[1];
+          x1 = x1 + a0[1 + i3];
+        }
+        a0[5] = x1;
+        for (let i4 = 0; i4 < 4; i4++) {
+          b1[4 * i0 + i4] = a0[1 + i4] / a0[5];
         }
       }
       return null;

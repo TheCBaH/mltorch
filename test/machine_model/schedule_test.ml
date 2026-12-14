@@ -182,9 +182,9 @@ let%expect_test "sink scheduling, then linear scan" =
     aarch64 bmm/0: sink moves 0 (rev0), reverse 32
       source: 38 instructions; 14 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes)
       sink: 38 instructions; 14 register moves, 0 stores, 0 loads, 0 slot moves, 0 rematerialized; 0 slots (0 bytes)
-    aarch64 softmax/0: sink moves 0 (rev0), reverse 49
-      source: 62 instructions; 33 register moves, 6 stores, 7 loads, 0 slot moves, 0 rematerialized; 5 slots (36 bytes)
-      sink: 62 instructions; 33 register moves, 6 stores, 7 loads, 0 slot moves, 0 rematerialized; 5 slots (36 bytes)
+    aarch64 softmax/0: sink moves 0 (rev0), reverse 52
+      source: 66 instructions; 33 register moves, 6 stores, 5 loads, 0 slot moves, 0 rematerialized; 5 slots (36 bytes)
+      sink: 66 instructions; 33 register moves, 6 stores, 5 loads, 0 slot moves, 0 rematerialized; 5 slots (36 bytes)
     aarch64 sdpa/0: sink moves 0 (rev0), reverse 104
       source: 123 instructions; 60 register moves, 14 stores, 18 loads, 0 slot moves, 0 rematerialized; 12 slots (88 bytes)
       sink: 123 instructions; 60 register moves, 14 stores, 18 loads, 0 slot moves, 0 rematerialized; 12 slots (88 bytes)
@@ -203,9 +203,9 @@ let%expect_test "sink scheduling, then linear scan" =
     x86_64 bmm/0: sink moves 0 (rev0), reverse 34
       source: 38 instructions; 12 register moves, 5 stores, 5 loads, 0 slot moves, 3 rematerialized; 4 slots (28 bytes)
       sink: 38 instructions; 12 register moves, 5 stores, 5 loads, 0 slot moves, 3 rematerialized; 4 slots (28 bytes)
-    x86_64 softmax/0: sink moves 4 (rev1), reverse 64
-      source: 79 instructions; 40 register moves, 18 stores, 23 loads, 0 slot moves, 9 rematerialized; 13 slots (92 bytes)
-      sink: 79 instructions; 40 register moves, 18 stores, 23 loads, 0 slot moves, 9 rematerialized; 13 slots (92 bytes)
+    x86_64 softmax/0: sink moves 6 (rev1), reverse 73
+      source: 86 instructions; 34 register moves, 15 stores, 17 loads, 0 slot moves, 3 rematerialized; 11 slots (76 bytes)
+      sink: 86 instructions; 34 register moves, 15 stores, 17 loads, 0 slot moves, 3 rematerialized; 11 slots (76 bytes)
     x86_64 sdpa/0: sink moves 6 (rev1), reverse 132
       source: 151 instructions; 61 register moves, 30 stores, 30 loads, 0 slot moves, 15 rematerialized; 22 slots (160 bytes)
       sink: 151 instructions; 61 register moves, 30 stores, 30 loads, 0 slot moves, 15 rematerialized; 22 slots (160 bytes)
@@ -224,9 +224,9 @@ let%expect_test "sink scheduling, then linear scan" =
     aarch64, 3 registers bmm/0: sink moves 0 (rev0), reverse 32
       source: 38 instructions; 9 register moves, 19 stores, 19 loads, 0 slot moves, 5 rematerialized; 11 slots (76 bytes)
       sink: 38 instructions; 9 register moves, 19 stores, 19 loads, 0 slot moves, 5 rematerialized; 11 slots (76 bytes)
-    aarch64, 3 registers softmax/0: sink moves 0 (rev0), reverse 49
-      source: 62 instructions; 14 register moves, 34 stores, 34 loads, 0 slot moves, 7 rematerialized; 17 slots (120 bytes)
-      sink: 62 instructions; 14 register moves, 34 stores, 34 loads, 0 slot moves, 7 rematerialized; 17 slots (120 bytes)
+    aarch64, 3 registers softmax/0: sink moves 0 (rev0), reverse 52
+      source: 66 instructions; 15 register moves, 27 stores, 24 loads, 0 slot moves, 8 rematerialized; 15 slots (104 bytes)
+      sink: 66 instructions; 15 register moves, 27 stores, 24 loads, 0 slot moves, 8 rematerialized; 15 slots (104 bytes)
     aarch64, 3 registers sdpa/0: sink moves 0 (rev0), reverse 104
       source: 123 instructions; 22 register moves, 89 stores, 82 loads, 0 slot moves, 18 rematerialized; 26 slots (188 bytes)
       sink: 123 instructions; 22 register moves, 89 stores, 82 loads, 0 slot moves, 18 rematerialized; 26 slots (188 bytes)
@@ -245,9 +245,9 @@ let%expect_test "sink scheduling, then linear scan" =
     x86_64, 3 registers bmm/0: sink moves 0 (rev0), reverse 34
       source: 38 instructions; 9 register moves, 19 stores, 18 loads, 0 slot moves, 5 rematerialized; 12 slots (80 bytes)
       sink: 38 instructions; 9 register moves, 19 stores, 18 loads, 0 slot moves, 5 rematerialized; 12 slots (80 bytes)
-    x86_64, 3 registers softmax/0: sink moves 4 (rev1), reverse 64
-      source: 79 instructions; 22 register moves, 37 stores, 35 loads, 0 slot moves, 10 rematerialized; 16 slots (112 bytes)
-      sink: 79 instructions; 21 register moves, 39 stores, 38 loads, 0 slot moves, 10 rematerialized; 16 slots (112 bytes)
+    x86_64, 3 registers softmax/0: sink moves 6 (rev1), reverse 73
+      source: 86 instructions; 21 register moves, 33 stores, 27 loads, 0 slot moves, 17 rematerialized; 15 slots (104 bytes)
+      sink: 86 instructions; 21 register moves, 35 stores, 30 loads, 0 slot moves, 17 rematerialized; 15 slots (104 bytes)
     x86_64, 3 registers sdpa/0: sink moves 6 (rev1), reverse 132
       source: 151 instructions; 26 register moves, 88 stores, 76 loads, 0 slot moves, 33 rematerialized; 26 slots (184 bytes)
       sink: 151 instructions; 27 register moves, 90 stores, 78 loads, 0 slot moves, 33 rematerialized; 26 slots (184 bytes)
@@ -271,14 +271,14 @@ let%expect_test "comparison route: sink moves and dropped dependences" =
     aarch64 chain/1: sink moves 0
     aarch64 chain/2: sink moves 0
     aarch64 bmm/0: sink moves 0
-    aarch64 softmax/0: sink moves 0
+    aarch64 softmax/0: sink moves 4
     aarch64 sdpa/0: sink moves 16
     aarch64 conv/0: sink moves 8
     x86_64 chain/0: sink moves 8
     x86_64 chain/1: sink moves 0
     x86_64 chain/2: sink moves 0
     x86_64 bmm/0: sink moves 0
-    x86_64 softmax/0: sink moves 4
+    x86_64 softmax/0: sink moves 6
     x86_64 sdpa/0: sink moves 8
     x86_64 conv/0: sink moves 8
     aarch64 data: caught on 7 kernels (verifier alone: 7); first chain/0: dependence: bb0: i201 scheduled after i202, which depends on it

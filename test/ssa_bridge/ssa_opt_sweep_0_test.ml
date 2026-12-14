@@ -19,7 +19,7 @@ let%expect_test "optimizer sweep, slice 0 of 4" =
     pad                      agree=12 failed-alike=0 instrs 720 -> 316, checked 252 -> 0, loops 72 -> 36
     relu                     agree=12 failed-alike=0 instrs 240 -> 118, checked 24 -> 0, loops 72 -> 36
     sdpa                     agree=12 failed-alike=0 instrs 1362 -> 678, checked 96 -> 0, loops 144 -> 78
-    softmax                  agree=12 failed-alike=0 instrs 588 -> 288, checked 36 -> 0, loops 96 -> 66
+    softmax                  agree=12 failed-alike=0 instrs 636 -> 348, checked 48 -> 0, loops 108 -> 72
     split_with_sizes_i64     agree=12 failed-alike=0 instrs 384 -> 122, checked 36 -> 0, loops 144 -> 84
     sum                      agree=12 failed-alike=0 instrs 296 -> 122, checked 12 -> 0, loops 98 -> 48
     upsample_bicubic2d       agree=12 failed-alike=0 instrs 15336 -> 1946, checked 4464 -> 0, loops 72 -> 42 |}]

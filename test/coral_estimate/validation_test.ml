@@ -202,9 +202,9 @@ let%expect_test "held-out accuracy domain and known gaps" =
     refused;
   [%expect
     {|
-    exp 64x64: -1.1%, limit 3.0%
-    softmax over C 64x64: -5.0%, limit 6.5%
-    softmax over W 16x16: -8.1%, limit 8.5%
+    exp 64x64: -1.4%, limit 3.0%
+    softmax over C 64x64: -2.2%, limit 6.5%
+    softmax over W 16x16: +0.0%, limit 8.5%
     linear 32x96 k48: +0.6%, limit 2.0%
     sdpa bf16 41x61 d32: -8.5%, limit 11.0%
     layer, bare: -4.8%, limit 15.0%
@@ -217,9 +217,9 @@ let%expect_test "held-out accuracy domain and known gaps" =
     depthwise 7x7 10x10x32, staged: +1.8%, limit 3.0%
     depthwise 3x3 28x28x48, in RAM: -8.2%, limit 9.5%
     depthwise 3x3 28x28x48, staged: -10.8%, limit 12.0%
-    layer norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +67.7%
-    rms norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +61.4%
-    layer decomposed, bare: outside accuracy gate (data-dependent control flow counted heuristically), error -9.8% |}]
+    layer norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +73.5%
+    rms norm over C 16x64: outside accuracy gate (ordered lane fold priced as scalar extracts), error +66.6%
+    layer decomposed, bare: outside accuracy gate (data-dependent control flow counted heuristically), error -9.5% |}]
 
 (* The band-driven view-call kernels held out of the fit: a pointwise chain, a
    single-stage 3x3 window and a window-then-pointwise chain (the other order
@@ -297,8 +297,8 @@ let%expect_test "held-out view-call accuracy" =
     view_limits;
   [%expect
     {|
-      view chain pointwise then 3x3, 16 rows, block 2, proven: -6.2%, limit 10.0%
+      view chain pointwise then 3x3, 16 rows, block 2, proven: -6.1%, limit 10.0%
       view chain pointwise then 3x3, 32 rows, block 4, proven: -6.1%, limit 10.0%
-      view chain 3x3 then pointwise, 16 rows, block 2: -8.7%, limit 10.0%
+      view chain 3x3 then pointwise, 16 rows, block 2: -8.6%, limit 10.0%
       view pointwise 3 stages, 20 rows, block 2, wide: -6.2%, limit 10.0%
       view window 1 stage, 3x3, 18 rows, block 2, wide: -4.2%, limit 10.0% |}]

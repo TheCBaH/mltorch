@@ -548,7 +548,7 @@ let%expect_test "direct4: authored Regions materialize once per key" =
     {|
     rms keys=2 locals=4 emitters=6 loads=24 reductions=6
     layer keys=2 locals=8 emitters=6 loads=36 reductions=12
-    softmax keys=2 locals=4 emitters=6 loads=18 reductions=12 |}]
+    softmax keys=2 locals=10 emitters=6 loads=12 reductions=12 |}]
 
 let%expect_test "symbolic4: authored Regions carry into the Kernel unchanged" =
   let shape = s4 ~n:1 ~h:1 ~w:2 ~c:3 in

@@ -169,3 +169,44 @@ let%expect_test "the activation axis is the Loop planner's" =
     (List.for_all (fun r -> r = (true, true, true)) rows)
     (List.length rows);
   [%expect {| same names, identities and admission: true (18 rows) |}]
+
+(* The C emitter applies a binary32 sequence lane by lane, so it plans with
+   [lanewise_sequences]: softmax's fill loop (each element's exp into a scratch
+   row, whose binary32 cells are strided) stays scalar there and vectorizes on
+   a target with the sequence native; a sigmoid's loop, with more lanewise
+   arithmetic around the exp, vectorizes on both. *)
+let%expect_test "a lane-by-lane sequence prices the C emitter's exp" =
+  let open Ssa_target in
+  let fill =
+    [
+      (Op.Contiguous_load, 1L);
+      (Op.Sub, 1L);
+      (Op.Transcendental_sequence, 1L);
+      (Op.Strided_store, 1L);
+    ]
+  and sigmoid =
+    [
+      (Op.Contiguous_load, 1L);
+      (Op.Neg_abs, 1L);
+      (Op.Transcendental_sequence, 1L);
+      (Op.Add, 1L);
+      (Op.Div, 1L);
+      (Op.Contiguous_store, 1L);
+    ]
+  in
+  List.iter
+    (fun t ->
+      let t = f32 t in
+      Fmt.pr "%-22s exp %5.1f fill %b sigmoid %b@."
+        (t.name
+        ^
+        if t.support Op.Transcendental_sequence = Expanded then " lanewise"
+        else "")
+        (t.cost Op.Transcendental_sequence)
+        (profitable t fill) (profitable t sigmoid))
+    [ neon128; lanewise_sequences neon128; wasm128 ];
+  [%expect
+    {|
+    neon128+f32            exp  32.0 fill true sigmoid true
+    neon128+f32 lanewise   exp 160.0 fill false sigmoid true
+    wasm128+f32            exp  32.0 fill true sigmoid true |}]
