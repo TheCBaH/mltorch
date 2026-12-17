@@ -2389,7 +2389,7 @@ webapp.runtest:
 	node --check web/app/renderer.js
 	node --check web/app/source_store.js
 	node --test web/test/renderer-unit.test.mjs web/test/webapp-unit.test.mjs \
-	  web/test/presentation-unit.test.mjs web/test/inspector-unit.test.mjs web/test/code-pane-unit.test.mjs
+	  web/test/presentation-unit.test.mjs web/test/inspector-unit.test.mjs web/test/code-pane-unit.test.mjs web/test/edge-diff-unit.test.mjs
 
 # The jsoo bridge itself, driven the way the page drives it. Separate from
 # webapp.runtest because it reads the dune output, which that target

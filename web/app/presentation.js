@@ -453,6 +453,131 @@ export function modeOf(presentation, lowerState, index = null) {
   return 'graph';
 }
 
+/* ------------------------------------------------------- transformations */
+
+/* The stage views in PIPELINE order -- the order the export builds them in
+ * (`ALL_STAGES`) -- rather than the order a session happens to declare them in,
+ * which is alphabetical by view id (`v/canonical, v/initial, v/source, ...`) and
+ * reads as a shuffle. The order is deliberately not alphabetical: it carries
+ * meaning (each stage is produced from the one before it), so it has one source,
+ * `ALL_STAGES`. A view whose stage is not in that list keeps its declared place
+ * after the known ones. */
+export function pipelineViews(views) {
+  const rank = (view) => {
+    const at = ALL_STAGES.indexOf(String(view?.kind ?? '').slice(STAGE_KIND.length));
+    return at < 0 ? ALL_STAGES.length : at;
+  };
+  return views.map((view, order) => ({ view, order }))
+    .sort((a, b) => rank(a.view) - rank(b.view) || a.order - b.order)
+    .map(({ view }) => view);
+}
+
+/* The flow's transitions as a picker lists them: `before -> after`, from the
+ * states the flow declares, with `comparison` set only when the transition names
+ * a comparison the session resolves. An unpaired transition stays listed -- its
+ * absence of a comparison is something to read, not something to hide. */
+export function transitionChoices(index) {
+  const states = new Map((Array.isArray(index?.flow?.states) ? index.flow.states : []).map((s) => [s.id, s]));
+  return (Array.isArray(index?.flow?.transitions) ? index.flow.transitions : []).map((t) => {
+    const name = (id) => states.get(id)?.label ?? id;
+    const comparison = typeof t.comparison === 'string' && index.comparisonById.has(t.comparison) ? t.comparison : null;
+    return { id: t.id, label: `${name(t.before)} \u2192 ${name(t.after)}`, comparison };
+  });
+}
+
+/* ------------------------------------------------------------- edge diff */
+
+/* What a changed input is, as the two sides were OBSERVED. Alphabetical. A tag
+ * says what differs between the two graphs; it never says which pass caused it,
+ * because the session carries no per-pass evidence for a node (that would need
+ * the exporter to say so). */
+export const CHANGE_TAGS = Object.freeze([
+  'became_constant', 'input_added', 'input_removed', 'no_longer_constant', 'producer_changed', 'same',
+]);
+
+const isConstantId = (id) => typeof id === 'string' && id.startsWith('const:');
+
+/* The nodes of the other pane that correspond to `nodeId` on `side`, and how the
+ * comparison says so: `mapping` -- every correspondence component containing it,
+ * kept as a list because a component may hold several nodes on a side;
+ * `same_id` -- no component names it, the comparison declares that equal ids
+ * correspond (`matchNodeIdFallback`) and the other graph has the id; `none`. */
+function counterpartsOf(index, comparison, side, nodeId) {
+  const other = side === 'left' ? 'right' : 'left';
+  const entries = Array.isArray(comparison?.sync?.entries) ? comparison.sync.entries : [];
+  const ids = [];
+  for (const entry of entries) {
+    if (Array.isArray(entry?.[side]) && entry[side].includes(nodeId)) {
+      for (const id of Array.isArray(entry?.[other]) ? entry[other] : []) if (!ids.includes(id)) ids.push(id);
+    }
+  }
+  if (ids.length > 0) return { kind: 'mapping', ids };
+  if (comparison?.sync?.matchNodeIdFallback === true && index.graph(comparison[other].graph).byId.has(nodeId)) {
+    return { kind: 'same_id', ids: [nodeId] };
+  }
+  return { kind: 'none', ids: [] };
+}
+
+/**
+ * How the inputs of `nodeId` (on `side` of `comparison`) differ from those of
+ * its counterparts, from the retained session alone -- no request.
+ *
+ * Inputs are paired by POSITION in each node's incoming edge list, never by
+ * tensor id: a tensor id is renumbered between graphs (the Linear weight is
+ * `t728` on both Initial and Canonical but its input is `t727` on one and `t725`
+ * on the other), so an id is not a stable key, while an operator's input order
+ * is. A producer is `{ id, label, tensor, constant }`, `tensor` being the input
+ * id on that node. `left`/`right` always name the comparison's own panes,
+ * whichever side was selected. `same` needs the two producers to correspond by
+ * the comparison's own rule, not merely to look alike.
+ *
+ * `counterparts` holds one entry per counterpart (a one-to-many component gives
+ * several), each paired on its own; nothing is merged across them.
+ */
+export function edgeDiff(index, comparison, side, nodeId) {
+  const other = side === 'left' ? 'right' : 'left';
+  const graphs = { left: index.graph(comparison.left.graph), right: index.graph(comparison.right.graph) };
+  const node = graphs[side].byId.get(nodeId) ?? null;
+  const found = counterpartsOf(index, comparison, side, nodeId);
+  const producer = (graph, edge) => {
+    if (!edge) return null;
+    const p = graph.byId.get(edge.sourceNodeId);
+    return { id: edge.sourceNodeId, label: p?.label ?? edge.sourceNodeId, tensor: edge.targetNodeInputId ?? '', constant: isConstantId(edge.sourceNodeId) };
+  };
+  const edgesOf = (n) => (Array.isArray(n?.incomingEdges) ? n.incomingEdges : []);
+  const corresponds = (leftId, rightId) => counterpartsOf(index, comparison, 'left', leftId).ids.includes(rightId);
+  const classify = (left, right) => {
+    if (!left) return 'input_added';
+    if (!right) return 'input_removed';
+    if (right.constant && !left.constant) return 'became_constant';
+    if (left.constant && !right.constant) return 'no_longer_constant';
+    return corresponds(left.id, right.id) ? 'same' : 'producer_changed';
+  };
+  const counterparts = found.ids.map((id) => {
+    const there = graphs[other].byId.get(id) ?? null;
+    const pair = side === 'left' ? [node, there] : [there, node];
+    const [leftEdges, rightEdges] = [edgesOf(pair[0]), edgesOf(pair[1])];
+    const rows = Array.from({ length: Math.max(leftEdges.length, rightEdges.length) }, (_, position) => {
+      const left = producer(graphs.left, leftEdges[position]);
+      const right = producer(graphs.right, rightEdges[position]);
+      return { position, left, right, change: classify(left, right) };
+    });
+    return { id, label: there?.label ?? id, found: there !== null, rows, changed: rows.filter((r) => r.change !== 'same').length };
+  });
+  return { side, nodeId, label: node?.label ?? nodeId, found: node !== null, correspondence: found.kind, counterparts };
+}
+
+/* The comparisons that involve a graph, for a node's "Compare with ..." offers:
+ * `{ id, label, other }` where `other` is the graph on the opposite pane. */
+export function comparisonsOf(index, graphId) {
+  return index.comparisons.flatMap((c) => (c.left.graph === graphId ? [{ id: c.id, label: c.label, other: c.right.graph }]
+    : c.right.graph === graphId ? [{ id: c.id, label: c.label, other: c.left.graph }] : []));
+}
+
+/* Which pane of `comparison` a graph is on, or null; the left one when both are. */
+export const sideOfGraph = (comparison, graphId) =>
+  (comparison?.left?.graph === graphId ? 'left' : comparison?.right?.graph === graphId ? 'right' : null);
+
 /** True when two descriptors name the same thing; used to skip no-op changes. */
 export const samePresentation = (a, b) =>
   a?.kind === b?.kind
