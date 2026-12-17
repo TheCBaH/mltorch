@@ -11,7 +11,7 @@
 
 import {
   BACKBONE_STAGES, OPTIONAL_STAGES, EFFORTS, RANK_BUCKETS,
-  capabilityWording, modelMatchesStages, stageSupport,
+  capabilityWording, modelMatchesStages, pipelineViews, stageSupport, transitionChoices,
 } from './presentation.js';
 
 const STAGE_NAMES = {
@@ -138,10 +138,12 @@ export function renderEffectiveOptions(node, options) {
 
 /* ---------------------------------------------------------- presentation */
 
-/** Exactly the session's stage views, in the order it declared them. */
+/** Exactly the session's stage views, in pipeline order (see `pipelineViews`:
+ * the order is the export's own, not alphabetical and not the declaration
+ * order). */
 export function renderViewSelector(select, index, currentViewId) {
   clear(select);
-  for (const view of index.views) {
+  for (const view of pipelineViews(index.views)) {
     const option = new Option(view.label, view.id);
     option.selected = view.id === currentViewId;
     select.add(option);
@@ -187,6 +189,30 @@ export function renderPaneLabels(node, index, comparison) {
   node.append(el('span', `Right: ${heading(comparison.right)}`, 'pane-label'));
 }
 
+/* The Transformations half of the mode bar: the transition picker (it replaces
+ * the stage picker there), and the named way back. `choices` is
+ * `transitionChoices(index)`; `comparisonId` the comparison on screen or null;
+ * `back` is the destination's name ("Canonical Native") or null when there is no
+ * single view to return to. */
+export function renderTransformationBar(parts, { choices, comparisonId, transformations, back }, onTransition) {
+  parts.viewWrap.hidden = transformations;
+  parts.transitionWrap.hidden = !transformations || choices.length === 0;
+  const select = parts.transition;
+  clear(select);
+  const none = new Option('All transformations (export pipeline)', '');
+  select.add(none);
+  for (const choice of choices) {
+    const text = choice.comparison === null ? `${choice.label} (no comparison)` : choice.label;
+    const option = new Option(text, choice.id);
+    option.selected = comparisonId !== null && choice.comparison === comparisonId;
+    select.add(option);
+  }
+  if (comparisonId === null) select.value = '';
+  select.onchange = () => onTransition(choices.find((c) => c.id === select.value) ?? null);
+  parts.back.hidden = !transformations;
+  parts.back.textContent = back ? `Back to ${back}` : 'Back to graph';
+}
+
 /* The one-line name of what the graph shows, kept in a row of its own so the
  * heading is always present and never changes the height of the page. */
 export function renderViewLabel(node, index, view) {
@@ -209,9 +235,15 @@ export function renderComparisonSummary(node, comparison) {
   clear(node);
   if (!comparison) { node.hidden = true; return; }
   node.hidden = false;
+  /* A disclosure, closed by default: the inspector says what changed around the
+   * selected node, and this is only the answer to "how does it know which node
+   * is which", for a reader who asks. */
+  const disclosure = el('details', null, 'pairing');
+  disclosure.append(el('summary', 'How nodes are paired'));
+  node.append(disclosure);
   const sync = comparison.sync ?? {};
   const count = Array.isArray(sync.entries) ? sync.entries.length : 0;
-  const say = (line) => node.append(el('p', line, 'note'));
+  const say = (line) => disclosure.append(el('p', line, 'note'));
 
   if (count > 0) {
     say(`Navigation uses the ${count} exported correspondence components. `
@@ -254,7 +286,7 @@ export function renderFlowControl(button, note, index, active) {
   const has = !!index.flowView;
   button.hidden = !has;
   button.disabled = !has;
-  button.textContent = active ? 'Close export flow' : 'Export flow';
+  button.textContent = 'Export pipeline';
   button.setAttribute('aria-pressed', String(!!active));
   note.hidden = !(has && active);
   note.textContent = has && active ? FLOW_NOTE : '';
@@ -272,6 +304,9 @@ export function renderFlowLegend(container, index, active) {
   list.append(el('dd', 'each opens the stage view the export declares for it'));
   list.append(el('dt', `Transformations (${index.transitionById.size})`));
   list.append(el('dd', 'each opens its exported comparison, when one exists'));
+  const paired = transitionChoices(index).filter((t) => t.comparison !== null).length;
+  list.append(el('dt', `Highlighted (${paired})`));
+  list.append(el('dd', 'transformations that carry an exported comparison; the others have none'));
   container.append(list);
 }
 

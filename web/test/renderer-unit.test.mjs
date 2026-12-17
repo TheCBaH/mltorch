@@ -1493,3 +1493,121 @@ test('the embedded info panel is hidden by default and shown on request', async 
   const flow = await installed({ flow: 'v/flow' }, 'g/flow');
   assert.equal(flow.element(flow.last()).config.hideInfoPanel, true);
 });
+
+/* ================================================ comparison selection routing
+
+   Measured on the real element (design record, "Comparison selection"): `paneId`
+   is an opaque string, so a pane is told by the graph and collection an event
+   names; a programmatic select in the left pane reports its clear but never its
+   target; and sync navigation reports the other pane's counterpart as an
+   ordinary event seconds later. What the renderer routes is therefore every
+   non-empty event, with its pane and whether it matched a setup target. */
+
+const compareWith = (options = {}) => {
+  const panes = [];
+  const h = flowHarness({ onPaneSelect: (event) => panes.push(event), ...options });
+  return { ...h, panes };
+};
+const pairText = () => compared({
+  collections: [
+    { label: 'cL', graphs: [{ id: 'gL', nodes: [{ id: 'l0' }, { id: 'l1' }] }] },
+    { label: 'cR', graphs: [{ id: 'gR', nodes: [{ id: 'r0' }, { id: 'r1' }] }] },
+  ],
+});
+
+async function currentComparison(h, selection = { comparison: 'c/x' }, { leftFirst = true } = {}) {
+  const promise = h.renderer.install(pairText(), selection);
+  const element = h.element(h.last());
+  element.emitProcessed(leftFirst ? 'gL' : 'gOther', 0);
+  if (!leftFirst) element.emitProcessed('gL', 0);
+  element.emitProcessed('gR', 1);
+  const handle = await promise;
+  assert.equal(h.renderer.finalize(handle).ok, true);
+  return { element, handle };
+}
+
+test('a comparison opens with the node asked for on each pane, and reports both as shown', async () => {
+  const h = compareWith();
+  const { element, handle } = await currentComparison(h, { comparison: 'c/x', focus: { left: 'l1', right: 'r1' } });
+  assert.deepEqual(element.selections.map((s) => [s.nodeId, s.paneIndex]), [['r1', 1], ['l1', 0]]);
+  assert.deepEqual(handle.focus, {
+    requested: { left: 'l1', right: 'r1' },
+    shown: {
+      left: { nodeId: 'l1', graphId: 'gL', collectionLabel: 'cL' },
+      right: { nodeId: 'r1', graphId: 'gR', collectionLabel: 'cR' },
+    },
+  });
+});
+
+test('a focus the graph lacks is requested but not shown, and falls back to the first node', async () => {
+  const h = compareWith();
+  const { element, handle } = await currentComparison(h, { comparison: 'c/x', focus: { left: 'gone', right: 'r1' } });
+  assert.equal(handle.focus.shown.left, null);
+  assert.equal(handle.focus.requested.left, 'gone');
+  assert.deepEqual(element.selections.map((s) => [s.nodeId, s.paneIndex]), [['r1', 1]]);
+});
+
+test('a comparison reports every non-empty selection with its pane, and never a clear', async () => {
+  const h = compareWith();
+  const { element } = await currentComparison(h);
+  element.emitSelected({ nodeId: '', graphId: 'gL', collectionLabel: 'cL', paneId: 'abc' });
+  element.emitSelected({ nodeId: 'l1', graphId: 'gL', collectionLabel: 'cL', paneId: 'abc' });
+  element.emitSelected({ nodeId: 'r1', graphId: 'gR', collectionLabel: 'cR', paneId: 'def' });
+  element.emitSelected({ nodeId: 'x', graphId: 'gElsewhere', collectionLabel: 'cL' });
+  element.emitSelected(undefined);
+  assert.deepEqual(h.panes.map((p) => [p.pane, p.nodeId, p.setup]), [['left', 'l1', false], ['right', 'r1', false]]);
+});
+
+test('the setup targets are flagged once, by identity, and the clear never satisfies one', async () => {
+  const h = compareWith();
+  const { element } = await currentComparison(h);
+  // The right pane's setup target is r0; the left's is armed only when it is selected.
+  element.emitSetupSelection('r0', 'gR', 'cR');
+  element.emitSetupSelection('r0', 'gR', 'cR');
+  assert.deepEqual(h.panes.map((p) => [p.pane, p.nodeId, p.setup]), [['right', 'r0', true], ['right', 'r0', false]]);
+});
+
+test('a pane-0 default other than the left graph is corrected and its target flagged as setup', async () => {
+  const h = compareWith();
+  const { element } = await currentComparison(h, { comparison: 'c/x' }, { leftFirst: false });
+  assert.deepEqual(element.selections.map((s) => [s.nodeId, s.paneIndex]), [['l0', 0], ['r0', 1]]);
+  element.emitSetupSelection('l0', 'gL', 'cL');
+  assert.deepEqual(h.panes.map((p) => [p.pane, p.nodeId, p.setup]), [['left', 'l0', true]]);
+});
+
+test('revealInPane selects in the named pane and is never read as a setup target', async () => {
+  const h = compareWith();
+  const { element } = await currentComparison(h);
+  assert.equal(h.renderer.revealInPane('right', 'r1'), true);
+  assert.deepEqual(element.selections.at(-1), { nodeId: 'r1', graphId: 'gR', label: 'cR', paneIndex: 1 });
+  element.emitSetupSelection('r1', 'gR', 'cR');
+  assert.deepEqual(h.panes.map((p) => p.setup), [false]);
+  assert.equal(h.renderer.revealInPane('left', ''), false);
+});
+
+test('a replaced comparison routes nothing', async () => {
+  const h = compareWith();
+  const { element } = await currentComparison(h);
+  await currentComparison(h);
+  element.emitSelected({ nodeId: 'l1', graphId: 'gL', collectionLabel: 'cL' });
+  assert.deepEqual(h.panes, []);
+});
+
+test('a comparison hides the visualizer info panel unless asked, and a flow carries the paired-transition rule', async () => {
+  const hidden = compareWith();
+  await currentComparison(hidden);
+  assert.equal(hidden.element(hidden.last()).config.hideInfoPanel, true);
+  const shown = compareWith();
+  shown.renderer.showInfoPanel = true;
+  await currentComparison(shown);
+  assert.equal('hideInfoPanel' in shown.element(shown.last()).config, false);
+
+  const flow = flowHarness();
+  await currentFlow(flow);
+  const [rule] = flow.element(flow.last()).config.nodeStylerRules;
+  assert.deepEqual(rule.queries, [{ type: 'regex', queryRegex: '^comparison[:=]', matchTypes: ['list'] }]);
+  // The query is anchored on the attribute NAME, as the element tests `name:value`.
+  const re = new RegExp(rule.queries[0].queryRegex);
+  assert.ok(re.test('comparison:c/canonical') && re.test('comparison=c/canonical'));
+  assert.ok(!re.test('kind:comparison') && !re.test('comparison_note:x'));
+});

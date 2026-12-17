@@ -9,9 +9,9 @@
 <details id="more-menu" class="menu"><summary>More</summary><div class="menu-items"><button id="reload" type="button">Reload</button><button id="copy-link" type="button">Copy link</button><button id="clear-local" type="button">Clear local file</button><p class="note">Local files are processed on this device and are never uploaded.</p></div></details>
 </header>
 <nav class="mode-bar" aria-label="Workspace mode"><div class="mode-switch" role="group" aria-label="Mode"><button id="mode-graph" type="button">Graph</button><button id="mode-transformations" type="button">Transformations</button><button id="mode-lowering" type="button">Lowering</button></div>
-<label>View <select id="view"></select></label><label>Comparison <select id="comparison"></select></label>
+<label id="view-wrap">View <select id="view"></select></label><label id="transition-wrap" hidden>Transition <select id="transition"></select></label><label>Comparison <select id="comparison"></select></label>
 <details id="view-options" class="menu"><summary>View options</summary><div class="menu-items"><label>Constants <select id="constants"><option value="grouped">Grouped</option><option value="explicit">Explicit</option></select></label><label class="option"><input type="checkbox" id="info-panel"><span>Visualizer info panel</span></label></div></details>
-<button id="flow-open" type="button" hidden>Export flow</button></nav>
+<button id="flow-open" type="button" hidden>Export pipeline</button><button id="transform-back" type="button" hidden>Back to graph</button></nav>
 <div class="workspace" id="workspace">
 <div class="canvas-col">
 <div id="label-row" class="label-row"><span id="view-label"></span><p class="note" id="flow-note" hidden></p><div id="pane-labels" class="pane-labels" hidden></div><div id="colour-by" class="colour-by" hidden></div><button id="legend-toggle" type="button" aria-expanded="false" hidden>Legend</button><button id="flow-legend-toggle" type="button" aria-expanded="false" hidden>Legend</button></div>
@@ -19,7 +19,8 @@
 </div>
 <aside id="inspector" aria-label="Selection">
 <div id="inspector-header" class="inspector-section" hidden></div>
-<div id="selection-bar" class="selection-bar"><span id="selection-placeholder" class="note">Select a node to see what you can do with it</span><div id="flow-selection" hidden></div><div id="lowering-action" hidden></div><div id="computation-action" hidden></div></div>
+<div id="selection-bar" class="selection-bar"><span id="selection-placeholder" class="note">Select a node to see what you can do with it</span><div id="flow-selection" hidden></div><div id="lowering-action" hidden></div><div id="compare-action" hidden></div><div id="computation-action" hidden></div></div>
+<div id="comparison-inspector" class="inspector-section" hidden></div>
 <div id="inspector-inputs" class="inspector-section" hidden></div>
 <div id="inspector-outputs" class="inspector-section" hidden></div>
 <div id="node-info" class="panel" hidden></div>

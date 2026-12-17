@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildIndex } from '../app/presentation.js';
-import { codeContext, eligibleLowering, inspectorModel, MAX_LINKS } from '../app/inspector.js';
+import { changeSentence, codeContext, comparisonInspectorModel, eligibleLowering, inspectorModel, MAX_LINKS } from '../app/inspector.js';
 
 const edge = (source, output, input) => ({ sourceNodeId: source, sourceNodeOutputId: output, targetNodeInputId: input });
 const slot = (id, dtype, shape) => ({ id, attrs: [{ key: 'dtype', value: dtype }, { key: 'shape', value: shape }] });
@@ -203,4 +203,62 @@ test('a destination reached from a Kernel value agrees with that value\'s select
   // Selecting the operator itself no longer needs the origin to explain anything,
   // but the page still catches the code up (the origin is dropped when it follows).
   assert.equal(codeContext({ index: kernelIndex, lowerState, selection: sel('n414') }).note, null);
+});
+
+/* ------------------------------------------------- the comparison inspector */
+
+const pairEdge = (source, input) => ({ sourceNodeId: source, sourceNodeOutputId: '0', targetNodeInputId: input });
+const PAIR = {
+  model: { name: 'pair' },
+  views: [view('v/initial', 'stage:initial_native', 'g/native/000', 'Initial Native'), view('v/canonical', 'stage:canonical', 'g/native/001', 'Canonical Native')],
+  graphCollections: [{ label: 'c', graphs: [
+    { id: 'g/native/000', nodes: [
+      { id: 'n412', label: 'Reshape', incomingEdges: [] }, { id: 'n413', label: 'Permute', incomingEdges: [] },
+      { id: 'const:t157', label: 'constant', incomingEdges: [] },
+      { id: 'n414', label: 'Linear', incomingEdges: [pairEdge('n412', 't727'), pairEdge('n413', 't728'), pairEdge('const:t157', 't157')] },
+    ] },
+    { id: 'g/native/001', nodes: [
+      { id: 'n410', label: 'Adaptive_avg_pool2d', incomingEdges: [] }, { id: 'const:t728', label: 'constant', incomingEdges: [] },
+      { id: 'const:t157', label: 'constant', incomingEdges: [] },
+      { id: 'n414', label: 'Linear', incomingEdges: [pairEdge('n410', 't725'), pairEdge('const:t728', 't728'), pairEdge('const:t157', 't157')] },
+    ] },
+  ] }],
+  comparisons: [{ id: 'c/canonical', label: 'initial -> canonical', left: { collection: 'c', graph: 'g/native/000' },
+    right: { collection: 'c', graph: 'g/native/001' }, sync: { entries: [], matchNodeIdFallback: true } }],
+  capabilities: [],
+};
+const pairIndex = buildIndex(PAIR);
+const pairComparison = pairIndex.comparisonById.get('c/canonical');
+
+test('with nothing selected the comparison inspector says what the panes are', () => {
+  const m = comparisonInspectorModel({ index: pairIndex, comparison: pairComparison, selection: null });
+  assert.deepEqual(m, { kind: 'summary', comparison: 'initial -> canonical', labels: { left: 'Initial Native', right: 'Canonical Native' } });
+  assert.equal(comparisonInspectorModel({ index: pairIndex, comparison: null, selection: null }).kind, 'none');
+});
+
+test('a selected node carries its edge diff, the changed rows and the canonical operator to lower', () => {
+  const m = comparisonInspectorModel({ index: pairIndex, comparison: pairComparison, selection: { nodeId: 'n414', graphId: 'g/native/001' } });
+  assert.equal(m.kind, 'pair');
+  assert.equal(m.side, 'right');
+  assert.equal(m.sideLabel, 'Canonical Native');
+  assert.equal(m.otherLabel, 'Initial Native');
+  assert.deepEqual(m.changes.map((c) => [c.counterpart, c.row.position, c.row.change]), [['n414', 0, 'producer_changed'], ['n414', 1, 'became_constant']]);
+  assert.equal(m.lowering, 'n414');
+  assert.deepEqual(m.changes.map((c) => changeSentence(c.row)), [
+    'now comes from Adaptive_avg_pool2d n410 (was Reshape n412)',
+    'now comes from constant t728 (was Permute n413)',
+  ]);
+});
+
+test('the lowering offered from the Initial pane is the counterpart on the canonical graph', () => {
+  const m = comparisonInspectorModel({ index: pairIndex, comparison: pairComparison, selection: { nodeId: 'n414', graphId: 'g/native/000' } });
+  assert.equal(m.lowering, 'n414');
+  const none = comparisonInspectorModel({ index: pairIndex, comparison: pairComparison, selection: { nodeId: 'n413', graphId: 'g/native/000' } });
+  assert.equal(none.lowering, null);
+});
+
+test('a stage node offers a comparison with the view opposite', () => {
+  const shownCanonical = { graphId: 'g/native/001', label: 'Canonical Native', kind: 'single' };
+  const m = inspectorModel({ index: pairIndex, selection: { nodeId: 'n414', graphId: 'g/native/001' }, nodeInfo: null, shown: shownCanonical });
+  assert.deepEqual(m.compare, [{ id: 'c/canonical', other: 'Initial Native' }]);
 });

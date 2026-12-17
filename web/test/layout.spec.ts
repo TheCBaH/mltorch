@@ -12,6 +12,22 @@ import type { Page } from '@playwright/test';
  * visualizer events were measured to arrive. */
 const INSTRUMENT = () => {
   const w = window as any;
+  /* Messages posted to the APP's worker (not the visualizer's own layout worker),
+   * resolved against the same expression `app.js` uses; see `webapp.spec.ts`. */
+  w.__appWorkerPosts = 0;
+  const tracked = new WeakSet<Worker>();
+  const Native = window.Worker;
+  const app = () => new URL('./worker.js', document.baseURI).href;
+  window.Worker = class extends Native {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url as any, options);
+      if (new URL(url as any, document.baseURI).href === app()) tracked.add(this as any);
+    }
+    postMessage(...args: any[]) {
+      if (tracked.has(this as any)) w.__appWorkerPosts += 1;
+      return (Native.prototype.postMessage as any).apply(this, args);
+    }
+  } as any;
   w.__geometry = [];
   w.__track = false;
   const frame = () => {
@@ -158,9 +174,9 @@ test('opening and leaving the export flow leaves the graph where it was', async 
   await page.goto('/index.html?model=mobilenetv2_050');
   await loaded(page);
   await still(page, () => page.locator('#flow-open').click(),
-    () => expect(page.locator('#flow-open')).toHaveText('Close export flow'), 'flow open');
+    () => expect(page.locator('#flow-open')).toHaveAttribute('aria-pressed', 'true'), 'flow open');
   await still(page, () => page.locator('#flow-open').click(),
-    () => expect(page.locator('#flow-open')).toHaveText('Export flow'), 'flow close');
+    () => expect(page.locator('#flow-open')).toHaveAttribute('aria-pressed', 'false'), 'flow close');
 });
 
 test('a long error does not move the graph', async ({ page }) => {
@@ -256,7 +272,7 @@ test('the next action is in view before it is clicked', async ({ page }) => {
   await page.goto('/index.html?model=mobilenetv2_050');
   await loaded(page);
   await page.locator('#flow-open').click();
-  await expect(page.locator('#flow-open')).toHaveText('Close export flow');
+  await expect(page.locator('#flow-open')).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => {
     const slot = document.querySelector('#visualizer .visualizer-slot--current');
     (slot?.querySelector('model-explorer-visualizer') as any).selectNode('s/native/001', 'g/flow');
@@ -643,4 +659,59 @@ test('Colour by on another view says where to open it', async ({ page }) => {
   await page.locator('#colour-by .colour-metric').selectOption('vector_loops');
   await expect(page.locator('#colour-by .colour-status')).toHaveText('Open Canonical Native to colour by vector_loops', { timeout: 300_000 });
   await expect(page.locator('#colour-by .colour-range')).toHaveText('');
+});
+
+/* Transformations. Linear n414 of mobilenetv2_050: on Initial its weight is read
+ * from a Permute (n413), on Canonical from the constant t728. */
+const appPosts = (page: Page): Promise<number> => page.evaluate(() => (window as any).__appWorkerPosts);
+/* The last ui-state naming two panes, as the node each has selected. */
+const paneSelections = (page: Page): Promise<string[]> => page.evaluate(() => {
+  const states = ((window as any).__selection as any[]).filter((e) => e.name === 'uiState' && e.panes.length === 2);
+  return (states.at(-1)?.panes ?? []).map((p: any) => p.selected);
+});
+
+test('Linear n414 from Initial to Canonical: the weight now comes from constant t728', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await selectAndForget(page, 'n414', 'g/native/001');
+  const offer = page.locator('#compare-action button', { hasText: 'Compare with Initial Native' });
+  await expect(offer).toBeVisible({ timeout: 90_000 });
+  await expect(offer).toBeInViewport();
+  const posts = await appPosts(page);
+  await page.evaluate(() => { (window as any).__selection = []; });
+  await offer.click();
+  await expect(page.locator('#comparison')).toHaveValue('c/canonical', { timeout: 120_000 });
+
+  const inspector = page.locator('#comparison-inspector');
+  await expect(inspector).toContainText('Linear · n414 · Canonical Native');
+  await expect(inspector).toContainText('Input 2 now comes from constant t728 (was Permute n413)');
+  await expect(inspector).toContainText('Input 1 now comes from Adaptive_avg_pool2d n410 (was Reshape n412)');
+  await expect(inspector).toContainText('Input 3 same producer: constant t157');
+  // Observed, never attributed to a pass.
+  await expect(inspector).toContainText('The export does not say which transformation changed an input');
+  // n414 is selected in both panes, with no second click.
+  await expect.poll(() => paneSelections(page), { timeout: 120_000 }).toEqual(['n414', 'n414']);
+  expect(await appPosts(page), 'opening the comparison posted to the app worker').toBe(posts);
+
+  // Stepping lands on a changed row and leaves the inspected node alone.
+  await inspector.locator('.step-changed').click();
+  await expect(inspector.locator('.edge-row--current')).toHaveCount(1);
+  await page.waitForTimeout(5_000);
+  await expect(inspector).toContainText('Linear · n414 · Canonical Native');
+
+  // The transition picker: pairs read before -> after, an unpaired one is said to be.
+  const choices = await page.locator('#transition option').allTextContents();
+  expect(choices).toContain('initial \u2192 canonical');
+  expect(choices.some((c) => c.endsWith('(no comparison)'))).toBe(true);
+  await page.locator('#transition').selectOption({ label: choices.find((c) => c.endsWith('(no comparison)'))! });
+  await expect(page.locator('#notice')).toContainText('No exported comparison is available');
+  await expect(page.locator('#comparison')).toHaveValue('c/canonical');
+
+  // Back to a named destination, with the selection carried; no worker message anywhere.
+  await expect(page.locator('#transform-back')).toHaveText('Back to Canonical Native');
+  await page.locator('#transform-back').click();
+  await expect(page.locator('#comparison')).toHaveValue('', { timeout: 120_000 });
+  await expect(page.locator('#view')).toHaveValue('v/canonical');
+  expect(await appPosts(page), 'switching views and comparisons posted to the app worker').toBe(posts);
 });

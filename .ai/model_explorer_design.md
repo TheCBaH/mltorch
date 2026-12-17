@@ -1913,7 +1913,8 @@ the fact.
 
 The page is a fixed-height workspace, not a scrolling document: `.app` is one viewport tall
 and its rows are the app bar (source, Open file, Build settings, More), the mode bar (mode
-switch, view, comparison, View options, Export flow), the workspace, and a one-line status
+switch, view or - in Transformations - the transition picker, comparison, View options,
+Export pipeline, and the named way back such as "Back to Canonical Native"), the workspace, and a one-line status
 bar. At 1366 x 768 the graph is about 77 % of the first viewport. The workspace is a grid
 `graph | inspector | code pane`; every child is `min-width: 0` so wide content scrolls inside
 its own box and the page never scrolls horizontally. Below 900 px the inspector is a sheet
@@ -2302,6 +2303,89 @@ under [D2], kept the old selection. The fix is in the renderer, not the router:
 Because the setup target after a re-presentation is now the selected node itself, a
 leaked setup event could no longer move a node-following view away from it; following a
 selection is still not a navigation in the sense of select-then-act (§20.4).
+
+### 20.6 Comparison selection, as measured
+
+Probed on `c/canonical` (pane 0 = Initial, pane 1 = Canonical) with the real element,
+the way §20.3 was:
+
+| Observation | Result |
+| --- | --- |
+| `paneId` on `selectedNodeChanged` | an opaque string (`3cfyus`), not an index; the event's `graphId`/`collectionLabel` name the pane's graph, which tells the pane unless both panes show one graph |
+| events per `selectNode(.., pane)` | a clear (`nodeId: ""`), then the target, as for one pane |
+| pane-1 setup target | emitted |
+| pane-0 target of a programmatic select | **not** emitted: the clear arrives and `uiStateChanged` shows the node selected |
+| sync navigation | selecting in one pane reports a second event for the **other** pane, its counterpart (mapped, or the same id with `matchNodeIdFallback`), with no clear, 3-5 s later |
+
+So no identity suppression can be exact for a comparison: a pane-0 setup expectation is
+never consumed by its own event, and the other pane's echo is an ordinary event. The
+comparison router (`Renderer.#onPaneSelected`) therefore delivers every non-empty event for
+a pane of the comparison on screen with `{ pane, nodeId, graphId, collectionLabel,
+setup }`; `pane` is by graph and collection (null if both panes name one graph), `setup`
+marks the one event that matched a per-pane setup target (armed per pane, consumed once, by
+identity, never by the clear). A clear is never a selection here: every programmatic select
+reports one first and the left pane never reports its target, so reading it as "nothing
+selected" would erase a selection that is still there. The router exists only while its
+entry is current, as for one pane. A real click in pane 0 was not measured (WebGL).
+
+The page decides what an echo is: an event on the other side naming a counterpart of the
+selection it already holds is not the user choosing something else. Nodes the page itself
+asked a pane to select (a jump, a step) and their counterparts are ignored for 15 s, a
+window that ends so a later choice of the same node is the user's. Nothing the router
+delivers navigates; the cost of a mistake is a stale inspector.
+
+**Per-pane focus.** `install` takes `focus: { left, right }` for a comparison, the setup
+target of each pane in place of its first node. The default graph is the left one, so the
+left pane would otherwise never be selected by the shell; a focused left node is selected
+after the right pane has processed (not left to arrive as the echo of the right one). The
+page asks for the selected node on its own pane and its first counterpart on the other, so
+**Compare with Initial Native** from Canonical `n414` opens with `n414` selected on both
+sides; leaving the comparison carries the selection to the graph it names.
+
+**Flow nodes are marked, not just selectable.** A flow descriptor carries one
+`nodeStylerRules` entry, a regex query over attributes (`matchTypes: ['list']`, tested
+against `name:value` and `name=value`) anchored as `^comparison[:=]`, which matches the
+`comparison` attribute the exporter writes on a transition only when it has one (§20.1).
+Unpaired transitions are untouched, so nothing is claimed for them; the flow legend counts
+the highlighted ones. The rule object is built per element, because the visualizer keeps
+and edits what it is given.
+
+### 20.7 The transformations inspector
+
+**What changed around one node is computed in the browser, from the retained session.**
+`edgeDiff(index, comparison, side, nodeId)` in `presentation.js` needs no request: an
+incoming edge already carries the producer id and the input tensor id on the consuming
+node, and the producers' labels are in the session.
+
+- *Counterparts.* The correspondence components that contain the node (a one-to-many
+  component gives several counterparts, each paired on its own, never merged); otherwise,
+  when `matchNodeIdFallback` is set and the other graph has the id, that same id; otherwise
+  "no correspondence supplied", which the inspector says rather than inventing one.
+- *Pairing is by input position,* never by tensor id. Tensor ids are renumbered between
+  graphs: the Linear `n414` weight is `t728` on Initial and on Canonical, but its input is
+  `t727` on one and `t725` on the other. Position in the incoming-edge list is stable. The
+  unit test pairs by tensor id and goes red on the n414 and the one-to-many fixtures.
+- *Tags are a closed, alphabetical set* (`CHANGE_TAGS`): `became_constant`, `input_added`,
+  `input_removed`, `no_longer_constant`, `producer_changed`, `same`. `same` needs the two
+  producers to correspond by the comparison's own rule, not merely to carry equal text.
+  Fixtures cut from real sessions: Linear `n414` on Initial vs Canonical (input
+  `n412 -> n410`, weight `n413 (Permute)` becoming constant `t728`, bias the same), and
+  nf_regnet_b0's `c/import` component `root#63 -> n109, n110` (mobilenetv2_050's 152 entries
+  are all one-to-one, so it has no one-to-many case).
+- ***Observed, not attributed.*** The wording says what the two exported graphs show and
+  that the export does not say which transformation changed an input. A tag names a
+  difference between two graphs; no pass is ever named as its cause, because the session
+  carries no per-pass evidence for a node. Naming one would need the exporter to supply it.
+
+The shared inspector sits in the inspector column (the visualizer's own info panel is hidden
+for a comparison, reclaiming two panels' width) with jump buttons that select a producer in
+its pane (`Renderer.revealInPane`), **Step to next changed input**, and **Open canonical
+lowering**. The mode bar's transition picker lists the flow's transitions as `before ->
+after`, with "(no comparison)" where unpaired; choosing an unpaired one says so and
+navigates nowhere. The stage menu follows pipeline order (`ALL_STAGES`), which carries
+meaning and is therefore not alphabetical. Switching between existing views and
+comparisons posts no worker message (`layout.spec` counts them). "How nodes are paired" is
+a closed disclosure holding the correspondence summary.
 
 ## 21. Constant-namespace grouping — `Me_group_constants`
 
