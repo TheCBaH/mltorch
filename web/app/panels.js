@@ -395,3 +395,44 @@ export function renderLegend(container, index) {
   container.append(el('p',
     'A node shows the weakest outcome over its outputs, with the exporter’s own label.', 'note'));
 }
+
+/* "Colour by" in the canvas toolbar. Built once and then updated in place, so a
+ * progress tick changes a status span and never rebuilds the select (and the
+ * focus on it). `model` is { visible, metrics, metric, state, text, range } where
+ * `range` is { min, max, missing } once an answer is installed on the view on
+ * screen, else null; the sentence about a view that is not the dialect's is the
+ * caller's `text`. */
+export function renderColourBy(root, model, onMetric) {
+  root.hidden = !model.visible;
+  let select = root.querySelector('select');
+  if (!select) {
+    const label = document.createElement('label');
+    label.append('Colour by ');
+    select = document.createElement('select');
+    select.className = 'colour-metric';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = 'none';
+    select.append(none);
+    for (const metric of model.metrics) {
+      const option = document.createElement('option');
+      option.value = metric;
+      option.textContent = metric;
+      select.append(option);
+    }
+    select.addEventListener('change', () => onMetric(select.value === '' ? null : select.value));
+    label.append(select);
+    const status = document.createElement('span');
+    status.className = 'colour-status';
+    status.setAttribute('role', 'status');
+    const range = document.createElement('span');
+    range.className = 'colour-range note';
+    root.append(label, status, range);
+  }
+  select.value = model.metric ?? '';
+  const status = root.querySelector('.colour-status');
+  status.textContent = model.text;
+  status.className = `colour-status colour-${model.state}`;
+  root.querySelector('.colour-range').textContent = model.range
+    ? `${model.range.min}–${model.range.max}${model.range.missing > 0 ? ` · ${model.range.missing} without a value` : ''}` : '';
+}

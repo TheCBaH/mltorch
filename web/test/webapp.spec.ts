@@ -1005,16 +1005,16 @@ test('the lowering pane: select, open, switch family, compare, reload, history',
   const js = await paneText(page).textContent();
 
   // The tabs are the bridge's vocabulary.
-  await page.locator('#code-pane .code-tab', { hasText: /^c$/ }).click();
+  await page.locator('#code-pane .code-tab[data-family="c"]').click();
   await expect(paneText(page)).toContainText('static int kernel(', { timeout: 120_000 });
   expect(param(page, 'lower')).toBe('c');
   expect(await paneText(page).textContent()).not.toBe(js);
 
   // Compare loop vs ssa: a second column and a diff.
-  await page.locator('#code-pane .code-tab', { hasText: /^loop$/ }).click();
+  await page.locator('#code-pane .code-tab[data-family="loop"]').click();
   await expect(paneText(page)).toBeVisible({ timeout: 120_000 });
   await page.locator('#code-pane .code-compare').click();
-  await page.locator('#code-pane .code-column[data-side="right"] .code-tab', { hasText: /^ssa$/ }).click();
+  await page.locator('#code-pane .code-column[data-side="right"] .code-tab[data-family="ssa"]').click();
   await expect(paneText(page, 'right')).toBeVisible({ timeout: 120_000 });
   await expect(page.locator('#code-pane .code-diff-text')).toBeVisible();
   await expect(page.locator('#code-pane .code-diff-text .diff-add').first()).toBeVisible();
@@ -1028,19 +1028,20 @@ test('the lowering pane: select, open, switch family, compare, reload, history',
   await expect(page.locator('#code-pane .code-diff-text')).toBeVisible();
   expect(param(page, 'lowercmp')).toBe('ssa');
 
-  // History: the comparison opened on the next family (machine_ir), so
+  // History: the comparison opened on loop's partner (raw), so
   // choosing ssa was its own entry; back returns to that, back again leaves
   // the comparison, back again is the c tab, forward returns.
   await page.goBack();
-  await expect(page.locator('#code-pane .code-column[data-side="right"] .code-tab[aria-selected="true"]')).toHaveText('machine_ir', { timeout: 60_000 });
+  await expect(page.locator('#code-pane .code-column[data-side="right"] .code-tab[aria-selected="true"]')).toHaveAttribute('data-family', 'loop', { timeout: 60_000 });
+  expect(param(page, 'lowercmp')).toBe('loop:raw');
   await page.goBack();
   await expect(page.locator('#code-pane .code-column[data-side="right"]')).toHaveCount(0, { timeout: 60_000 });
   expect(param(page, 'lowercmp')).toBeNull();
   await page.goBack();
-  await expect(page.locator('#code-pane .code-tab[aria-selected="true"]')).toHaveText('c', { timeout: 60_000 });
+  await expect(page.locator('#code-pane .code-tab[aria-selected="true"]')).toHaveAttribute('data-family', 'c', { timeout: 60_000 });
   await expect(paneText(page)).toContainText('static int kernel(', { timeout: 60_000 });
   await page.goForward();
-  await expect(page.locator('#code-pane .code-tab[aria-selected="true"]').first()).toHaveText('loop', { timeout: 60_000 });
+  await expect(page.locator('#code-pane .code-tab[aria-selected="true"]').first()).toHaveAttribute('data-family', 'loop', { timeout: 60_000 });
   await expect(page.locator('#error')).toBeHidden();
 });
 
@@ -1049,10 +1050,10 @@ test('the lowering pane: machine_ir, asm and coral tabs, refusals as text', asyn
   await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical&node=n0&lower=js');
   await expect(paneText(page)).toBeVisible({ timeout: 180_000 });
   const tabs = page.locator('#code-pane .code-column[data-side="left"] .code-tab');
-  for (const name of ['asm', 'coral', 'machine_ir']) await expect(tabs.filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(1);
+  for (const name of ['asm', 'coral', 'machine_ir']) await expect(tabs.and(page.locator(`[data-family="${name}"]`))).toHaveCount(1);
   const variant = page.locator('#code-pane .code-column[data-side="left"] .code-variant');
 
-  await tabs.filter({ hasText: /^machine_ir$/ }).click();
+  await tabs.and(page.locator('[data-family="machine_ir"]')).click();
   await expect(paneText(page)).toBeVisible({ timeout: 180_000 });
   expect(param(page, 'lower')).toBe('machine_ir');
   expect(await variant.locator('option').count()).toBeGreaterThan(5);
@@ -1062,12 +1063,12 @@ test('the lowering pane: machine_ir, asm and coral tabs, refusals as text', asyn
   await expect(page.locator('#code-pane .code-column[data-side="left"] .code-refusal')).toContainText('Machine IR', { timeout: 180_000 });
   expect(param(page, 'lower')).toBe('machine_ir:riscv32_grouped');
 
-  await tabs.filter({ hasText: /^asm$/ }).click();
+  await tabs.and(page.locator('[data-family="asm"]')).click();
   await expect(paneText(page)).toBeVisible({ timeout: 180_000 });
   expect((await paneText(page).textContent())!.length).toBeGreaterThan(40);
   expect(param(page, 'lower')).toBe('asm');
 
-  await tabs.filter({ hasText: /^coral$/ }).click();
+  await tabs.and(page.locator('[data-family="coral"]')).click();
   await expect(paneText(page)).toBeVisible({ timeout: 180_000 });
   expect(param(page, 'lower')).toBe('coral');
 
@@ -1092,8 +1093,8 @@ test('a lowering URL naming a node the model lacks earns the stale notice; a mal
 
 /* ------------------------------------------------------- lowering overlay */
 
-const colour = (page: Page) => page.locator('#code-pane .code-overlay-metric');
-const overlayStatus = (page: Page) => page.locator('#code-pane .code-overlay-status');
+const colour = (page: Page) => page.locator('#colour-by .colour-metric');
+const overlayStatus = (page: Page) => page.locator('#colour-by .colour-status');
 
 test('the overlay colours the canonical view without a re-export, switches metric and supersedes', async ({ page }) => {
   test.setTimeout(300_000);
@@ -1135,9 +1136,9 @@ test('the Native4D stage view offers the pane; families without a gate show the 
   await expect(page.locator('#code-pane h3')).toContainText('native4d');
 
   const tabs = page.locator('#code-pane .code-column[data-side="left"] .code-tab');
-  await expect(tabs.filter({ hasText: /^coral$/ })).toHaveAttribute('data-unreached', 'true');
-  await expect(tabs.filter({ hasText: /^c$/ })).not.toHaveAttribute('data-unreached', 'true');
-  await tabs.filter({ hasText: /^coral$/ }).click();
+  await expect(tabs.and(page.locator('[data-family="coral"]'))).toHaveAttribute('data-unreached', 'true');
+  await expect(tabs.and(page.locator('[data-family="c"]'))).not.toHaveAttribute('data-unreached', 'true');
+  await tabs.and(page.locator('[data-family="coral"]')).click();
   await expect(page.locator('#code-pane .code-column[data-side="left"] .code-refusal')).toContainText('native4d', { timeout: 120_000 });
   await expect(page.locator('#error')).toBeHidden();
 

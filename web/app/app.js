@@ -125,18 +125,37 @@ async function main() {
     } else if (!view) {
       overlay.text = `The ${shown.dialect} stage view is not in this export.`;
     } else {
-      overlay.text = `Open the ${view.label ?? view.id} view to see ${shown.metric}.`;
+      overlay.text = `Open ${view.label ?? view.id} to colour by ${shown.metric}`;
     }
-    renderLowering();
+    renderColour();
+  };
+  /* The toolbar control: metric, the range of what was installed, and how many
+   * nodes of that view have no value. The range is shown only while the answer is
+   * on the view on screen; elsewhere the sentence says where to open it. */
+  const renderColour = () => {
+    const shown = overlay.shown;
+    const presentation = coordinator.presentation;
+    const range = shown && overlay.installedOn !== null && overlay.installedOn === renderer.current ? (() => {
+      const view = index?.views.find((v) => v.kind === inspector.LOWERING_STAGE[shown.dialect]);
+      const numbers = Object.values(shown.values).filter((v) => typeof v === 'number');
+      if (!view || numbers.length === 0) return null;
+      const graph = index.graph(view.graph);
+      return { min: Math.min(...numbers), max: Math.max(...numbers),
+        missing: [...graph.byId.keys()].filter((id) => typeof shown.values[id] !== 'number').length };
+    })() : null;
+    panels.renderColourBy($('colour-by'), {
+      visible: !!index && presentation?.kind === 'single', metrics, metric: overlay.metric,
+      state: overlay.state, text: overlay.text, range,
+    }, setOverlayMetric);
   };
   const setOverlayMetric = (metric) => {
     coordinator.cancelLoweringSummary();
     overlay = { metric, state: metric ? 'running' : 'idle', text: metric ? 'Starting…' : '', shown: null, installedOn: null };
-    renderLowering();
-    if (!metric || !lowerState) return;
-    coordinator.openLoweringSummary({ dialect: lowerState.dialect, metric }).catch((e) => {
+    renderColour();
+    if (!metric) return;
+    coordinator.openLoweringSummary({ dialect: lowerState?.dialect ?? P.DEFAULT_DIALECT, metric }).catch((e) => {
       overlay = { ...overlay, state: 'failed', text: e.message };
-      renderLowering();
+      renderColour();
     });
   };
 
@@ -279,6 +298,7 @@ async function main() {
     panels.renderComparisonSummary($('presentation-note'), comparison);
     renderFlowChrome();
     applyOverlay();
+    renderColour();
     panels.renderUnavailable($('unavailable-list'), $('unavailable').firstElementChild, index);
     panels.renderDiagnostics($('diagnostics-list'), $('diagnostics').firstElementChild, index);
     panels.renderValidation($('validation-body'), $('validation').firstElementChild, index);
@@ -324,18 +344,18 @@ async function main() {
       if (metric !== overlay.metric) return;
       overlay.text = `${phase}: ${done}${total ? `/${total}` : ''}`;
       status.textContent = overlay.text;
-      renderLowering();
+      renderColour();
     },
     onSummary: ({ dialect, metric, values }) => {
       if (metric !== overlay.metric) return;
       overlay = { ...overlay, state: 'ready', text: '', shown: { dialect, metric, values }, installedOn: null };
       applyOverlay();
-      renderLowering();
+      renderColour();
     },
     onSummaryError: ({ metric, message }) => {
       if (metric !== overlay.metric) return;
       overlay = { ...overlay, state: 'failed', text: message };
-      renderLowering();
+      renderColour();
     },
     onStatus: (text) => { status.textContent = text; },
     onError: (message) => {
@@ -442,8 +462,13 @@ async function main() {
     return { spelling, state: lowerFailed.has(id) ? 'failed' : 'loading' };
   };
 
+  /* A code comparison covers the canvas and the inspector (the mount stays laid
+   * out underneath), and below the width two columns need shows one of Left,
+   * Right and Diff. Both are browser chrome, never part of the destination. */
+  let compareView = 'left';
   function renderLowering() {
     renderMode();
+    $('workspace').classList.toggle('workspace--code-compare', lowerState?.right != null);
     if (!lowerState) return codePane.renderCodePane(pane, null);
     const left = sideOf(lowerState.left);
     const right = lowerState.right === null ? null : sideOf(lowerState.right);
@@ -451,18 +476,20 @@ async function main() {
     const diff = right && text(left) !== null && text(right) !== null
       ? bridge.lowering.diff(text(left), text(right), left.spelling, right.spelling)
       : null;
-    const overlayModel = { metrics, metric: overlay.metric, state: overlay.state, text: overlay.text };
     const context = inspector.codeContext({ index, lowerState, selection: flowSelection });
     codePane.renderCodePane(pane, {
       vocabulary, dialect: lowerState.dialect, node: lowerState.node, label: context?.label ?? null,
-      origin: lowerState.origin ?? null, context, left, right, diff, overlay: overlayModel,
+      origin: lowerState.origin ?? null, context, left, right, diff, compareView,
     }, codeHandlers);
   }
 
   const codeHandlers = {
-    onMetric: setOverlayMetric,
     onSelect: (side, spelling) => setLowering({ ...lowerState, [side]: spelling }, 'push'),
-    onCompare: (on) => setLowering({ ...lowerState, right: on ? otherFamily(lowerState.left) : null }, 'push'),
+    onCompare: (on) => setLowering({ ...lowerState, right: on ? codePane.comparePartner(lowerState.left, vocabulary, bridge.lowering.canonical) : null }, 'push'),
+    onCompareWith: (spelling) => setLowering({ ...lowerState, right: spelling }, 'push'),
+    onCompareView: (view) => { compareView = view; renderLowering(); },
+    onCopyKey: (spelling) => navigator.clipboard.writeText(spelling).then(
+      () => showNotice(`Copied ${spelling}`), () => showNotice('The key could not be copied; select it in the pane.')),
     onClose: () => setLowering(null, 'push'),
     onPin: (pinned) => {
       lowerState = { ...lowerState, pinned };
@@ -498,13 +525,6 @@ async function main() {
       changeFromControl(P.singlePresentation(view.id), lowerState.node);
     }
   }
-
-  /* The next family after the one shown, so a new comparison is never the same
-   * text twice and no family is named here. */
-  const otherFamily = (spelling) => {
-    const at = vocabulary.findIndex((f) => f.name === codePane.familyOf(spelling));
-    return vocabulary[(at + 1) % vocabulary.length].name;
-  };
 
   /* Ask for whatever the pane shows and does not yet have, one request at a
    * time: the coordinator keeps a single live request and silences an older

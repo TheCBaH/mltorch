@@ -483,3 +483,164 @@ test('a Kernel value reaches its canonical operator and the lowering of it, with
   await expect(title(page)).not.toContainText('from Kernel');
   await expect(page.locator('#error')).toBeHidden();
 });
+
+/* ------------------------------------------------------- code comparison workspace */
+
+const compareButton = (page: Page) => page.locator('#code-pane .code-compare');
+const right = (page: Page) => page.locator('#code-pane .code-column[data-side="right"]');
+const left = (page: Page) => page.locator('#code-pane .code-column[data-side="left"]');
+
+/* The mount's laid-out box and display, read from the page. */
+const mount = (page: Page) => page.evaluate(() => {
+  const el = document.getElementById('visualizer')!;
+  const r = el.getBoundingClientRect();
+  return { display: getComputedStyle(el).display, width: r.width, height: r.height, top: r.top, left: r.left };
+});
+
+test('comparing code covers the canvas without removing it, opens on a useful pair, and Back to graph changes nothing', async ({ page, context }) => {
+  test.setTimeout(300_000);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  await expect(page.locator('#inspector-header')).toHaveText(/^Linear · n414/);
+  const before = { selection: await graphSelection(page), mount: await mount(page), header: await page.locator('#inspector-header').textContent() };
+
+  await compareButton(page).click();
+  await expect(page.locator('#workspace')).toHaveClass(/workspace--code-compare/);
+  // JavaScript compared with its other emitter's JavaScript, not with Loop IR.
+  await expect(right(page).locator('.code-variant')).toHaveValue('js:ssa');
+  expect(queryParam(page, 'lowercmp')).toBe('js:ssa');
+  await expect(page.locator('#code-pane .code-breadcrumb')).toHaveText('Linear · n414 · JavaScript ↔ JavaScript (js:ssa)');
+  await expect(left(page).locator('.code-tab[data-family="js"]')).toHaveText('JavaScript');
+  await expect(left(page).locator('.code-tab[data-family="loop"]')).toHaveText('Loop IR');
+  await expect(left(page).locator('.code-key')).toContainText('js');
+  await expect(right(page).locator('.code-key code')).toHaveText('js:ssa');
+  await expect(codeText(page)).toBeVisible({ timeout: 120_000 });
+  await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+
+  // The pane covers the workspace; the mount is still a laid-out box of the same size.
+  const covered = await mount(page);
+  expect(covered.display).not.toBe('none');
+  expect(covered.width).toBeGreaterThan(300);
+  expect({ w: covered.width, h: covered.height }).toEqual({ w: before.mount.width, h: before.mount.height });
+  const box = await page.locator('#code-pane').boundingBox();
+  const workspace = await page.locator('#workspace').boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(workspace!.width - 1);
+  expect(box!.height).toBeGreaterThanOrEqual(workspace!.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // The exact key copies as written.
+  await right(page).locator('.code-copy-key').click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('js:ssa');
+
+  // A variant select groups by route and says which one a spelling is.
+  await expect(right(page).locator('.code-variant optgroup')).toHaveCount(2);
+
+  await expect(compareButton(page)).toHaveText('Back to graph');
+  await compareButton(page).click();
+  await expect(compareButton(page)).toHaveText('Compare');
+  await expect(page.locator('#workspace')).not.toHaveClass(/workspace--code-compare/);
+  expect(await graphSelection(page)).toEqual(before.selection);
+  expect(await mount(page)).toEqual(before.mount);
+  await expect(page.locator('#inspector-header')).toHaveText(before.header!);
+  await expect(page.locator('#error')).toBeHidden();
+
+  // Loop IR opens raw against optimized.
+  await left(page).locator('.code-tab[data-family="loop"]').click();
+  await expect(codeText(page)).toBeVisible({ timeout: 120_000 });
+  await compareButton(page).click();
+  await expect(right(page).locator('.code-variant')).toHaveValue('loop:raw');
+  await expect(left(page).locator('.code-variant')).toHaveValue('loop');
+});
+
+for (const width of [1024, 390]) {
+  test(`comparing code at ${width} px has no horizontal scroll and shows Left, Right or Diff`, async ({ page }) => {
+    test.setTimeout(300_000);
+    await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+    await loaded(page);
+    await openCodeFor(page, 'n414');
+    await compareButton(page).click();
+    await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+    await page.setViewportSize({ width, height: 768 });
+    await expect(page.locator('#code-pane .code-compare-tab')).toHaveCount(3);
+    const fits = () => page.evaluate(() => {
+      const pane = document.getElementById('code-pane')!;
+      return { page: document.documentElement.scrollWidth <= window.innerWidth, pane: pane.scrollWidth <= pane.clientWidth };
+    });
+    expect(await fits()).toEqual({ page: true, pane: true });
+
+    await expect(left(page)).toBeVisible();
+    await expect(right(page)).toBeHidden();
+    await page.locator('#code-pane .code-compare-tab[data-view="right"]').click();
+    await expect(right(page)).toBeVisible();
+    await expect(left(page)).toBeHidden();
+    await page.locator('#code-pane .code-compare-tab[data-view="diff"]').click();
+    await expect(page.locator('#code-pane .code-diff')).toBeVisible();
+    await expect(left(page)).toBeHidden();
+    expect(await fits()).toEqual({ page: true, pane: true });
+    expect((await mount(page)).display).not.toBe('none');
+    expect((await mount(page)).height).toBeGreaterThan(0);
+  });
+}
+
+/* Scroll and focus survive the pane being redrawn for something else. */
+test('a reply for the other side keeps the scroll of the text and the focus on the selected tab', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  // A short text box, so the generated text is taller than it whatever the model.
+  await page.addStyleTag({ content: '.code-text { max-height: 60px !important; }' });
+  await compareButton(page).click();
+  await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+  const text = left(page).locator('.code-text');
+  const scrolled = await text.evaluate((n) => { n.scrollTop = 120; return [n.scrollTop, 0, n.scrollHeight > n.clientHeight]; });
+  expect(scrolled[2], 'the text must be taller than its box for this to prove anything').toBe(true);
+  expect(scrolled[0]).toBeGreaterThan(0);
+
+  // The right side asks for another artifact; its reply redraws the pane.
+  const before = await text.evaluate((n) => { (n as any).__same = true; return n.scrollTop; });
+  await right(page).locator('.code-variant').selectOption('js:loop/raw');
+  await expect(right(page).locator('.code-key code')).toHaveText('js:loop/raw');
+  await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+  const after = await left(page).locator('.code-text').evaluate((n) => ({ top: n.scrollTop, left: n.scrollLeft }));
+  expect(after.top).toBe(before);
+
+  // Switching a family keeps the keyboard on the tab that was chosen.
+  await right(page).locator('.code-tab[data-family="c"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(right(page).locator('.code-tab[data-family="c"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(right(page).locator('.code-tab[data-family="c"]')).toBeFocused();
+  await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+  await expect(right(page).locator('.code-tab[data-family="c"]')).toBeFocused();
+  expect((await left(page).locator('.code-text').evaluate((n) => n.scrollTop))).toBe(before);
+});
+
+test('overlay progress and its reply never rebuild the code pane', async ({ page }) => {
+  test.setTimeout(420_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  // A short text box, so the generated text is taller than it whatever the model.
+  await page.addStyleTag({ content: '.code-text { max-height: 60px !important; }' });
+  const text = codeText(page);
+  const top = await text.evaluate((n) => { n.scrollTop = 90; (n as any).__same = true; return n.scrollTop; });
+  expect(top).toBeGreaterThan(0);
+
+  await page.locator('#colour-by .colour-metric').selectOption('vector_loops');
+  await expect(page.locator('#colour-by .colour-status')).toHaveText('Colouring by vector_loops', { timeout: 300_000 });
+  await expect(page.locator('#colour-by .colour-range')).toContainText('without a value');
+  const kept = await codeText(page).evaluate((n) => ({ same: (n as any).__same === true, top: n.scrollTop }));
+  expect(kept, 'the pane was rebuilt by overlay progress').toEqual({ same: true, top });
+  await expect(page.locator('#error')).toBeHidden();
+});
+
+test('Colour by on another view says where to open it', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/source');
+  await loaded(page);
+  await page.locator('#colour-by .colour-metric').selectOption('vector_loops');
+  await expect(page.locator('#colour-by .colour-status')).toHaveText('Open Canonical Native to colour by vector_loops', { timeout: 300_000 });
+  await expect(page.locator('#colour-by .colour-range')).toHaveText('');
+});

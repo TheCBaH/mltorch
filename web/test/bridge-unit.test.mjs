@@ -180,3 +180,32 @@ test('groupConstants reports its own reason for input it cannot decode', () => {
   assert.equal(wrongShape.ok, false);
   assert.ok(wrongShape.error, 'expected a reason');
 });
+
+/* ------------------------------------------------------- code comparison partners */
+
+/* The page's partner table is keyed on `Lowering_key`'s spellings. Pinned here,
+ * against the real vocabulary, so a rename in OCaml fails this test instead of
+ * silently sending a comparison to the next family. Every family but coral has a
+ * rule, and a rule's answer must stay inside its own family, be the bridge's own
+ * canonical spelling, and be a variant the family offers. */
+test('every variant of every ruled family has a partner in its own family', async () => {
+  const { comparePartner, FAMILY_TITLES, familyOf } = await import('../app/code_pane.js');
+  const vocabulary = mltorch.lowering.vocabulary();
+  const names = vocabulary.map((f) => f.name);
+  assert.deepEqual(names, [...names].sort(), 'the vocabulary is alphabetical');
+  for (const name of Object.keys(FAMILY_TITLES)) assert.ok(names.includes(name), `a title for a family the bridge lacks: ${name}`);
+  for (const family of vocabulary) {
+    for (const variant of family.variants) {
+      const partner = comparePartner(variant, vocabulary, mltorch.lowering.canonical);
+      assert.notEqual(partner, mltorch.lowering.canonical(variant), `${variant} is its own partner`);
+      assert.equal(mltorch.lowering.canonical(partner), partner, `${partner} is not canonical`);
+      if (family.name === 'coral') continue;
+      assert.equal(familyOf(partner), family.name, `${variant} -> ${partner} left its family`);
+      assert.ok(family.variants.includes(partner), `${variant} -> ${partner} is not offered`);
+    }
+  }
+  const partner = (s) => comparePartner(s, vocabulary, mltorch.lowering.canonical);
+  assert.equal(partner('js'), 'js:ssa');
+  assert.equal(partner('loop'), 'loop:raw');
+  assert.equal(partner('machine_ir:aarch64/scanned'), 'machine_ir:aarch64/allocated');
+});

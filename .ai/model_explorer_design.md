@@ -1992,6 +1992,57 @@ Parity checked against the embedded panel on canonical n414: op name, id and nam
 Visualizer info panel** presents the same graph again with the selection kept
 (`Coordinator.represent`); comparison panes keep the embedded panel.
 
+### 19.3 The code comparison workspace
+
+**A comparison takes the workspace and the graph stays mounted underneath.** Opening
+**Compare** sets `workspace--code-compare`: the code pane is positioned over the whole
+workspace (canvas and inspector) and both are `visibility: hidden`, including the current
+visualizer slot, which sets its own visibility and so is hidden explicitly. The mount is
+never `display: none`, so it stays laid out at its size and a candidate being installed
+still gets its `modelGraphProcessed`. The single button that was "Close comparison" is
+**Back to graph**: it leaves the overlay and nothing else, so the graph, its selection and
+the inspector are exactly as they were (`layout.spec` compares the mount's box, the
+visualizer's last selection and the inspector header before and after). A breadcrumb names
+the operator and both sides ("Linear · n414 · JavaScript <-> JavaScript (js:ssa)"). Below
+1100 px the two columns and the diff are one of **Left | Right | Diff** at a time (a
+browser-only choice, not part of the destination), and every text box scrolls inside
+itself, so neither the page nor the pane scrolls horizontally at 1024 or 390 px.
+
+**The default partner is a table, pinned against the vocabulary.** `comparePartner` in
+`code_pane.js` maps a spelling to what it is most usefully read against; the table is
+alphabetical by family. Loop IR opens raw against optimized; Machine IR the allocated stage
+(the generic one when already allocated); SSA the planned against the exact pipeline;
+assembly another target; and C, JavaScript and WebAssembly text their *other route*
+(Loop IR route against SSA route). JavaScript's partner is its SSA-route JavaScript rather
+than Loop IR: the question a reader of generated code asks is what the other emitter made
+of the same operator, and the Loop IR text is one tab away. A candidate the bridge's
+`canonical` refuses, or that equals the spelling, falls back to the next family, and a
+family without a rule (Coral) takes that fallback. `bridge-unit` runs every variant of the
+real vocabulary through it and requires the answer to stay in its family, be canonical and
+be offered, so a rename in `Lowering_key` fails there rather than silently comparing the
+wrong pair. A **Compare with...** select lists every family and variant.
+
+**Names are display, keys are exact.** Tabs show `FAMILY_TITLES` (alphabetical; a family
+the table does not name shows its raw name). The variant select groups by target (Machine
+IR) or route (C, JavaScript, WebAssembly text) with `optgroup`. The exact key
+(`machine_ir:aarch64/allocated`) stays visible under it with **Copy key**, and URLs carry
+exact keys. A diff where either side is truncated says so and gives the cut ("Partial
+diff: right (loop) is cut at N bytes").
+
+**Colour by lives in the canvas toolbar.** It is built once and updated in place: a
+metric select, a status ("Colouring by X", or "Open Canonical Native to colour by X" on any
+other view), and the range of what was installed with the count of that view's nodes that
+have no value. It no longer needs the pane open (the dialect defaults to Native). The
+overlay's progress and reply update only these spans, so they never redraw the code pane.
+
+**A redraw of the code pane keeps focus and scroll.** The pane is still rebuilt for any
+change of what it shows (the other side's reply, a selection that follows), so before
+`replaceChildren` it records the focused element's `data-key` and every text box's scroll
+by what it shows (`data-scroll`: spelling and length, so a different artifact starts at the
+top) and restores them after. The tests scroll the text, let the other side's reply and
+the overlay progress arrive, and require the same `scrollTop` and, for progress, the same
+element; and require focus to be on the chosen tab after a family switch.
+
 ## 20. The flow spine as a destination — `Me_flow.State.view`
 
 Phase 4 of `web-ui-4.md` makes the exported spine navigable. The first half of that
