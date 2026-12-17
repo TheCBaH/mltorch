@@ -70,6 +70,10 @@ const graphSelection = (page: Page): Promise<{ selected: string; uiState: string
   return { selected, uiState: state?.panes?.[0]?.selected ?? '' };
 });
 
+const openViewOptions = async (page: Page) => {
+  if (!(await page.locator('#view-options').evaluate((d) => (d as HTMLDetailsElement).open))) await page.locator('#view-options > summary').click();
+};
+
 const geometry = (page: Page) => page.evaluate(() => {
   const r = document.getElementById('visualizer')!.getBoundingClientRect();
   return { top: r.top, height: r.height, width: r.width, scrollY: window.scrollY };
@@ -97,19 +101,58 @@ test('graph shown first: baseline geometry is reported', async ({ page }) => {
   expect(g.height).toBeGreaterThan(0);
 });
 
-test('expanding diagnostics leaves the graph where it was', async ({ page }) => {
+test('the graph is where the user looks first', async ({ page }) => {
   await page.goto('/index.html?model=mobilenetv2_050');
   await loaded(page);
-  await still(page, () => page.locator('#diagnostics summary').click(),
-    () => expect(page.locator('#diagnostics')).toHaveJSProperty('open', true), 'diagnostics expand', { scrolls: true });
+  const g = await geometry(page);
+  const viewport = page.viewportSize()!;
+  const shown = Math.min(g.top + g.height, viewport.height) - Math.max(g.top, 0);
+  expect(shown / viewport.height, 'share of the first viewport that is graph').toBeGreaterThanOrEqual(0.6);
+  expect(g.scrollY).toBe(0);
 });
 
-test('expanding unavailable outputs leaves the graph where it was', async ({ page }) => {
+test('opening the report and expanding its sections leaves the graph where it was', async ({ page }) => {
   await page.goto('/index.html?model=mobilenetv2_050');
   await loaded(page);
+  await still(page, () => page.locator('#status-diagnostics').click(),
+    () => expect(page.locator('#diagnostics')).toHaveJSProperty('open', true), 'report open');
   await still(page, () => page.locator('#unavailable summary').click(),
-    () => expect(page.locator('#unavailable')).toHaveJSProperty('open', true), 'unavailable expand', { scrolls: true });
+    () => expect(page.locator('#unavailable')).toHaveJSProperty('open', true), 'unavailable expand');
+  // The drawer covers the mount; it does not take it out of layout.
+  expect((await geometry(page)).height).toBeGreaterThan(300);
+  await page.locator('#report-close').click();
+  await expect(page.locator('#report-drawer')).toBeHidden();
 });
+
+test('opening build settings, editing and discarding leaves the graph where it was', async ({ page }) => {
+  await page.goto('/index.html?model=mobilenetv2_050');
+  await loaded(page);
+  await still(page, async () => {
+    await page.locator('#build-open').click();
+    await page.locator('#effort-controls input[value="quick"]').check();
+    await page.locator('#build-discard').click();
+    await page.locator('#build-close').click();
+  }, () => expect(page.locator('#build-drawer')).toBeHidden(), 'build settings drawer');
+});
+
+for (const width of [1024, 390]) {
+  test(`no page-level horizontal scroll at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical&node=n0&lower=js');
+    // A lowering link ends on "Lowering shown", not "Model loaded".
+    await expect(page.locator('#status')).toHaveText('Lowering shown', { timeout: 120_000 });
+    await expect(page.locator('#code-pane')).toBeVisible();
+    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(await overflow(), 'with the lowering pane open').toBeLessThanOrEqual(0);
+    await page.locator('#status-report').click();
+    expect(await overflow(), 'with the report open').toBeLessThanOrEqual(0);
+    await page.locator('#report-close').click();
+    await page.locator('#build-open').click();
+    expect(await overflow(), 'with build settings open').toBeLessThanOrEqual(0);
+    // The mount keeps a real size underneath whatever covers it.
+    expect((await geometry(page)).width).toBeGreaterThan(100);
+  });
+}
 
 test('opening and leaving the export flow leaves the graph where it was', async ({ page }) => {
   await page.goto('/index.html?model=mobilenetv2_050');
@@ -158,6 +201,7 @@ test('the selected operator stays selected when constants switch both ways', asy
   await expect(page.locator('#lowering-action')).toContainText('n414', { timeout: 90_000 });
 
   for (const mode of ['explicit', 'grouped']) {
+    await openViewOptions(page);
     await page.locator('#constants').selectOption(mode);
     await expect(page.locator('#constants')).toHaveValue(mode);
     await expect.poll(async () => (await graphSelection(page)).uiState,
@@ -186,6 +230,7 @@ for (const [view, graph, constant, fixme] of [
     await loaded(page);
     await selectAndForget(page, constant, graph);
 
+    await openViewOptions(page);
     await page.locator('#constants').selectOption('grouped');
     await expect.poll(async () => (await graphSelection(page)).uiState,
       { timeout: 90_000, message: 'graph selection after grouping' }).toBe(constant);

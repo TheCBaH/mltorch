@@ -15,8 +15,18 @@ const flowButton = $('flow-open');
 const pane = $('code-pane');
 const bridge = globalThis.mltorch;
 
-function showError(message) { error.textContent = message; error.hidden = false; }
-function clearError() { error.hidden = true; error.textContent = ''; }
+/* The status bar line is one row tall, so the full text also goes to the report
+ * drawer, where it wraps. */
+function showError(message) {
+  error.textContent = message; error.title = message; error.hidden = false;
+  $('report-error').textContent = message; $('report-error').hidden = false;
+  $('building').hidden = true;
+}
+function clearError() {
+  error.hidden = true; error.textContent = ''; error.removeAttribute('title');
+  $('report-error').hidden = true; $('report-error').textContent = '';
+  $('building').hidden = true;
+}
 function showNotice(message) { notice.textContent = message; notice.hidden = false; }
 function clearNotice() { notice.hidden = true; notice.textContent = ''; }
 
@@ -43,6 +53,13 @@ async function main() {
    * chosen, which is only the same as the effective options between requests. */
   let index = null;
   let controls = { optional: [...P.OPTIONAL_STAGES], effort: null };
+  /* The build-settings DRAFT: edited freely in the drawer and only sent by
+   * Apply. `controls` stays the applied configuration -- what the next load
+   * requests and what filters the catalogue -- so editing two options starts no
+   * export and cannot change which models the selector offers. */
+  let draft = controls;
+  let shownName = '';       // the model behind the graph: a catalogue name or a local filename
+  let lastComparison = null;
   let loadedModel = null;   // catalogue id behind the retained session; null for a local file
   let pending = null;       // { model, presentation, push } of the load in flight
   /* The single view to return to when a comparison is closed. A comparison is
@@ -172,21 +189,33 @@ async function main() {
 
   const renderControls = (selectedId = currentCatalogueId()) => {
     const support = catalog.models.find((m) => m.id === selectedId)?.support ?? null;
-    panels.renderStageControls($('stage-controls'), $('backbone-note'), controls, support, (optional) => {
-      controls = { ...controls, optional };
-      panels.renderCatalogueOptions(select, catalog, optional, currentCatalogueId());
-      reexport();
+    panels.renderStageControls($('stage-controls'), $('backbone-note'), draft, support, (optional) => {
+      draft = { ...draft, optional };
+      renderBuildState();
     });
-    panels.renderEffortControls($('effort-controls'), controls, (effort) => {
-      controls = { ...controls, effort };
-      reexport();
+    panels.renderEffortControls($('effort-controls'), draft, (effort) => {
+      draft = { ...draft, effort };
+      renderBuildState();
     });
     panels.renderFoldControl($('fold'), $('fold-note'), index);
     panels.renderEffectiveOptions($('effective-options'), coordinator.effectiveOptions);
-    $('build-summary').textContent = $('effective-options').textContent.replace(/^Requested: /, '');
     panels.renderCatalogueOptions(select, catalog, controls.optional, selectedId);
     renderConstantsControl();
+    renderBuildState();
   };
+
+  const sameControls = (a, b) => a.effort === b.effort
+    && [...a.optional].sort().join() === [...b.optional].sort().join();
+  const renderBuildState = () => {
+    const dirty = !sameControls(draft, controls);
+    const applied = $('effective-options').textContent.replace(/^Requested: /, '');
+    $('build-summary').textContent = dirty ? `${applied} · unapplied changes` : applied;
+    $('build-apply').disabled = !dirty;
+    $('build-discard').disabled = !dirty;
+  };
+  /* The applied options changed under the page (a load, a URL): the draft was
+   * edits against the old ones, so it restarts from the new. */
+  const setApplied = (next) => { controls = next; draft = next; };
 
   /* Reflects the coordinator's OWN mode, never a browser-local copy of it --
    * `coordinator.constants` already defaults to `P.DEFAULT_CONSTANTS` before
@@ -234,6 +263,34 @@ async function main() {
     panels.renderDiagnostics($('diagnostics-list'), $('diagnostics').firstElementChild, index);
     panels.renderValidation($('validation-body'), $('validation').firstElementChild, index);
     panels.renderLegend($('legend'), index);
+    if (comparisonId) lastComparison = comparisonId;
+    renderChrome();
+  };
+
+  /* The pieces of chrome derived from what is on screen. */
+  const renderChrome = () => {
+    renderMode();
+    $('status-diagnostics').textContent = $('diagnostics').firstElementChild.textContent;
+    $('status-outputs').textContent = $('unavailable').firstElementChild.textContent;
+    for (const [toggle, legend] of [['legend-toggle', 'legend'], ['flow-legend-toggle', 'flow-legend']]) {
+      $(toggle).hidden = $(legend).hidden;
+    }
+    $('source-name').textContent = shownName;
+    $('copy-link').disabled = !loadedModel;
+    $('copy-link').title = loadedModel ? 'Copy a link that reopens this model and view'
+      : 'A local file cannot be reopened from a link';
+  };
+
+  /* Mode is read off the presentation and the lowering destination, never kept. */
+  const canonicalView = () => index?.views.find((v) => v.kind === 'stage:canonical') ?? null;
+  const renderMode = () => {
+    const mode = P.modeOf(coordinator.presentation, lowerState, index);
+    for (const [id, name] of [['mode-graph', 'graph'], ['mode-lowering', 'lowering'], ['mode-transformations', 'transformations']]) {
+      $(id).setAttribute('aria-pressed', String(mode === name));
+    }
+    $('mode-graph').disabled = !index;
+    $('mode-transformations').disabled = !index || !(index.flowView || index.comparisonById.size > 0);
+    $('mode-lowering').disabled = !canonicalView();
   };
 
   const coordinator = new Coordinator({
@@ -283,13 +340,15 @@ async function main() {
       index = P.buildIndex(sessionText);
       nodeInfo = null;
       loadedModel = pending?.model ?? null;
+      shownName = pending?.name ?? shownName;
+      $('building').hidden = true;
       // A new document: nothing lowered before it says anything about it.
       lowerCache.clear(); lowerFailed.clear(); lowerInflight = null;
       overlay = { metric: null, state: 'idle', text: '', shown: null, installedOn: null };
       if (pending) lowerState = pending.lowering ?? null;
       // The controls follow the NORMALISED options, so what is ticked is what
       // was actually requested rather than what was typed.
-      controls = P.controlsFromOptions(effectiveOptions);
+      setApplied(P.controlsFromOptions(effectiveOptions));
       renderControls();
       const shown = coordinator.presentation;
       if (viewId) lastView = viewId;
@@ -356,6 +415,7 @@ async function main() {
   };
 
   function renderLowering() {
+    renderMode();
     if (!lowerState) return codePane.renderCodePane(pane, null);
     const left = sideOf(lowerState.left);
     const right = lowerState.right === null ? null : sideOf(lowerState.right);
@@ -450,7 +510,9 @@ async function main() {
     clearError(); clearNotice();
     coordinator.cancel();
     lowerInflight = null;
-    pending = { model, presentation, push, lowering, focus };
+    pending = { model, presentation, push, lowering, focus, name: source.name ?? model ?? '' };
+    $('building').textContent = `Building ${pending.name}…`;
+    $('building').hidden = false;
     await coordinator.load({ ...source, readBytes: () => store.freshBytes() },
       { options, prefer: preferFor(presentation), focus });
   };
@@ -543,6 +605,7 @@ async function main() {
       .catch((e) => showError(e.message));
   });
   reload.addEventListener('click', () => {
+    closeMenus();
     const source = store.source;
     if (!source) return showError('choose a model first');
     // The controls are browser state now, so a reload rebuilds the
@@ -554,8 +617,80 @@ async function main() {
     }).catch((e) => showError(e.message));
   });
   clearLocal.addEventListener('click', () => {
+    closeMenus();
     if (store.source?.kind !== 'local') return;
     coordinator.cancel(); store.clear(); file.value = ''; clearError(); status.textContent = 'Local file cleared';
+  });
+  $('copy-link').addEventListener('click', () => {
+    closeMenus();
+    if (!loadedModel) return;
+    navigator.clipboard.writeText(location.href).then(
+      () => showNotice('Link copied'), () => showNotice('The link could not be copied; copy it from the address bar.'));
+  });
+
+  /* Menus (More, View options) close when an item is used or the page is clicked
+   * elsewhere. */
+  const closeMenus = () => { for (const m of document.querySelectorAll('details.menu')) m.open = false; };
+  document.addEventListener('click', (e) => {
+    for (const m of document.querySelectorAll('details.menu')) if (!m.contains(e.target)) m.open = false;
+  });
+
+  /* Drawers cover the workspace and never replace the mount. One at a time. */
+  const drawers = { build: $('build-drawer'), report: $('report-drawer') };
+  const showDrawer = (name) => {
+    for (const [key, drawer] of Object.entries(drawers)) drawer.hidden = key !== name;
+    $('build-open').setAttribute('aria-expanded', String(name === 'build'));
+  };
+  $('build-open').addEventListener('click', () => showDrawer(drawers.build.hidden ? 'build' : null));
+  $('build-close').addEventListener('click', () => showDrawer(null));
+  $('report-close').addEventListener('click', () => showDrawer(null));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') showDrawer(null); });
+  for (const [button, section] of [['status-diagnostics', 'diagnostics'], ['status-outputs', 'unavailable'], ['status-report', null]]) {
+    $(button).addEventListener('click', () => {
+      showDrawer('report');
+      if (section) $(section).open = true;
+    });
+  }
+  $('build-apply').addEventListener('click', () => {
+    controls = draft;
+    showDrawer(null);
+    reexport();
+  });
+  $('build-discard').addEventListener('click', () => { draft = controls; renderControls(); });
+  for (const [toggle, legend] of [['legend-toggle', 'legend'], ['flow-legend-toggle', 'flow-legend']]) {
+    $(toggle).addEventListener('click', () => {
+      const collapsed = $(legend).classList.toggle('legend--collapsed');
+      $(toggle).setAttribute('aria-expanded', String(!collapsed));
+    });
+  }
+
+  /* The mode switch maps a mode onto a presentation; the mode itself is derived
+   * from the result (`modeOf`), never set here. */
+  $('mode-graph').addEventListener('click', () => {
+    const view = lastView ?? asView(coordinator.presentation) ?? viewSelect.value;
+    const target = P.singlePresentation(view);
+    if (lowerState) setLowering(null, null);
+    if (P.samePresentation(target, coordinator.presentation)) { writeUrl('push', coordinator.presentation); renderChrome(); return; }
+    changeFromControl(target);
+  });
+  $('mode-transformations').addEventListener('click', () => {
+    const target = index.flowView ? P.flowPresentation(index.flowView.id)
+      : P.comparisonPresentation(lastComparison && index.comparisonById.has(lastComparison)
+        ? lastComparison : [...index.comparisonById.keys()][0]);
+    if (!P.samePresentation(target, coordinator.presentation)) changeFromControl(target);
+  });
+  $('mode-lowering').addEventListener('click', async () => {
+    const view = canonicalView();
+    if (!view) return;
+    try {
+      if (!(asView(coordinator.presentation) === view.id)) {
+        await changePresentation(P.singlePresentation(view.id), 'push');
+      }
+      const eligible = flowSelection && panels.CANONICAL_NODE.test(flowSelection.nodeId)
+        && flowSelection.graphId === view.graph ? flowSelection.nodeId : null;
+      if (eligible) openLowering(eligible, 'native');
+      else showNotice('Select an operator on the Canonical Native graph, then choose Show lowering.');
+    } catch (e) { showError(e.message); renderSession(coordinator.presentation); }
   });
   /* Both selectors fail the same way: on error the chrome is re-rendered from
    * what the coordinator is still showing, so a control can never claim a
@@ -625,7 +760,7 @@ async function main() {
       // the session on screen right now, which `cancel()` is about to tear
       // down anyway) is what will pick this mode up.
       coordinator.constants = desiredConstants;
-      controls = P.controlsFromOptions(options);
+      setApplied(P.controlsFromOptions(options));
       // Renders the selector with `id` kept and reselected, ahead of the load
       // this triggers below -- the model about to load must already be the one
       // on screen, not whatever the previous filtering left selected.

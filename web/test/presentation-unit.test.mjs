@@ -8,7 +8,7 @@ import {
   modelMatchesStages, optionsFromControls, optionsFromUrl, preferredViews,
   requestKey, flowPresentation, resolvePresentation, samePresentation,
   singlePresentation, stageSupport, staleNotice, staleComparisonNotice,
-  staleFlowNotice, decodeLowering, sameLowering, staleNodeNotice,
+  staleFlowNotice, decodeLowering, sameLowering, staleNodeNotice, modeOf,
 } from '../app/presentation.js';
 
 const view = (id, kind, graph) => ({ id, label: id, kind, collection: 'c', graph });
@@ -681,4 +681,21 @@ test('the dialect of a lowering destination is written only away from Native, an
   assert.ok(!sameLowering(native, four));
   assert.ok(sameLowering(native, { node: 'n4', left: 'js' }), 'an absent dialect is Native');
   assert.equal(decodeUrl('?node=n1&lower=js&dialect=!!').lowering.dialect, 'native');
+});
+
+/* ------------------------------------------------------------------- mode */
+
+test('mode is derived from the presentation and the lowering destination', () => {
+  const index = buildIndex(session());
+  const kinds = Object.fromEntries(index.views.map((v) => [v.id, v.kind]));
+  const canonical = index.views.find((v) => v.kind === 'stage:canonical').id;
+  const other = index.views.find((v) => v.kind !== 'stage:canonical' && v.kind !== 'stage:native4d').id;
+  assert.ok(kinds[canonical] && other);
+  const open = { dialect: 'native', node: 'n1', left: 'js', right: null };
+  assert.equal(modeOf(singlePresentation(canonical), null, index), 'graph');
+  assert.equal(modeOf(singlePresentation(canonical), open, index), 'lowering');
+  assert.equal(modeOf(singlePresentation(other), open, index), 'graph');
+  assert.equal(modeOf(comparisonPresentation('c/import'), open, index), 'transformations');
+  assert.equal(modeOf(flowPresentation('v/flow'), null, index), 'transformations');
+  assert.equal(modeOf(null, null, index), 'graph');
 });

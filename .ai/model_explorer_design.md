@@ -1909,6 +1909,46 @@ for the same reason `applyUrl` no longer assigns `select.value` directly: the id
 must keep is a fact the caller already holds, not one to reverse-engineer from the DOM after
 the fact.
 
+### 19.1 The workspace shell
+
+The page is a fixed-height workspace, not a scrolling document: `.app` is one viewport tall
+and its rows are the app bar (source, Open file, Build settings, More), the mode bar (mode
+switch, view, comparison, View options, Export flow), the workspace, and a one-line status
+bar. At 1366 x 768 the graph is about 77 % of the first viewport. The workspace is a grid
+`graph | inspector | code pane`; every child is `min-width: 0` so wide content scrolls inside
+its own box and the page never scrolls horizontally. Below 900 px the inspector is a sheet
+over the bottom of the canvas and the code pane covers the workspace.
+
+**The mount is never `display: none`, and anything that must hide it covers it instead.**
+A display-none mount does not lay out, never emits `modelGraphProcessed`, and a candidate
+installing behind it would time out (Path B). Build settings and the report are *drawers*,
+absolutely positioned over the workspace with their own scroll; the legends are canvas
+overlays that take no width; the narrow-screen sheets are overlays. The mount is absolutely
+positioned inside `.stage` with a `20rem` floor, so a candidate never lays out at zero size.
+The status bar line is clipped to one row; the full error text also goes to the report
+drawer.
+
+**Mode is derived.** `modeOf(presentation, lowerState, index)` (`presentation.js`): a flow or
+a comparison is Transformations, a single canonical or Native4D view with the lowering pane
+open is Lowering, everything else is Graph. It is computed on every render and has no URL
+key and no variable, for the same reason `Coordinator.view` is derived: two stored fields
+could disagree. The mode switch maps a mode onto a presentation (Graph to the last single
+view and closes the pane, Transformations to the flow view or the last comparison, Lowering
+to the canonical view, opening the pane for the selected operator when there is one and
+otherwise saying to select one -- a Lowering with no node is not a state the lowering
+destination can express, so the switch cannot show it as the current mode).
+
+**Build settings are a draft until Apply.** The drawer edits `draft`; `controls` stays the
+applied configuration. **Apply and rebuild** copies the draft into `controls` and calls
+`reexport()` once (one worker post however many options were edited); **Discard** resets
+the draft from the applied options; a new session or URL resets it too, since its edits were
+against options that no longer apply. The catalogue filter follows the **applied** options:
+it describes what the next load will request, so a half-edited draft must not remove models
+from the selector under the user. The stage checkboxes still disable per the selected
+model's capability. Copy link is offered only for a catalogue source (a local file has no
+reproducible URL), and the header names the model behind the graph while the status bar
+says "Building X" for a pending one.
+
 ## 20. The flow spine as a destination — `Me_flow.State.view`
 
 Phase 4 of `web-ui-4.md` makes the exported spine navigable. The first half of that
