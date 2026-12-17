@@ -71,6 +71,12 @@ const posts = (page: Page): Promise<number> => page.evaluate(() => (window as an
 const samples = (page: Page): Promise<Slot[][]> => page.evaluate(() => (window as any).__slotSamples);
 const slots = (page: Page): Promise<Slot[]> =>
   page.evaluate(() => (window as any).__slotSamples.at(-1) ?? []);
+/* Build settings is a collapsed disclosure; its controls cannot be driven until it is open. */
+const openBuildSettings = async (page: Page) => {
+  if (!(await page.locator('#construction').evaluate((d) => (d as HTMLDetailsElement).open))) {
+    await page.locator('#construction > summary').click();
+  }
+};
 const loaded = (page: Page) => expect(page.locator('#status')).toHaveText('Model loaded', { timeout: 90_000 });
 
 function exactlyOneOnScreen(observed: Slot[], when: string) {
@@ -716,6 +722,7 @@ test('capabilities are shown, and not-requested differs from unavailable', async
   await expect(disclosure).toContainText('Not implemented');
   // Folding is inert for a bare model.json, with the capability's own reason.
   await expect(disclosure).toContainText('folding');
+  await openBuildSettings(page);
   await expect(page.locator('#fold')).toBeDisabled();
   await expect(page.locator('#fold-note')).toContainText('payload');
 
@@ -737,6 +744,7 @@ test('a verification effort starts a new export and shows its evidence verbatim'
   await loaded(page);
   const before = await posts(page);
 
+  await openBuildSettings(page);
   const from = (await samples(page)).length;
   await page.locator('#effort-controls input[value="quick"]').check();
   await expect.poll(() => posts(page),
@@ -786,6 +794,7 @@ test('reload preserves the selected stages and effort', async ({ page }) => {
    * `v/kernel` legitimately declared -- a view for a stage whose capability
    * reads `not_requested`. Deselecting only Kernel would therefore prove
    * nothing about the selector. */
+  await openBuildSettings(page);
   await page.locator('#stage-controls input#stage-kernel').uncheck();
   // Same shared, slower CI runners as the standard-effort passes below: an
   // export at default effort has hit the 90s default here too.

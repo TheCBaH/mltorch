@@ -152,6 +152,7 @@ async function main() {
     });
     panels.renderFoldControl($('fold'), $('fold-note'), index);
     panels.renderEffectiveOptions($('effective-options'), coordinator.effectiveOptions);
+    $('build-summary').textContent = $('effective-options').textContent.replace(/^Requested: /, '');
     panels.renderCatalogueOptions(select, catalog, controls.optional, selectedId);
     renderConstantsControl();
   };
@@ -183,6 +184,8 @@ async function main() {
       (presentation) => {
         changeFromControl(presentation);
       });
+    panels.renderSelectionPlaceholder($('selection-placeholder'),
+      [$('flow-selection'), $('lowering-action'), $('computation-action')]);
   };
 
   const renderSession = (presentation) => {
@@ -192,6 +195,7 @@ async function main() {
     panels.renderViewSelector(viewSelect, index, asView(presentation) ?? lastView);
     panels.renderComparisonSelector(compareSelect, index, comparisonId);
     panels.renderPaneLabels($('pane-labels'), index, comparison);
+    panels.renderViewLabel($('view-label'), index, comparison ? null : asFlow(presentation) ? index.flowView : index.viewById.get(asView(presentation)));
     panels.renderComparisonSummary($('presentation-note'), comparison);
     renderFlowChrome();
     applyOverlay();

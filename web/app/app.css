@@ -6,8 +6,8 @@ body { font: 16px system-ui, sans-serif; margin: 0; } main { display: grid; gap:
 .note { color: #555; font-size: 0.875rem; margin: 0.25rem 0; }
 .panel { display: grid; gap: 0.75rem; padding: 0.75rem 0; }
 fieldset { border: 1px solid #bbb; border-radius: 4px; }
-#construction { border: 1px solid #ddd; border-radius: 4px; padding: 0 0.75rem 0.5rem; }
-#construction h2 { font-size: 1rem; margin: 0.75rem 0 0; }
+#construction { border: 1px solid #ddd; border-radius: 4px; padding: 0.25rem 0.75rem; }
+#construction > summary { cursor: pointer; }
 .options { display: flex; gap: 1rem; flex-wrap: wrap; }
 .option { display: inline-flex; gap: 0.35rem; align-items: center; }
 .rows, .legend-rows { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.75rem; margin: 0; }
@@ -23,7 +23,15 @@ fieldset { border: 1px solid #bbb; border-radius: 4px; }
 #presentation-note { display: grid; gap: 0.15rem; }
 .stage { display: flex; gap: 1rem; align-items: stretch; }
 #legend, #flow-legend { flex: 0 0 18rem; overflow-y: auto; }
-#flow-selection, #lowering-action { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; padding: 0.5rem 0; }
+/* Two rows reserved above the graph. Each is one line tall whatever it shows --
+   text is clipped, never wrapped -- so a long label or a selection that changes
+   what it offers cannot move the graph below it. */
+.label-row, .selection-bar { display: flex; gap: 0.75rem; align-items: center; height: 2rem; overflow: hidden; white-space: nowrap; }
+.label-row > *, .selection-bar > * { margin: 0; padding: 0; min-width: 0; text-overflow: ellipsis; overflow: hidden; }
+.label-row .pane-labels { flex: 1 1 auto; }
+#view-label { font-weight: 600; font-size: 0.875rem; }
+#flow-selection, #lowering-action, #computation-action { display: flex; gap: 0.75rem; align-items: center; flex-wrap: nowrap; }
+#flow-selection > *, #lowering-action > *, #computation-action > * { margin: 0; }
 .flow-action { padding: 0.3rem 0.7rem; }
 #legend h3 { margin: 0 0 0.5rem; font-size: 1rem; }
 
