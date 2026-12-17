@@ -1362,3 +1362,82 @@ test('cleanup debt keeps its listener but loses its authority', async () => {
   second.element.emitSelected({ nodeId: 't/native/000', graphId: 'g/flow', collectionLabel: 'c' });
   assert.deepEqual(h.selections.map((s) => s.nodeId), ['t/native/000']);
 });
+
+/* =================================================================== focus
+
+   A caller that re-presents the same graph asks for the node that was selected
+   to be the setup target, so the visualizer ends on it rather than on the first
+   node. The answer is reported on the handle. */
+
+const focusSession = () => JSON.stringify({
+  model: { name: 'm' },
+  defaultView: 'v/canonical',
+  views: FLOW_VIEWS,
+  graphCollections: [{ label: 'c', graphs: [
+    { id: 'pt2/root', nodes: [{ id: 's0' }] },
+    { id: 'g/native/001', nodes: [{ id: 'c0' }, { id: 'c1' }, { id: 'c2' }] },
+    { id: 'g/flow', nodes: [{ id: 'f0' }, { id: 'f1' }] },
+  ] }],
+  nodeDataSets: [],
+});
+
+/* The library settles on another graph first, so the shell issues its setup
+ * `selectNode`; returns that call and the handle. */
+async function installFocused(selection, graphId) {
+  const h = flowHarness();
+  const promise = h.renderer.install(focusSession(), selection);
+  const element = h.element(h.last());
+  element.emitProcessed('pt2/root');
+  const setup = element.selected;
+  element.emitProcessed(graphId);
+  return { h, setup, handle: await promise };
+}
+
+test('a focus that the graph has becomes the setup target', async () => {
+  const { setup, handle } = await installFocused(
+    { view: 'v/canonical', focus: { nodeId: 'c2' } }, 'g/native/001');
+  assert.equal(setup.nodeId, 'c2');
+  assert.deepEqual(handle.focus, {
+    requested: 'c2',
+    shown: { nodeId: 'c2', graphId: 'g/native/001', collectionLabel: 'c' },
+  });
+});
+
+test('a focus the graph lacks falls back to the first node and is not shown', async () => {
+  const { setup, handle } = await installFocused(
+    { view: 'v/canonical', focus: { nodeId: 'nope' } }, 'g/native/001');
+  assert.equal(setup.nodeId, 'c0');
+  assert.deepEqual(handle.focus, { requested: 'nope', shown: null });
+});
+
+test('no focus requested reports none and keeps the first node', async () => {
+  const { setup, handle } = await installFocused({ view: 'v/canonical' }, 'g/native/001');
+  assert.equal(setup.nodeId, 'c0');
+  assert.deepEqual(handle.focus, { requested: null, shown: null });
+});
+
+test('a flow view takes a focus the same way', async () => {
+  const { setup, handle } = await installFocused(
+    { flow: 'v/flow', focus: { nodeId: 'f1' } }, 'g/flow');
+  assert.equal(setup.nodeId, 'f1');
+  assert.deepEqual(handle.focus, {
+    requested: 'f1',
+    shown: { nodeId: 'f1', graphId: 'g/flow', collectionLabel: 'c' },
+  });
+});
+
+test('a finalized install keeps its focus on the current entry', async () => {
+  const { h, handle } = await installFocused(
+    { view: 'v/canonical', focus: { nodeId: 'c1' } }, 'g/native/001');
+  assert.equal(h.renderer.finalize(handle).ok, true);
+  assert.equal(h.renderer.current.descriptor.focus.shown.nodeId, 'c1');
+});
+
+test('the focused setup selection is not routed as a user selection', async () => {
+  const { h, handle } = await installFocused(
+    { view: 'v/canonical', focus: { nodeId: 'c2' } }, 'g/native/001');
+  assert.equal(h.renderer.finalize(handle).ok, true);
+  const element = h.element(h.last());
+  element.emitSelected({ nodeId: 'c2', graphId: 'g/native/001', collectionLabel: 'c' });
+  assert.deepEqual(h.selections, []);
+});

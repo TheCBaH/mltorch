@@ -2103,6 +2103,41 @@ were all un-hiding themselves; an empty container merely *looked* hidden because
 zero-height box reads as invisible. `[hidden] { display: none !important; }` is
 stated once rather than remembered at each new container.
 
+### 20.5 Selection continuity across re-presentations
+
+A re-presentation of the **same graph** (a constants switch, a reload or rebuild that
+retains the presentation, a history restore) must not change which operator is
+selected. The reset it used to cause was the renderer's own setup selection: `#pane`
+always targeted the first node, so the visualizer jumped to it while the page, correctly
+under [D2], kept the old selection. The fix is in the renderer, not the router:
+
+- `Renderer.install` takes `focus: { nodeId }` beside `view`/`flow`. When the target
+  graph has the node, it replaces the first node as the setup target. That target goes
+  through the same identity-based suppression, so it is still never routed as a user
+  selection. Restoring a selected node needs no `initialUiState`; that API would matter
+  only for expanded groups, which are not restored.
+- The descriptor and the handle report `focus: { requested, shown }`; `shown` is the
+  `{nodeId, graphId, collectionLabel}` the setup selected, or null. The coordinator's
+  `focus` getter reads it from the renderer's current entry, so it cannot disagree with
+  `presentation`. `present`, `load` and `setConstants` take a focus.
+- The page adopts `shown` as its own selection and clears it, with a notice, when the
+  renderer could not select the node. It never carries a selection to another graph:
+  equal ids name different operators (n414 is Linear on Canonical, Conv2D on Native4D),
+  so a focus is requested only when the target graph is the one the selection was made
+  on, and a model switch asks for none. Grouping never removes an id (§21), so a
+  constants switch cannot lose a selection; a rebuild with other options can.
+- **Known gap.** On a graph with a namespace hierarchy (Source, Initial) in grouped
+  mode, a setup `selectNode` for a node nested in a collapsed group emits the clear but
+  never the target (measured on Initial `const:t0`). The page then holds the selection
+  while the graph shows none, and the unmatched expectation can swallow a later click on
+  that node. Closing it needs the expanded-group state, not the selection alone.
+- A presentation that was refused or cancelled installs nothing, so the page leaves its
+  selection alone rather than reading the previous install's focus.
+
+Because the setup target after a re-presentation is now the selected node itself, a
+leaked setup event could no longer move a node-following view away from it; following a
+selection is still not a navigation in the sense of select-then-act (§20.4).
+
 ## 21. Constant-namespace grouping — `Me_group_constants`
 
 **Both projectors emit a constant boundary node at namespace `""`.** On a graph with

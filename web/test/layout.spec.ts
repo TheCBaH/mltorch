@@ -137,3 +137,59 @@ test('a long status message does not move the graph', async ({ page }) => {
     document.getElementById('status')!.textContent = 'working '.repeat(400);
   }), () => expect(page.locator('#status')).toContainText('working'), 'long status');
 });
+
+/* Select a node through the element's public `selectNode`, the call a click
+ * reaches, and forget everything recorded so far, so what is read afterwards was
+ * announced by the action under test. */
+async function selectAndForget(page: Page, nodeId: string, graphId: string) {
+  await page.evaluate(([id, graph]) => {
+    const slot = document.querySelector('#visualizer .visualizer-slot--current');
+    (slot?.querySelector('model-explorer-visualizer') as any).selectNode(id, graph);
+  }, [nodeId, graphId]);
+  await expect.poll(async () => (await graphSelection(page)).selected).toBe(nodeId);
+  await page.evaluate(() => { (window as any).__selection = []; });
+}
+
+test('the selected operator stays selected when constants switch both ways', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await selectAndForget(page, 'n414', 'g/native/001');
+  await expect(page.locator('#lowering-action')).toContainText('n414', { timeout: 90_000 });
+
+  for (const mode of ['explicit', 'grouped']) {
+    await page.locator('#constants').selectOption(mode);
+    await expect(page.locator('#constants')).toHaveValue(mode);
+    await expect.poll(async () => (await graphSelection(page)).uiState,
+      { timeout: 90_000, message: `graph selection after switching to ${mode}` }).toBe('n414');
+    expect((await graphSelection(page)).selected).toBe('n414');
+    await expect(page.locator('#lowering-action')).toContainText('n414');
+    await expect(page.locator('#notice')).toBeHidden();
+    await expect(page.locator('#error')).toBeHidden();
+  }
+});
+
+/* `const:t728` exists on the canonical graph only (the plan named Initial, whose
+ * constants are `const:t0`...). Canonical has no namespace hierarchy, so the
+ * setup selection reaches the node. On Initial the grouped graph nests the
+ * constant, and the element emits the setup clear but never the target (measured:
+ * `ui [""]`, `selected null`, then nothing) -- the un-rendered `revealNode` branch
+ * the design record names. Restoring it needs the expanded groups, which is a
+ * separate item, so that case is `fixme` rather than silently green. */
+for (const [view, graph, constant, fixme] of [
+  ['v/canonical', 'g/native/001', 'const:t728', false],
+  ['v/initial', 'g/native/000', 'const:t0', true],
+] as const) {
+  (fixme ? test.fixme : test)(`a constant (${view} ${constant}) hidden in a group by switching to grouped stays selected`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto(`/index.html?model=mobilenetv2_050&view=${view}&constants=explicit`);
+    await loaded(page);
+    await selectAndForget(page, constant, graph);
+
+    await page.locator('#constants').selectOption('grouped');
+    await expect.poll(async () => (await graphSelection(page)).uiState,
+      { timeout: 90_000, message: 'graph selection after grouping' }).toBe(constant);
+    expect((await graphSelection(page)).selected).toBe(constant);
+    await expect(page.locator('#error')).toBeHidden();
+  });
+}

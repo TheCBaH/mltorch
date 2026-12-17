@@ -160,7 +160,13 @@ export class Renderer {
   /* `selection` is `{ view }` (exact -- an unresolvable or non-stage id fails),
    * `{ prefer: [ids] }` (first stage view that resolves, then `defaultView`,
    * then any stage view), or omitted (the original behaviour). It is resolved
-   * inside `#parse`, so a bad selection is refused BEFORE a candidate exists. */
+   * inside `#parse`, so a bad selection is refused BEFORE a candidate exists.
+   *
+   * A single or flow selection may add `focus: { nodeId }`: the node to select
+   * during setup in place of the first one, when the graph has it. The setup
+   * target still goes through the identity-based suppression, so it is not
+   * routed as a user selection; the descriptor and handle report
+   * `focus: { requested, shown }` so the caller can adopt it. */
   async install(renderText, selection) {
     if (this.#inconsistent) throw new RenderFailure('inconsistent', this.#inconsistent);
     // Parsing precedes everything fallible, and allocates no entry, no deferred
@@ -233,7 +239,7 @@ export class Renderer {
    * `Session.validate` checks -- a graph id that exists in some OTHER
    * collection is `Wrong_collection` there, and must be a refusal here too
    * rather than a lookup that happens to find something. */
-  #pane(collections, side, label, { preferGroupedNode = false } = {}) {
+  #pane(collections, side, label, { preferGroupedNode = false, focusNodeId = null } = {}) {
     const holder = collections.find((c) => c.label === side?.collection);
     if (!holder) {
       throw new RenderFailure('invalid', `${label}: session has no collection "${side?.collection}"`);
@@ -251,21 +257,43 @@ export class Renderer {
     const groupedNode = preferGroupedNode
       ? graph.nodes?.find((node) => typeof node?.namespace === 'string' && node.namespace !== '')
       : undefined;
-    const firstNodeId = groupedNode?.id ?? graph.nodes?.[0]?.id;
+    /* A focus the caller asked for outranks both defaults, but only when this
+     * graph has the node: equal ids on different graphs name different
+     * operators, so a missing one falls back and is reported as not shown. */
+    const focused = typeof focusNodeId === 'string' && focusNodeId !== ''
+      && (graph.nodes ?? []).some((node) => node?.id === focusNodeId)
+      ? focusNodeId
+      : null;
+    const firstNodeId = focused ?? groupedNode?.id ?? graph.nodes?.[0]?.id;
     // A graph with no node cannot be navigated to: `selectNode` is the only way
     // to reach a pane, and it takes a node. Refusing here keeps that a
     // pre-connection failure rather than a candidate that never becomes ready.
     if (typeof firstNodeId !== 'string') {
       throw new RenderFailure('invalid', `${label}: graph "${side.graph}" has no node to select`);
     }
-    return { graph: side.graph, collectionLabel: holder.label, firstNodeId };
+    return { graph: side.graph, collectionLabel: holder.label, firstNodeId, focused: focused !== null };
+  }
+
+  /* What the caller asked to keep selected and what the candidate will select.
+   * `shown` carries the whole selection record so a caller can adopt it as its
+   * own without a second lookup; it is null when the graph lacks the node. */
+  #focusOf(selection, pane) {
+    const requested = typeof selection?.focus?.nodeId === 'string' && selection.focus.nodeId !== ''
+      ? selection.focus.nodeId
+      : null;
+    return {
+      requested,
+      shown: requested !== null && pane.focused
+        ? { nodeId: requested, graphId: pane.graph, collectionLabel: pane.collectionLabel }
+        : null,
+    };
   }
 
   /* Exactly one [View.Flow], resolved before anything is allocated. Kept apart
    * from [#select] on purpose: the stage-only route stays strict, so a flow
    * view can never enter it and a stage view can never enter this one. A typo
    * is a refusal, never a silently different presentation. */
-  #selectFlow(state, viewId) {
+  #selectFlow(state, viewId, selection) {
     const views = Array.isArray(state.views) ? state.views : [];
     const found = views.filter((v) => v?.id === viewId);
     if (found.length === 0) {
@@ -280,9 +308,10 @@ export class Renderer {
     }
     const collections = state.graphCollections ?? [];
     const pane = this.#pane(collections, { collection: view.collection, graph: view.graph },
-      `flow view "${viewId}"`);
+      `flow view "${viewId}"`, { focusNodeId: selection?.focus?.nodeId });
     return {
       kind: 'flow',
+      focus: this.#focusOf(selection, pane),
       viewId,
       graphId: pane.graph,
       collectionLabel: pane.collectionLabel,
@@ -372,7 +401,7 @@ export class Renderer {
       return { ...shared, ...this.#selectComparison(state, selection.comparison) };
     }
     if (selection?.flow != null) {
-      return { ...shared, ...this.#selectFlow(state, selection.flow) };
+      return { ...shared, ...this.#selectFlow(state, selection.flow, selection) };
     }
     const { graphId, viewId, keepLayersWithASingleChild } = this.#select(state, selection);
     if (!graphId) throw new RenderFailure('invalid', 'session has no renderable graph');
@@ -384,11 +413,12 @@ export class Renderer {
       collections,
       { collection: holder?.label, graph: graphId },
       `view ${viewId ?? graphId}`,
-      { preferGroupedNode: keepLayersWithASingleChild },
+      { preferGroupedNode: keepLayersWithASingleChild, focusNodeId: selection?.focus?.nodeId },
     );
     return {
       ...shared,
       kind: 'single',
+      focus: this.#focusOf(selection, pane),
       graphId,
       viewId,
       keepLayersWithASingleChild,
@@ -715,11 +745,13 @@ export class Renderer {
           // treat it as one.
           viewId: null,
           presentation: { kind: 'flow', view: d.viewId },
+          focus: d.focus,
         }
         : {
           graph: d.graphId,
           viewId: d.viewId,
           presentation: d.viewId ? { kind: 'single', view: d.viewId } : null,
+          focus: d.focus,
         });
     this.#handles.set(handle, entry);
     entry.handle = handle;

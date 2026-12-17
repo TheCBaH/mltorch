@@ -121,6 +121,37 @@ async function main() {
     });
   };
 
+  /* A selection survives a re-presentation only on the graph it was made on:
+   * equal node ids on different graphs name different operators (n414 is Linear
+   * on Canonical and Conv2D on Native4D). `graphId` is the graph that will be on
+   * screen; the result is the focus to ask the renderer for, or null. */
+  const carriedFocus = (graphId) =>
+    (flowSelection && graphId && flowSelection.graphId === graphId
+      && (asView(coordinator.presentation) || asFlow(coordinator.presentation))
+      ? { nodeId: flowSelection.nodeId, graphId }
+      : null);
+  const graphOf = (presentation) =>
+    (presentation.kind === 'single' ? index.viewById.get(presentation.view)?.graph
+      : presentation.kind === 'flow' ? index.flowView?.graph : null) ?? null;
+  const viewName = (presentation) =>
+    (presentation.kind === 'flow' ? 'the export flow'
+      : index.viewById.get(presentation.view)?.label ?? presentation.view);
+  /* Adopts the install's own answer: the selection is kept when the renderer
+   * selected the carried node on the same graph, and otherwise cleared with a
+   * message. Returns that message (or null) so the caller can show it after
+   * whatever notice handling it does itself. An install that did not happen
+   * (cancelled or refused, `focus` unchanged) leaves the selection alone. */
+  const adoptFocus = (carried, before, where) => {
+    const focus = coordinator.focus;
+    if (focus !== null && focus === before) return null;
+    const kept = carried && focus?.requested === carried.nodeId
+      && focus.shown?.graphId === carried.graphId ? focus.shown : null;
+    flowSelection = kept;
+    if (kept) requestNodeInfo();
+    renderFlowChrome();
+    return carried && !kept ? `The selected node ${carried.nodeId} is not in ${where}.` : null;
+  };
+
   const asView = (presentation) =>
     (presentation?.kind === 'single' ? presentation.view : null);
   const asComparison = (presentation) =>
@@ -262,6 +293,10 @@ async function main() {
       renderControls();
       const shown = coordinator.presentation;
       if (viewId) lastView = viewId;
+      // A new document: a selection from the previous one is gone unless the
+      // renderer re-selected it on the same graph.
+      const carried = pending?.focus ?? null;
+      const lost = adoptFocus(carried, null, shown ? viewName(shown) : 'the new export');
       renderSession(shown);
       const wanted = pending?.presentation ?? null;
       const push = pending?.push ?? false;
@@ -274,7 +309,7 @@ async function main() {
         : wanted?.kind === 'flow'
           ? P.staleFlowNotice(wanted.view, resolved)
           : P.staleNotice(asView(wanted), viewId);
-      if (stale) showNotice(stale); else clearNotice();
+      if (stale) showNotice(stale); else if (lost) showNotice(lost); else clearNotice();
       // A user-originated selection -- a model or an option -- earns a history
       // entry; a reload, a normalisation and a history restoration do not.
       // Either way the URL written is the ECHOED options and the presentation
@@ -411,14 +446,18 @@ async function main() {
     else history.replaceState({}, '', url);
   };
 
-  const startLoad = async (source, { model = null, options, presentation = null, push = false, lowering = null }) => {
+  const startLoad = async (source, { model = null, options, presentation = null, push = false, lowering = null, focus = null }) => {
     clearError(); clearNotice();
     coordinator.cancel();
     lowerInflight = null;
-    pending = { model, presentation, push, lowering };
+    pending = { model, presentation, push, lowering, focus };
     await coordinator.load({ ...source, readBytes: () => store.freshBytes() },
-      { options, prefer: preferFor(presentation) });
+      { options, prefer: preferFor(presentation), focus });
   };
+
+  /* Rebuilding the model on screen keeps its selection when the graph is the
+   * same; the renderer then decides whether the node still exists. */
+  const sameModelFocus = () => (flowSelection ? carriedFocus(flowSelection.graphId) : null);
 
   /* Every construction-control change starts a new export, keeping whatever is
    * currently on screen -- view or comparison -- as a preference. */
@@ -428,6 +467,7 @@ async function main() {
     startLoad(source, {
       model: loadedModel, options: P.optionsFromControls(controls),
       presentation: coordinator.presentation, push: true, lowering: lowerState,
+      focus: sameModelFocus(),
     }).catch((e) => showError(e.message));
   };
 
@@ -449,19 +489,23 @@ async function main() {
   const changePresentation = async (presentation, mode) => {
     clearError(); clearNotice();
     const before = coordinator.presentation;
+    const carried = carriedFocus(graphOf(presentation));
+    const focusBefore = coordinator.focus;
     coordinator.cancel();
     /* The one place a descriptor becomes a renderer selection. A flow must NOT
      * fall through to `{view}`: the stage-only route would refuse it, and the
      * page would report a failure for a destination it declares. */
+    const kept = carried ? { focus: { nodeId: carried.nodeId } } : {};
     await coordinator.present(presentation.kind === 'comparison'
       ? { comparison: presentation.comparison }
       : presentation.kind === 'flow'
-        ? { flow: presentation.view }
-        : { view: presentation.view });
+        ? { flow: presentation.view, ...kept }
+        : { view: presentation.view, ...kept });
     const shown = coordinator.presentation;
     if (shown?.kind === 'single') lastView = shown.view;
-    // A selection belongs to the flow that was on screen when it was made.
-    if (shown?.kind !== 'flow') flowSelection = null;
+    // A selection belongs to the graph it was made on: kept only when the
+    // renderer re-selected it there, never carried to another graph.
+    const lost = adoptFocus(carried, focusBefore, shown ? viewName(shown) : 'this view');
     // Always: a refused change must not leave a control claiming a destination
     // the page never reached.
     renderSession(shown);
@@ -469,6 +513,7 @@ async function main() {
     // leaves the previous presentation on screen, and a history entry for it
     // would record a navigation that never happened.
     if (!P.samePresentation(before, shown)) writeUrl(mode, shown);
+    if (lost) showNotice(lost);
   };
 
   const response = await fetch(new URL('./catalog.json', document.baseURI));
@@ -505,6 +550,7 @@ async function main() {
     startLoad(source, {
       model: loadedModel, options: P.optionsFromControls(controls),
       presentation: coordinator.presentation, lowering: lowerState,
+      focus: sameModelFocus(),
     }).catch((e) => showError(e.message));
   });
   clearLocal.addEventListener('click', () => {
@@ -544,10 +590,21 @@ async function main() {
   constantsSelect.addEventListener('change', () => {
     clearError(); clearNotice();
     coordinator.cancel();
-    coordinator.setConstants(constantsSelect.value).then(() => {
+    setConstantsKeepingSelection(constantsSelect.value).then(() => {
       writeUrl('push', coordinator.presentation);
     }, (e) => showError(e.message)).finally(renderConstantsControl);
   });
+
+  /* Same graph, same view: only the grouping changes, so the selected node must
+   * still be the selected node afterwards. */
+  const setConstantsKeepingSelection = async (mode) => {
+    const carried = flowSelection ? carriedFocus(flowSelection.graphId) : null;
+    const before = coordinator.focus;
+    await coordinator.setConstants(mode, { focus: carried ? { nodeId: carried.nodeId } : null });
+    const shown = coordinator.presentation;
+    const lost = adoptFocus(carried, before, shown ? viewName(shown) : 'this view');
+    if (lost) showNotice(lost);
+  };
 
   /* Startup and history share one rule: compare the request the URL describes
    * with the request behind the retained session. A difference is a load; an
@@ -581,7 +638,7 @@ async function main() {
     // presentation change of its own, independent of which view/comparison
     // the rest of this function goes on to resolve.
     if (desiredConstants !== coordinator.constants) {
-      await coordinator.setConstants(desiredConstants);
+      await setConstantsKeepingSelection(desiredConstants);
       renderConstantsControl();
     }
     const desired = normalizeLowering(decoded.lowering);
