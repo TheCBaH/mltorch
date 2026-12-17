@@ -551,6 +551,10 @@ const VARIANT_SPELLING = /^[a-z][a-z0-9_]*(:[A-Za-z0-9_,./-]+)?$/;
 /* `dialect=` names the graph the node id belongs to; absent means Native. Only
  * the shape is checked here, the bridge's vocabulary says which are real. */
 export const DEFAULT_DIALECT = 'native';
+/* The stage view whose graph a dialect's node ids belong to, by the exporter's
+ * stable view id (the one `?view=` already carries). Alphabetical. */
+const LOWERING_VIEW_ID = Object.freeze({ native: 'v/canonical', native4d: 'v/native4d' });
+export const loweringViewId = (dialect) => LOWERING_VIEW_ID[dialect] ?? null;
 const DIALECT_SPELLING = /^[a-z][a-z0-9_]{0,30}$/;
 export const isNodeSpelling = (text) => typeof text === 'string' && NODE_SPELLING.test(text);
 export const isVariantSpelling = (text) => typeof text === 'string' && text.length <= 200 && VARIANT_SPELLING.test(text);

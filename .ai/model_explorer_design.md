@@ -2161,6 +2161,37 @@ The consequences run through the whole design: a spurious or missing selection c
 a stale or absent action row and **never a navigation**, which is what makes [D2]'s
 two residual cases tolerable rather than blocking.
 
+**Following a selection is not a navigation.** The rule above keeps a stray selection
+from exporting or changing the presentation. The open lowering pane follows the
+selection by a different mechanism and does not break it: when the pane is open and not
+pinned, selecting a canonical-shaped node of the dialect's own stage view points the pane
+at that node. That is served from the cache keyed by (dialect, node, spelling), or asks
+the coordinator's one live request, which silences an older one, so a late reply for an
+earlier node cannot render under a newer header; it sends no export and changes no
+presentation; and it rewrites the URL with `replaceState`, so clicking through the graph
+adds no history entry. Opening the pane with **Show lowering** is the explicit act and
+still pushes. A selection with no lowering (a constant, a node of another graph) leaves
+the code where it was and the pane says so, with a button that selects the code's node.
+
+**Pinning.** The code header's **Pin** stops the following: the pane keeps its node while
+other nodes are selected, and the header and the inspector name both contexts ("Pinned to
+Linear · n414 · Canonical Native"; "Selected Adaptive_avg_pool2d · n410"). **Reveal pinned
+node** selects the pinned node where its view is on screen and otherwise presents that
+view with the node as its focus (§20.5). **Follow selection** catches up with the current
+selection at once, and **Show lowering** unpins, since it chooses a node. Pin state is
+browser-only (`lowerState.pinned`) and is not in the URL: a link focuses its node in the
+graph (the link of a dialect's own view with `node=` passes that node as the focus), so on
+reload following and pinned look the same.
+
+**A Stage Program or Kernel value is not a canonical node, but it computes one.** Its
+`canonical_native_node` attribute names the operator, so the inspector offers **Inspect
+canonical operator nK** (the canonical view with nK as the focus) and **Show lowering of
+nK**. The latter records where the user came from in the browser-only
+`lowerState.origin` (`{view, node}`, never in the URL), and the code header says "Lowering
+of canonical operator Linear · nK (from Kernel v315)". A selection of that value agrees
+with the code; any other non-canonical selection is the ineligible case above. Selecting
+the canonical operator itself drops the origin.
+
 A state offers the stage view its `State.view` names; a transition offers its
 `Transition.comparison` by that comparison's own label, or nothing at all. No graph,
 label, layer or endpoint is ever consulted to invent one.

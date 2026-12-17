@@ -18,6 +18,42 @@ export const CANONICAL_NODE = /^n(0|[1-9][0-9]{0,8})$/;
 /* The stage view a lowering dialect's node ids belong to. */
 export const LOWERING_STAGE = Object.freeze({ native: 'stage:canonical', native4d: 'stage:native4d' });
 
+/* The node of the dialect's stage view that a selection offers the lowering of,
+ * or null: the selection must be on that view's graph and canonical-shaped. */
+export function eligibleLowering(index, selection, dialect) {
+  const view = index?.views?.find((v) => v.kind === LOWERING_STAGE[dialect]);
+  return view && selection && selection.graphId === view.graph && CANONICAL_NODE.test(selection.nodeId)
+    ? selection.nodeId : null;
+}
+
+/**
+ * How the code pane's destination relates to the selection, as data. The pane
+ * either follows the selection or is pinned; `note` is what the header must say
+ * when the two differ:
+ *   - `pinned`: the code stays on its node although another is selected;
+ *   - `ineligible`: following, but the selection has no lowering (a constant, a
+ *     node of another graph), so the code still shows its last node.
+ * A destination reached from a Kernel or Stage Program value (`origin`) agrees
+ * with a selection of that value.
+ */
+export function codeContext({ index, lowerState, selection }) {
+  if (!lowerState || !index) return null;
+  const view = index.views.find((v) => v.kind === LOWERING_STAGE[lowerState.dialect]) ?? null;
+  const label = view ? index.graph(view.graph).byId.get(lowerState.node)?.label ?? null : null;
+  const base = {
+    node: lowerState.node, label, view: view?.label ?? view?.id ?? null,
+    pinned: lowerState.pinned === true, origin: lowerState.origin ?? null, note: null,
+  };
+  if (!selection) return base;
+  const selected = { id: selection.nodeId, label: index.graph(selection.graphId).byId.get(selection.nodeId)?.label ?? selection.nodeId };
+  const fromOrigin = base.origin !== null && base.origin.node === selection.nodeId
+    && index.viewByGraph.get(selection.graphId)?.label === base.origin.view;
+  const eligible = eligibleLowering(index, selection, lowerState.dialect);
+  if (fromOrigin || (eligible === lowerState.node && base.origin === null)) return base;
+  if (base.pinned) return { ...base, note: { kind: 'pinned', selected } };
+  return eligible === null ? { ...base, note: { kind: 'ineligible', selected } } : base;
+}
+
 /* Long fan-outs are cut, with the remainder counted, so one hub node cannot make
  * the panel the height of the graph. */
 export const MAX_LINKS = 24;
@@ -114,6 +150,14 @@ export function inspectorModel({ index, selection, nodeInfo, shown }) {
     detailView: entry.linked && index.detailViewById.has(entry.detailView) ? entry.detailView : null,
   } : null;
 
+  // A Stage Program or Kernel value computes one canonical operator, which the
+  // canonical view can show and the lowering pane can describe.
+  const canonicalView = index.views.find((v) => v.kind === 'stage:canonical') ?? null;
+  const canonical = entry && canonicalView && entry.operator !== mine.nodeId && mine.graphId !== canonicalView.graph
+    && index.graph(canonicalView.graph).byId.has(entry.operator)
+    ? { operator: entry.operator, view: canonicalView.id, from: { view: viewLabelOf(index, mine.graphId), node: mine.nodeId } }
+    : null;
+
   const info = nodeInfo && nodeInfo.graph === mine.graphId && nodeInfo.node === mine.nodeId ? nodeInfo : null;
   let details = null;
   if (isStageSelection(index, mine)) {
@@ -140,6 +184,7 @@ export function inspectorModel({ index, selection, nodeInfo, shown }) {
     outputs,
     values: graph.values.get(mine.nodeId) ?? [],
     lowering,
+    canonical,
     computation,
     flow,
     details,
@@ -159,11 +204,12 @@ function nodeLink(id, text, onReveal) {
   return button;
 }
 
-function renderHeader(container, model) {
+function renderHeader(container, model, pinnedTo) {
   container.replaceChildren();
   if (model.kind !== 'node') { container.hidden = true; return; }
   container.hidden = false;
   container.append(el('h2', `${model.label} · ${model.id} · ${model.view}`));
+  if (pinnedTo) container.append(el('p', `Selected. The code pane is pinned to ${pinnedTo}.`, 'note inspector-pinned'));
   if (model.namespace) container.append(el('p', model.namespace, 'note'));
   if (!model.found) container.append(el('p', 'This node is not in the graph on screen.', 'note'));
 }
@@ -227,16 +273,27 @@ function renderOutputs(container, model, onReveal) {
   }
 }
 
-function renderLowering(container, model, onLowering) {
+function renderLowering(container, model, handlers) {
   container.replaceChildren();
-  if (model.kind !== 'node' || !model.lowering) { container.hidden = true; return; }
+  if (model.kind !== 'node' || !(model.lowering || model.canonical)) { container.hidden = true; return; }
   container.hidden = false;
-  const { node, dialect } = model.lowering;
-  container.append(el('p', `Selected: ${node} — ${dialect === 'native' ? 'canonical' : dialect} node`, 'note'));
-  const button = el('button', 'Show lowering', 'flow-action');
-  button.type = 'button';
-  button.addEventListener('click', () => onLowering(node, dialect));
-  container.append(button);
+  const button = (label, onClick) => {
+    const b = el('button', label, 'flow-action');
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    container.append(b);
+  };
+  if (model.lowering) {
+    const { node, dialect } = model.lowering;
+    container.append(el('p', `Selected: ${node} — ${dialect === 'native' ? 'canonical' : dialect} node`, 'note'));
+    button('Show lowering', () => handlers.onLowering(node, dialect, null));
+  }
+  if (model.canonical) {
+    const { operator, view, from } = model.canonical;
+    container.append(el('p', `Selected: ${from.node} — computes canonical operator ${operator}`, 'note'));
+    button(`Inspect canonical operator ${operator}`, () => handlers.onCanonical(operator, view));
+    button(`Show lowering of ${operator}`, () => handlers.onLowering(operator, 'native', from));
+  }
 }
 
 function renderComputation(container, model, handlers) {
@@ -321,12 +378,15 @@ function renderDetails(container, model) {
  * Renders `model` into the inspector's sections. `parts` names the containers
  * (`header`, `summary`, `inputs`, `outputs`, `lowering`, `computation`, `flow`,
  * `details`); `handlers` is `{ onReveal(nodeId), onLowering(node, dialect),
- * onShowLinked(viewId), onShowOmitted(operator), onFlowAction(presentation) }`.
+ * onShowLinked(viewId), onShowOmitted(operator), onFlowAction(presentation) }`, with
+ * `onCanonical(operator, viewId)` and an optional `pinnedTo` text. `onLowering`'s
+ * third argument is the origin (`{ view, node }`) of a lowering reached from a
+ * Stage Program or Kernel value, or null.
  */
 export function renderInspector(parts, model, index, handlers) {
-  renderHeader(parts.header, model);
+  renderHeader(parts.header, model, handlers.pinnedTo ?? null);
   renderSummary(parts.summary, model);
-  renderLowering(parts.lowering, model, handlers.onLowering);
+  renderLowering(parts.lowering, model, handlers);
   renderComputation(parts.computation, model, handlers);
   renderFlow(parts.flow, model, index, handlers.onFlowAction);
   renderInputs(parts.inputs, model, handlers.onReveal);

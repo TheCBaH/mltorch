@@ -789,6 +789,20 @@ test('a newer lowering request silences the older one\'s answer', async () => {
   assert.equal(s.calls.lowerings[0].artifact.body.text, 'new');
 });
 
+test('a reply for an older node never lands after a newer request, whatever order the worker answers in', async () => {
+  const s = await loaded();
+  await s.coordinator.openLowering(414, { variant: 'js' });
+  await s.coordinator.openLowering(410, { variant: 'js' });
+  await s.coordinator.openLowering(412, { variant: 'js' });
+  const worker = s.workers.at(-1);
+  const [a, b, c] = s.calls.buildLowering.map((r) => r.id);
+  worker.onmessage(artifactFrame(c, 'n412'));           // the newest answers first
+  worker.onmessage(artifactFrame(a, 'n414 late'));      // then the oldest, long after it was replaced
+  worker.onmessage(artifactFrame(b, 'n410 late'));
+  assert.deepEqual(s.calls.lowerings.map((l) => [l.node, l.artifact.body.text]), [[412, 'n412']]);
+  assert.deepEqual(s.errors, []);
+});
+
 test('a failed lowering is reported once and the worker is respawned for the next', async () => {
   const s = await loaded();
   await s.coordinator.openLowering(1);

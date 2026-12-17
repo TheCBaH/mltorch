@@ -45,6 +45,7 @@ async function main() {
     onFlowSelect: (selection) => {
       flowSelection = selection;
       requestNodeInfo();
+      followSelection();
       renderFlowChrome();
     },
   });
@@ -168,9 +169,9 @@ async function main() {
     const kept = carried && focus?.requested === carried.nodeId
       && focus.shown?.graphId === carried.graphId ? focus.shown : null;
     flowSelection = kept;
-    if (kept) requestNodeInfo();
+    if (kept) { requestNodeInfo(); followSelection(); }
     renderFlowChrome();
-    return carried && !kept ? `The selected node ${carried.nodeId} is not in ${where}.` : null;
+    return carried && !kept && !carried.quiet ? `The selected node ${carried.nodeId} is not in ${where}.` : null;
   };
 
   const asView = (presentation) =>
@@ -240,13 +241,16 @@ async function main() {
       : active ? index.flowView : null;
     const shown = view ? { graphId: view.graph, label: view.label ?? view.id, kind: active ? 'flow' : 'single' } : null;
     const model = inspector.inspectorModel({ index, selection: flowSelection, nodeInfo, shown });
+    const context = inspector.codeContext({ index, lowerState, selection: flowSelection });
     inspector.renderInspector({
       header: $('inspector-header'), summary: $('inspector-summary'),
       lowering: $('lowering-action'), computation: $('computation-action'), flow: $('flow-selection'),
       inputs: $('inspector-inputs'), outputs: $('inspector-outputs'), details: $('node-info'),
     }, model, index, {
       onReveal: (nodeId) => { if (!renderer.reveal(nodeId)) showNotice(`${nodeId} cannot be selected in this view.`); },
-      onLowering: (node, dialect) => openLowering(node, dialect),
+      onLowering: (node, dialect, origin) => openLowering(node, dialect, origin),
+      onCanonical: (operator, viewId) => changeFromControl(P.singlePresentation(viewId), operator),
+      pinnedTo: context?.note?.kind === 'pinned' ? contextName(context) : null,
       onShowLinked: (viewId) => changeFromControl(P.singlePresentation(viewId)),
       onShowOmitted: (operator) => coordinator.openDetail({ parentGraph: index.canonicalGraph, node: Number(operator.slice(1)) })
         .catch((e) => showError(e.message)),
@@ -256,7 +260,13 @@ async function main() {
     panels.renderFlowLegend($('flow-legend'), index, active);
     panels.renderSelectionPlaceholder($('selection-placeholder'),
       [$('flow-selection'), $('lowering-action'), $('computation-action')]);
+    // The code pane's own row about the selection: redrawn alone, so the code
+    // text, its scroll position and the focused tab stay as they are.
+    const row = pane.querySelector('.code-context');
+    if (lowerState && row) codePane.renderContext(row, context, codeHandlers);
   };
+  const contextName = (context) =>
+    [context.label ? `${context.label} · ${context.node}` : context.node, context.view].filter(Boolean).join(' · ');
 
   const renderSession = (presentation) => {
     if (!index) return;
@@ -364,7 +374,9 @@ async function main() {
       if (viewId) lastView = viewId;
       // A new document: a selection from the previous one is gone unless the
       // renderer re-selected it on the same graph.
-      const carried = pending?.focus ?? null;
+      const carried = pending?.focus
+        ? { ...pending.focus, graphId: pending.focus.graphId ?? index.viewById.get(pending.focus.view)?.graph ?? null }
+        : null;
       const lost = adoptFocus(carried, null, shown ? viewName(shown) : 'the new export');
       renderSession(shown);
       const wanted = pending?.presentation ?? null;
@@ -440,12 +452,51 @@ async function main() {
       ? bridge.lowering.diff(text(left), text(right), left.spelling, right.spelling)
       : null;
     const overlayModel = { metrics, metric: overlay.metric, state: overlay.state, text: overlay.text };
-    codePane.renderCodePane(pane, { vocabulary, dialect: lowerState.dialect, node: lowerState.node, left, right, diff, overlay: overlayModel }, {
-      onMetric: setOverlayMetric,
-      onSelect: (side, spelling) => setLowering({ ...lowerState, [side]: spelling }, 'push'),
-      onCompare: (on) => setLowering({ ...lowerState, right: on ? otherFamily(lowerState.left) : null }, 'push'),
-      onClose: () => setLowering(null, 'push'),
-    });
+    const context = inspector.codeContext({ index, lowerState, selection: flowSelection });
+    codePane.renderCodePane(pane, {
+      vocabulary, dialect: lowerState.dialect, node: lowerState.node, label: context?.label ?? null,
+      origin: lowerState.origin ?? null, context, left, right, diff, overlay: overlayModel,
+    }, codeHandlers);
+  }
+
+  const codeHandlers = {
+    onMetric: setOverlayMetric,
+    onSelect: (side, spelling) => setLowering({ ...lowerState, [side]: spelling }, 'push'),
+    onCompare: (on) => setLowering({ ...lowerState, right: on ? otherFamily(lowerState.left) : null }, 'push'),
+    onClose: () => setLowering(null, 'push'),
+    onPin: (pinned) => {
+      lowerState = { ...lowerState, pinned };
+      // Following again means catching up with the selection at once.
+      if (!followSelection()) renderLowering();
+      renderFlowChrome();
+    },
+    onReveal: () => revealLowered(),
+  };
+
+  /* The code follows the selection unless it is pinned. This is not a
+   * navigation: it is served from the cache keyed by node (or asks the one live
+   * request), and rewrites the URL with `replaceState`, so no history entry is
+   * made for a click on the graph. A selection with no lowering (a constant, a
+   * node of another graph) leaves the code where it was; the pane says so. */
+  function followSelection() {
+    if (!lowerState || lowerState.pinned === true || !index) return false;
+    const node = inspector.eligibleLowering(index, flowSelection, lowerState.dialect);
+    if (node === null || (node === lowerState.node && !lowerState.origin)) return false;
+    setLowering({ ...lowerState, node, origin: null }, 'replace');
+    return true;
+  }
+
+  /* Selects the lowered node in the graph: where that dialect's view is on
+   * screen the element is told to; otherwise the view is presented with the node
+   * as its focus. */
+  function revealLowered() {
+    const view = lowerState && index?.views.find((v) => v.kind === inspector.LOWERING_STAGE[lowerState.dialect]);
+    if (!view) return;
+    if (asView(coordinator.presentation) === view.id) {
+      if (!renderer.reveal(lowerState.node)) showNotice(`${lowerState.node} cannot be selected in this view.`);
+    } else {
+      changeFromControl(P.singlePresentation(view.id), lowerState.node);
+    }
   }
 
   /* The next family after the one shown, so a new comparison is never the same
@@ -505,9 +556,12 @@ async function main() {
     pump();
   }
 
-  const openLowering = (node, dialect = P.DEFAULT_DIALECT) => {
+  /* Asking for a node's lowering chooses it, so the pane is no longer pinned to
+   * an earlier one. `origin` is the Kernel or Stage Program value the operator
+   * was reached from; it is browser state and never reaches the URL. */
+  const openLowering = (node, dialect = P.DEFAULT_DIALECT, origin = null) => {
     const family = vocabulary.find((f) => f.name === DEFAULT_LOWERING_FAMILY) ?? vocabulary[0];
-    setLowering({ left: family.name, right: null, ...(lowerState ?? {}), dialect, node }, 'push');
+    setLowering({ left: family.name, right: null, ...(lowerState ?? {}), dialect, node, pinned: false, origin }, 'push');
   };
 
   const writeUrl = (mode, presentation) => {
@@ -530,7 +584,7 @@ async function main() {
     $('building').textContent = `Building ${pending.name}…`;
     $('building').hidden = false;
     await coordinator.load({ ...source, readBytes: () => store.freshBytes() },
-      { options, prefer: preferFor(presentation), focus });
+      { options, prefer: preferFor(presentation), focus: focus && { nodeId: focus.nodeId } });
   };
 
   /* Rebuilding the model on screen keeps its selection when the graph is the
@@ -555,7 +609,13 @@ async function main() {
     clearError(); clearNotice();
     coordinator.cancel();
     const source = await store.fetchCatalog({ ...entry, sourceRef: catalog.sourceRef });
-    await startLoad(source, { model: id, options, presentation, push, lowering });
+    // A link that opens a dialect's own view with the code of one of its nodes
+    // focuses that node, so the graph and the code name the same operator. The
+    // graph is resolved against the session that arrives (`view`), and a node
+    // the model lacks is reported by the code pane, not twice.
+    const focus = lowering && presentation?.kind === 'single' && presentation.view === P.loweringViewId(lowering.dialect)
+      ? { nodeId: lowering.node, view: presentation.view, quiet: true } : null;
+    await startLoad(source, { model: id, options, presentation, push, lowering, focus });
   };
 
   /* Presentation only: no worker message, no bridge call, no rewritten session
@@ -564,10 +624,12 @@ async function main() {
    * The descriptor is translated into the renderer's selection here and nowhere
    * else, so `presentation.js`'s closed sum is the only vocabulary the rest of
    * the page speaks. */
-  const changePresentation = async (presentation, mode) => {
+  const changePresentation = async (presentation, mode, focusNode = null) => {
     clearError(); clearNotice();
     const before = coordinator.presentation;
-    const carried = carriedFocus(graphOf(presentation));
+    // A node the caller names outranks the selection that would be carried.
+    const target = graphOf(presentation);
+    const carried = focusNode && target ? { nodeId: focusNode, graphId: target } : carriedFocus(target);
     const focusBefore = coordinator.focus;
     coordinator.cancel();
     /* The one place a descriptor becomes a renderer selection. A flow must NOT
@@ -711,8 +773,8 @@ async function main() {
   /* Both selectors fail the same way: on error the chrome is re-rendered from
    * what the coordinator is still showing, so a control can never claim a
    * presentation the page failed to open. */
-  const changeFromControl = (presentation) => {
-    changePresentation(presentation, 'push').catch((e) => {
+  const changeFromControl = (presentation, focusNode = null) => {
+    changePresentation(presentation, 'push', focusNode).catch((e) => {
       showError(e.message);
       renderSession(coordinator.presentation);
     });
@@ -815,8 +877,15 @@ async function main() {
     if (!P.sameLowering(desired, lowerState)) setLowering(desired, null);
     const wanted = P.resolvePresentation(index, decoded.presentation);
     if (wanted) {
-      if (P.samePresentation(wanted, coordinator.presentation)) return;
-      return changePresentation(wanted, mode);
+      // A link to a dialect's own view with the code of one of its nodes names
+      // that node in the graph too.
+      const linked = desired && wanted.kind === 'single' && wanted.view === P.loweringViewId(desired.dialect)
+        ? desired.node : null;
+      if (P.samePresentation(wanted, coordinator.presentation)) {
+        if (linked && flowSelection?.nodeId !== linked) renderer.reveal(linked);
+        return;
+      }
+      return changePresentation(wanted, mode, linked);
     }
     // The URL named something this session does not declare. Nothing is opened
     // and nothing is torn down; the URL is corrected to what is on screen so a

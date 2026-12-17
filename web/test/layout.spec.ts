@@ -320,3 +320,166 @@ test('the visualizer info panel is hidden, and its toggle shows it with the sele
   await expect(page.locator('#inspector-header')).toHaveText(/^Linear · n414/);
   await expect(page.locator('#error')).toBeHidden();
 });
+
+/* ------------------------------------------------------- code follows selection */
+
+const pane = (page: Page) => page.locator('#code-pane');
+const title = (page: Page) => page.locator('#code-pane .code-head h3');
+const codeText = (page: Page) => page.locator('#code-pane .code-column[data-side="left"] .code-text');
+const queryParam = (page: Page, key: string) => new URL(page.url()).searchParams.get(key);
+
+async function openCodeFor(page: Page, nodeId: string) {
+  await selectAndForget(page, nodeId, 'g/native/001');
+  await page.locator('#lowering-action .flow-action').click();
+  await expect(title(page)).toContainText(nodeId);
+  await expect(codeText(page)).toBeVisible({ timeout: 120_000 });
+}
+
+test('the code follows the selection with replaceState, and the header and text name the same node', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  const text414 = await codeText(page).textContent();
+  const entries = await page.evaluate(() => history.length);
+
+  await selectAndForget(page, 'n410', 'g/native/001');
+  await expect(title(page)).toHaveText(/Adaptive_avg_pool2d · n410/);
+  await expect(codeText(page)).toBeVisible({ timeout: 120_000 });
+  expect(queryParam(page, 'node')).toBe('n410');
+  expect(await page.evaluate(() => history.length), 'following added a history entry').toBe(entries);
+  expect(await codeText(page).textContent()).not.toBe(text414);
+  await expect(page.locator('#code-pane .code-context')).toBeHidden();
+  await expect(page.locator('#error')).toBeHidden();
+});
+
+test('a selection with no lowering leaves the code and says so, and Reveal selects the code\'s node', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  await selectAndForget(page, 'const:t728', 'g/native/001');
+  await expect(title(page)).toHaveText(/Linear · n414/);
+  const context = page.locator('#code-pane .code-context');
+  await expect(context).toContainText('Showing Linear · n414. The selected constant const:t728 has no lowering');
+  expect(queryParam(page, 'node')).toBe('n414');
+  await context.getByRole('button', { name: 'Reveal n414' }).click();
+  await expect.poll(async () => (await graphSelection(page)).selected, { timeout: 60_000 }).toBe('n414');
+  await expect(context).toBeHidden();
+});
+
+test('a pinned pane keeps its node, labels both contexts, and Reveal pinned node returns to it', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  await page.locator('#code-pane .code-pin').click();
+  await expect(page.locator('#code-pane .code-pin')).toHaveText('Follow selection');
+
+  await selectAndForget(page, 'n410', 'g/native/001');
+  await expect(page.locator('#inspector-header')).toHaveText(/^Adaptive_avg_pool2d · n410/);
+  await expect(page.locator('#inspector-header')).toContainText('pinned to Linear · n414 · Canonical Native');
+  await expect(title(page)).toHaveText(/Linear · n414/);
+  await expect(page.locator('#code-pane .code-context')).toContainText('Pinned to Linear · n414 · Canonical Native. Selected Adaptive_avg_pool2d · n410.');
+  expect(queryParam(page, 'node')).toBe('n414');
+
+  await page.getByRole('button', { name: 'Reveal pinned node' }).click();
+  await expect.poll(async () => (await graphSelection(page)).selected, { timeout: 60_000 }).toBe('n414');
+  await expect(page.locator('#code-pane .code-context')).toBeHidden();
+
+  // Following again catches up with the selection at once.
+  await selectAndForget(page, 'n410', 'g/native/001');
+  await page.locator('#code-pane .code-pin').click();
+  await expect(title(page)).toHaveText(/Adaptive_avg_pool2d · n410/);
+  expect(queryParam(page, 'node')).toBe('n410');
+});
+
+/* The lowering worker's replies are held until released, so an older node's answer
+ * can arrive after a newer node was selected. */
+const HOLD_LOWERING_REPLIES = () => {
+  const w = window as any;
+  w.__held = [];
+  w.__hold = false;
+  const Native = window.Worker;
+  window.Worker = class extends Native {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url as any, options);
+      if (new URL(url as any, document.baseURI).href !== new URL('./lowering_worker.js', document.baseURI).href) return;
+      this.addEventListener('message', (e: MessageEvent) => {
+        if (!w.__hold || (e as any).__released) return;
+        e.stopImmediatePropagation();
+        w.__held.push(() => {
+          const again = new MessageEvent('message', { data: e.data });
+          (again as any).__released = true;
+          this.dispatchEvent(again);
+        });
+      });
+    }
+  } as any;
+};
+
+test('a late reply for an older node never lands under the newer node\'s header', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(HOLD_LOWERING_REPLIES);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await selectAndForget(page, 'n414', 'g/native/001');
+  await expect(page.locator('#lowering-action .flow-action')).toBeVisible({ timeout: 90_000 });
+  // Node info for the selection may still be answering; hold only what follows.
+  await expect(page.locator('#node-info dl')).toBeVisible({ timeout: 90_000 });
+  await page.evaluate(() => { (window as any).__hold = true; });
+  await page.locator('#lowering-action .flow-action').click();
+  await expect(title(page)).toContainText('n414');
+  await expect(page.locator('#code-pane .code-column .note')).toHaveText('Lowering…');
+
+  await selectAndForget(page, 'n410', 'g/native/001');
+  await expect(title(page)).toContainText('n410');
+  // The worker answers the older request now, then the newer one.
+  await expect.poll(() => page.evaluate(() => (window as any).__held.length), { timeout: 120_000 }).toBeGreaterThan(0);
+  await page.evaluate(() => { const w = window as any; w.__hold = false; for (const release of w.__held.splice(0)) release(); });
+  await expect(codeText(page)).toBeVisible({ timeout: 120_000 });
+  await expect(title(page)).toContainText('n410');
+  expect(queryParam(page, 'node')).toBe('n410');
+  const text410 = await codeText(page).textContent();
+
+  // And what is shown for n414 is its own text, not what arrived late.
+  await selectAndForget(page, 'n414', 'g/native/001');
+  await expect(title(page)).toContainText('n414');
+  await expect.poll(async () => await codeText(page).textContent(), { timeout: 120_000 }).not.toBe(text410);
+  await expect(page.locator('#error')).toBeHidden();
+});
+
+test('a link to code focuses its node in the graph, and the inspector names it', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical&node=n410&lower=js');
+  await expect(codeText(page)).toBeVisible({ timeout: 180_000 });
+  await expect.poll(async () => (await graphSelection(page)).uiState, { timeout: 60_000 }).toBe('n410');
+  await expect(page.locator('#inspector-header')).toHaveText(/^Adaptive_avg_pool2d · n410/);
+  await expect(page.locator('#notice')).toBeHidden();
+  await expect(page.locator('#code-pane .code-context')).toBeHidden();
+  expect(queryParam(page, 'node')).toBe('n410');
+});
+
+test('a Kernel value reaches its canonical operator and the lowering of it, with the origin in the header', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/kernel');
+  await loaded(page);
+  await selectAndForget(page, 'v315', 'g/kernel/000');
+  const actions = page.locator('#lowering-action');
+  await expect(actions).toContainText('computes canonical operator n0', { timeout: 90_000 });
+  await actions.getByRole('button', { name: 'Show lowering of n0' }).click();
+  await expect(title(page)).toContainText('canonical operator');
+  await expect(title(page)).toContainText('n0 (from Kernel v315)');
+  await expect(codeText(page)).toBeVisible({ timeout: 120_000 });
+  expect(queryParam(page, 'node')).toBe('n0');
+  // The Kernel value that explains the code is still the selection: nothing to reconcile.
+  await expect(page.locator('#code-pane .code-context')).toBeHidden();
+
+  await actions.getByRole('button', { name: 'Inspect canonical operator n0' }).click();
+  await expect(page.locator('#view-label')).toHaveText('Canonical Native', { timeout: 90_000 });
+  await expect.poll(async () => (await graphSelection(page)).uiState, { timeout: 90_000 }).toBe('n0');
+  await expect(page.locator('#inspector-header')).toHaveText(/· n0 · Canonical Native/);
+  // Selecting the operator itself replaces the origin: the code now follows the graph.
+  await expect(title(page)).not.toContainText('from Kernel');
+  await expect(page.locator('#error')).toBeHidden();
+});

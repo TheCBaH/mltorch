@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildIndex } from '../app/presentation.js';
-import { inspectorModel, MAX_LINKS } from '../app/inspector.js';
+import { codeContext, eligibleLowering, inspectorModel, MAX_LINKS } from '../app/inspector.js';
 
 const edge = (source, output, input) => ({ sourceNodeId: source, sourceNodeOutputId: output, targetNodeInputId: input });
 const slot = (id, dtype, shape) => ({ id, attrs: [{ key: 'dtype', value: dtype }, { key: 'shape', value: shape }] });
@@ -137,4 +137,70 @@ test('a flow node offers its flow action and nothing for a stage', () => {
   assert.equal(m.label, 'Canonical');
   assert.deepEqual(m.flow, { nodeId: 's0', graphId: 'g/flow' });
   assert.equal(m.lowering, null);
+});
+
+/* ------------------------------------------------------- code follows selection */
+
+const sel = (nodeId, graphId = 'g/native/001') => ({ nodeId, graphId, collectionLabel: 'c' });
+const code = (extra = {}) => ({ dialect: 'native', node: 'n414', left: 'js', right: null, ...extra });
+
+test('only a canonical-shaped node of the dialect\'s own graph is eligible for lowering', () => {
+  assert.equal(eligibleLowering(index, sel('n410'), 'native'), 'n410');
+  assert.equal(eligibleLowering(index, sel('const:t728'), 'native'), null);
+  assert.equal(eligibleLowering(index, sel('n410', 'g/native/000'), 'native'), null);
+  assert.equal(eligibleLowering(index, sel('n410'), 'native4d'), null, 'no native4d view in this session');
+  assert.equal(eligibleLowering(index, null, 'native'), null);
+});
+
+test('the code context labels the operator and says nothing while selection and code agree', () => {
+  const ctx = codeContext({ index, lowerState: code(), selection: sel('n414') });
+  assert.deepEqual(ctx, { node: 'n414', label: 'Linear', view: 'Canonical Native', pinned: false, origin: null, note: null });
+  assert.equal(codeContext({ index, lowerState: code(), selection: null }).note, null);
+  assert.equal(codeContext({ index, lowerState: null, selection: sel('n414') }), null);
+});
+
+test('an ineligible selection leaves a note; a pinned one differing from the code leaves another', () => {
+  const constant = codeContext({ index, lowerState: code(), selection: sel('const:t728') });
+  assert.deepEqual(constant.note, { kind: 'ineligible', selected: { id: 'const:t728', label: 'constant' } });
+  const pinned = codeContext({ index, lowerState: code({ pinned: true }), selection: sel('n410') });
+  assert.equal(pinned.pinned, true);
+  assert.deepEqual(pinned.note, { kind: 'pinned', selected: { id: 'n410', label: 'Adaptive_avg_pool2d' } });
+  // Pinned on the very node that is selected: nothing to explain.
+  assert.equal(codeContext({ index, lowerState: code({ pinned: true }), selection: sel('n414') }).note, null);
+  // Following and eligible: the page is about to follow, so there is nothing to say.
+  assert.equal(codeContext({ index, lowerState: code(), selection: sel('n410') }).note, null);
+});
+
+/* A Kernel value computing canonical operator n414. */
+const KERNEL = {
+  ...SESSION,
+  views: [...SESSION.views, view('v/kernel', 'stage:kernel', 'g/kernel/000', 'Kernel')],
+  graphCollections: [{ label: 'c', graphs: [...SESSION.graphCollections[0].graphs,
+    { id: 'g/kernel/000', nodes: [
+      { id: 'v315', label: 'Linear_kernel', attrs: [{ key: 'canonical_native_node', value: 'n414' }], incomingEdges: [] },
+      { id: 'v316', label: 'Other', attrs: [{ key: 'canonical_native_node', value: 'n999' }], incomingEdges: [] },
+    ] }] }],
+};
+const kernelIndex = buildIndex(KERNEL);
+const kernelAt = (nodeId) => inspectorModel({
+  index: kernelIndex, selection: { nodeId, graphId: 'g/kernel/000' }, nodeInfo: null,
+  shown: { graphId: 'g/kernel/000', label: 'Kernel', kind: 'single' },
+});
+
+test('a Kernel value offers its canonical operator, with the origin that explains the code', () => {
+  const m = kernelAt('v315');
+  assert.deepEqual(m.canonical, { operator: 'n414', view: 'v/canonical', from: { view: 'Kernel', node: 'v315' } });
+  assert.equal(m.lowering, null, 'a Kernel value is not itself lowerable');
+  assert.equal(kernelAt('v316').canonical, null, 'an operator the canonical graph lacks offers nothing');
+  assert.equal(at('n414').canonical, null, 'a canonical operator is its own');
+});
+
+test('a destination reached from a Kernel value agrees with that value\'s selection only', () => {
+  const lowerState = code({ origin: { view: 'Kernel', node: 'v315' } });
+  const kernel = { nodeId: 'v315', graphId: 'g/kernel/000', collectionLabel: 'c' };
+  assert.equal(codeContext({ index: kernelIndex, lowerState, selection: kernel }).note, null);
+  assert.equal(codeContext({ index: kernelIndex, lowerState, selection: { ...kernel, nodeId: 'v316' } }).note?.kind, 'ineligible');
+  // Selecting the operator itself no longer needs the origin to explain anything,
+  // but the page still catches the code up (the origin is dropped when it follows).
+  assert.equal(codeContext({ index: kernelIndex, lowerState, selection: sel('n414') }).note, null);
 });
