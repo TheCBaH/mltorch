@@ -127,6 +127,13 @@ export class Coordinator {
    * records the mode for the load to pick up. */
   async setConstants(mode, { focus = null } = {}) {
     this.#constantsMode = mode;
+    return this.represent({ focus });
+  }
+
+  /* Shows what is on screen again, from the retained document, for a change of
+   * how it is built that is not a different destination (the constants mode, the
+   * renderer's info panel). Nothing to show before the first load. */
+  async represent({ focus = null } = {}) {
     if (!this.#session) return;
     return this.present(this.#currentSelection(focus));
   }

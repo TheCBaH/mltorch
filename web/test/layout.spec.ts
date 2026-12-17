@@ -238,3 +238,85 @@ for (const [view, graph, constant, fixme] of [
     await expect(page.locator('#error')).toBeHidden();
   });
 }
+
+/* The inspector. The action for the selection is in the first screen of the page
+ * before it is clicked -- `toBeInViewport` does not scroll, unlike a click. */
+test('the next action is in view before it is clicked', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await selectAndForget(page, 'n414', 'g/native/001');
+  const lowering = page.locator('#lowering-action .flow-action');
+  await expect(lowering).toBeVisible({ timeout: 90_000 });
+  await expect(lowering).toBeInViewport();
+  await lowering.click();
+  await expect(page.locator('#code-pane')).toBeVisible();
+
+  // A flow state: its declared view is one click away, in view.
+  await page.goto('/index.html?model=mobilenetv2_050');
+  await loaded(page);
+  await page.locator('#flow-open').click();
+  await expect(page.locator('#flow-open')).toHaveText('Close export flow');
+  await page.evaluate(() => {
+    const slot = document.querySelector('#visualizer .visualizer-slot--current');
+    (slot?.querySelector('model-explorer-visualizer') as any).selectNode('s/native/001', 'g/flow');
+  });
+  const open = page.locator('#flow-selection .flow-action');
+  await expect(open).toBeVisible({ timeout: 90_000 });
+  await expect(open).toBeInViewport();
+  await open.click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('view'), { timeout: 90_000 }).toBe('v/canonical');
+});
+
+test('the inspector names the operator, its inputs and outputs, and a producer button selects it', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  // Nothing selected: the model summary.
+  await expect(page.locator('#inspector-summary')).toContainText('mobilenetv2_050');
+  await expect(page.locator('#inspector-summary')).toContainText('208');
+  await selectAndForget(page, 'n414', 'g/native/001');
+  await expect(page.locator('#inspector-header')).toHaveText(/^Linear · n414 · Canonical Native/);
+  await expect(page.locator('#inspector-summary')).toBeHidden();
+  const inputs = page.locator('#inspector-inputs');
+  await expect(inputs).toContainText('Inputs (3)');
+  await expect(inputs).toContainText('[C=1280]');
+  await expect(page.locator('#inspector-outputs')).toContainText('[C=1000]');
+  await expect(page.locator('#inspector-outputs .inspector-link').first()).toBeVisible();
+
+  // The producer is a button; pressing it selects that operator in the graph.
+  const producer = inputs.locator('.inspector-link[data-node="n410"]');
+  await expect(producer).toBeInViewport();
+  await producer.click();
+  await expect.poll(async () => (await graphSelection(page)).selected, { timeout: 60_000 }).toBe('n410');
+  await expect(page.locator('#inspector-header')).toHaveText(/^Adaptive_avg_pool2d · n410/);
+  await expect(page.locator('#lowering-action')).toContainText('n410');
+  // And back through its consumer.
+  await page.locator('#inspector-outputs .inspector-link[data-node="n414"]').click();
+  await expect.poll(async () => (await graphSelection(page)).selected, { timeout: 60_000 }).toBe('n414');
+  await expect(page.locator('#inspector-header')).toHaveText(/^Linear · n414/);
+  await expect(page.locator('#error')).toBeHidden();
+});
+
+/* The embedded panel duplicates what the inspector shows, so it is hidden; the
+ * View options toggle shows it again on the same graph with the selection kept. */
+test('the visualizer info panel is hidden, and its toggle shows it with the selection kept', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await selectAndForget(page, 'n414', 'g/native/001');
+  const panel = page.locator('#visualizer .visualizer-slot--current').getByText(/node info/i);
+  await expect(page.locator('#inspector-header')).toHaveText(/^Linear · n414/);
+  await expect(panel).toHaveCount(0);
+
+  await openViewOptions(page);
+  await page.locator('#info-panel').check();
+  await expect.poll(async () => (await graphSelection(page)).uiState, { timeout: 90_000 }).toBe('n414');
+  await expect(panel.first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#inspector-header')).toHaveText(/^Linear · n414/);
+
+  await page.locator('#info-panel').uncheck();
+  await expect.poll(() => panel.count(), { timeout: 60_000 }).toBe(0);
+  await expect(page.locator('#inspector-header')).toHaveText(/^Linear · n414/);
+  await expect(page.locator('#error')).toBeHidden();
+});

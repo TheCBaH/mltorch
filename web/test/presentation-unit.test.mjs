@@ -95,9 +95,9 @@ test('each stage node knows its operator and whether its computation is linked',
   ] }] }));
   assert.equal(index.canonicalGraph, 'g/native/001');
   const at = (g, n) => index.computationByNode.get(`${g}\u0000${n}`);
-  assert.deepEqual(at('g/native/001', 'n0'), { linked: true, operator: 'n0' });
-  assert.deepEqual(at('g/native/001', 'n4'), { linked: false, operator: 'n4' });
-  assert.deepEqual(at('pt2/root', 'v1'), { linked: false, operator: 'n4' });
+  assert.deepEqual(at('g/native/001', 'n0'), { linked: true, operator: 'n0', detailView: 'expr/s/abc' });
+  assert.deepEqual(at('g/native/001', 'n4'), { linked: false, operator: 'n4', detailView: null });
+  assert.deepEqual(at('pt2/root', 'v1'), { linked: false, operator: 'n4', detailView: null });
   assert.equal(at('g/native/001', 'input'), undefined);
   // The initial stage's ids are not canonical ones, and it names no origin.
   assert.equal(at('g/native/000', 'n3'), undefined);
@@ -410,6 +410,51 @@ test('a non-stage view can never resolve as a single presentation', () => {
     views: [...SESSION.views, view('v/cmp', 'compare', 'g/native/000')],
   }));
   assert.equal(resolvePresentation(index, singlePresentation('v/cmp')), null);
+});
+
+/* A detail view is the expression graph of one operator: declared once it is
+ * installed, a destination like a stage view, and in no selector. */
+test('a declared detail view resolves as a single presentation, an undeclared one does not', () => {
+  const detail = { ...view('expr/g/native/001/n7', 'detail', 'expr/g/native/001/n7'), parentGraph: 'g/native/001', parentNode: 'n7' };
+  const index = buildIndex(session({ views: [...SESSION.views, detail] }));
+  assert.deepEqual(index.views.map((v) => v.id), ['v/canonical', 'v/initial', 'v/source']);
+  assert.equal(index.viewById.has(detail.id), false);
+  assert.equal(index.detailViewById.get(detail.id).graph, detail.graph);
+  assert.deepEqual(resolvePresentation(index, singlePresentation(detail.id)), singlePresentation(detail.id));
+  assert.equal(resolvePresentation(index, singlePresentation('expr/g/native/001/n8')), null);
+  // Not a flow or comparison destination either.
+  assert.equal(resolvePresentation(index, flowPresentation(detail.id)), null);
+  assert.equal(resolvePresentation(index, comparisonPresentation(detail.id)), null);
+});
+
+/* The per-graph lookups are built on first use and kept. */
+test('the graph index maps nodes, consumers and node data, once per graph', () => {
+  const edge = (source, output, input) => ({ sourceNodeId: source, sourceNodeOutputId: output, targetNodeInputId: input });
+  const index = buildIndex(session({
+    graphCollections: [{ label: 'mltorch:model', graphs: [
+      { id: 'g/native/001', nodes: [
+        { id: 'a', label: 'Conv', incomingEdges: [] },
+        { id: 'b', label: 'Relu', incomingEdges: [edge('a', '0', 't1')] },
+        { id: 'c', label: 'Add', incomingEdges: [edge('a', '0', 't1'), edge('b', '0', 't2'), edge('a', '1', 't3')] },
+      ] },
+      { id: 'other', nodes: [{ id: 'a', label: 'Elsewhere' }] },
+    ] }],
+    nodeDataSets: [
+      { name: 'verification', graph: 'g/native/001', results: [{ nodeId: 'b', value: { value: 3, label: 'proved' } }] },
+      { name: 'verification', graph: 'other', results: [{ nodeId: 'a', value: { value: 9 } }] },
+    ],
+  }));
+  const graph = index.graph('g/native/001');
+  assert.equal(graph, index.graph('g/native/001'), 'memoised');
+  assert.deepEqual([...graph.byId.keys()], ['a', 'b', 'c']);
+  assert.deepEqual(graph.consumers.get('a'), [
+    { node: 'b', input: 't1', output: '0' }, { node: 'c', input: 't1', output: '0' }, { node: 'c', input: 't3', output: '1' },
+  ]);
+  assert.equal(graph.consumers.get('c'), undefined);
+  assert.deepEqual(graph.values.get('b'), [{ set: 'verification', value: 3, label: 'proved' }]);
+  assert.equal(graph.values.has('a'), false, 'another graph\'s data is not this one\'s');
+  assert.equal(index.graph('other').byId.get('a').label, 'Elsewhere');
+  assert.equal(index.graph('missing').byId.size, 0);
 });
 
 test('two descriptors are the same only within one branch', () => {

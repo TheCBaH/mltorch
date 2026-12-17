@@ -10,7 +10,7 @@
 </header>
 <nav class="mode-bar" aria-label="Workspace mode"><div class="mode-switch" role="group" aria-label="Mode"><button id="mode-graph" type="button">Graph</button><button id="mode-transformations" type="button">Transformations</button><button id="mode-lowering" type="button">Lowering</button></div>
 <label>View <select id="view"></select></label><label>Comparison <select id="comparison"></select></label>
-<details id="view-options" class="menu"><summary>View options</summary><div class="menu-items"><label>Constants <select id="constants"><option value="grouped">Grouped</option><option value="explicit">Explicit</option></select></label></div></details>
+<details id="view-options" class="menu"><summary>View options</summary><div class="menu-items"><label>Constants <select id="constants"><option value="grouped">Grouped</option><option value="explicit">Explicit</option></select></label><label class="option"><input type="checkbox" id="info-panel"><span>Visualizer info panel</span></label></div></details>
 <button id="flow-open" type="button" hidden>Export flow</button></nav>
 <div class="workspace" id="workspace">
 <div class="canvas-col">
@@ -18,8 +18,12 @@
 <div class="stage"><section id="visualizer" aria-label="Model graph"></section><aside id="legend" class="legend legend--collapsed" hidden></aside><aside id="flow-legend" class="legend legend--collapsed" hidden></aside></div>
 </div>
 <aside id="inspector" aria-label="Selection">
+<div id="inspector-header" class="inspector-section" hidden></div>
 <div id="selection-bar" class="selection-bar"><span id="selection-placeholder" class="note">Select a node to see what you can do with it</span><div id="flow-selection" hidden></div><div id="lowering-action" hidden></div><div id="computation-action" hidden></div></div>
+<div id="inspector-inputs" class="inspector-section" hidden></div>
+<div id="inspector-outputs" class="inspector-section" hidden></div>
 <div id="node-info" class="panel" hidden></div>
+<div id="inspector-summary" class="inspector-section" hidden></div>
 <div id="presentation-note" hidden></div>
 </aside>
 <aside id="code-pane" aria-label="Lowering" hidden></aside>

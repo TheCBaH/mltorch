@@ -927,7 +927,11 @@ test('the node pane shows on selection what the session leaves out', async ({ pa
   await expect(page.locator('#error')).toBeHidden();
 });
 
-test('an operator whose computation the session left out can still open it', async ({ page }) => {
+/* Show computation is offered for every operator that has a computation, whether
+ * the session linked its expression graph or left it out. Opening a linked one is
+ * a presentation change (no worker message, a declared view); an omitted one is
+ * requested, installed and then opened. */
+test('Show computation is offered for linked and omitted operators alike', async ({ page }) => {
   test.setTimeout(300_000);
   // nf_regnet_b0's expression graphs outgrow the session: n7's is linked,
   // n361's is one of the 49 left out (the over-limit diagnostic counts them).
@@ -936,23 +940,44 @@ test('an operator whose computation the session left out can still open it', asy
   // the status never leaves "Starting…"; say so now, not after the load timeout.
   await expect(page.locator('#catalogue option[value="nf_regnet_b0"]')).toHaveCount(1);
   await expect(page.locator('#status')).toHaveText('Model loaded', { timeout: 180_000 });
-  await selectCanonicalNode(page, 'n7');
-  await expect(page.locator('#computation-action')).toContainText("open the node's subgraph");
-  await expect(page.locator('#computation-action .flow-action')).toHaveCount(0);
-
-  await selectCanonicalNode(page, 'n361');
   const action = page.locator('#computation-action .flow-action');
+
+  await selectCanonicalNode(page, 'n7');
   await expect(action).toHaveText('Show computation');
+  await expect(page.locator('#computation-action')).toContainText('part of this session');
+  const before = await posts(page);
+  await action.click();
+  await expect.poll(() => param(page, 'view'), { timeout: 90_000 }).toMatch(/^expr\//);
+  await expect(page.locator('#status')).toHaveText('View changed', { timeout: 90_000 });
+  expect(await posts(page), 'opening a linked computation posted to the app worker').toBe(before);
+  await expect(page.locator('#view-label')).toHaveText('expression');
+  await expect(page.locator('#error')).toBeHidden();
+  await expect(page.locator('#notice')).toBeHidden();
+  const linked = page.url();
+
+  // A link to it opens it: the detail view is declared by the session.
+  await page.reload();
+  await expect(page.locator('#view-label')).toHaveText('expression', { timeout: 180_000 });
+  await expect(page.locator('#notice')).toBeHidden();
+  expect(param(page, 'view')).toBe(new URL(linked).searchParams.get('view'));
+
+  await page.goBack();
+  // The URL moves with the popstate; the graph is the canonical one once it is labelled.
+  await expect(page.locator('#view-label')).toHaveText('Canonical Native', { timeout: 90_000 });
+  await selectCanonicalNode(page, 'n361');
+  await expect(page.locator('#computation-action')).toContainText('left out of this session');
+  await expect(action).toHaveText('Show computation');
+  const beforeOmitted = await posts(page);
   await action.click();
   await expect(page.locator('#status')).toHaveText('Symbolic computation opened', { timeout: 180_000 });
+  expect(await posts(page), 'the omitted computation is requested from the worker once').toBe(beforeOmitted + 1);
   await expect(page.locator('#error')).toBeHidden();
 
-  // Installed and linked: back on the canonical view, n361 enters it through
-  // its own subgraph like any other operator.
+  // Installed and linked: back on the canonical view, n361 opens like n7.
   await page.goBack();
   await expect(page.locator('#status')).not.toHaveText('Symbolic computation opened', { timeout: 60_000 });
   await selectCanonicalNode(page, 'n361');
-  await expect(page.locator('#computation-action')).toContainText("open the node's subgraph", { timeout: 60_000 });
+  await expect(page.locator('#computation-action')).toContainText('part of this session', { timeout: 60_000 });
   await expect(page.locator('#error')).toBeHidden();
 });
 
