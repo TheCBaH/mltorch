@@ -447,6 +447,10 @@ async function main() {
     $('mode-graph').disabled = !index;
     $('mode-transformations').disabled = !index || !(index.flowView || index.comparisonById.size > 0);
     $('mode-lowering').disabled = !canonicalView();
+    /* Code lives on the Canonical Native graph, which the Exported Program view
+     * gives no hint of: offer the way there, in the one place it is not obvious. */
+    const here = asView(coordinator.presentation);
+    $('inspect-code').hidden = !(mode === 'graph' && canonicalView() && index.viewById.get(here)?.kind === 'stage:source');
   };
 
   const coordinator = new Coordinator({
@@ -901,6 +905,7 @@ async function main() {
         ? lastComparison : [...index.comparisonById.keys()][0]);
     if (!P.samePresentation(target, coordinator.presentation)) changeFromControl(target);
   });
+  $('inspect-code').addEventListener('click', () => $('mode-lowering').click());
   $('mode-lowering').addEventListener('click', async () => {
     const view = canonicalView();
     if (!view) return;

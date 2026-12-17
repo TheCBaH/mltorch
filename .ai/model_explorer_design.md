@@ -1518,6 +1518,19 @@ restored. Two guards in `Me_limits` have that history: the nested-`zip` traversa
 fieldwise comparison, and `create`'s peak rejection. Where a relation *cannot* fail, it
 says so in the code rather than being presented as a check.
 
+**The workspace is tested by what happens *during* an action, not where it ends.** The
+browser layout suite installs two instruments before the page script: a
+`requestAnimationFrame` recorder that samples the graph's document position and the page
+scroll on every frame while an action runs, and a capture-phase recorder on `document` for
+the visualizer's `selectedNodeChanged` and `uiStateChanged`. A final-position check passes a
+graph that jumped and came back, and a final-selection check passes a selection that was
+lost and re-made; the defects this work removed were exactly of that kind (a graph pushed
+down by a disclosure, the visualizer re-selecting the first node while the page kept
+another). So the whole trace is asserted, with a minimum sample count so an empty window
+cannot pass, and the instrument itself is proved to fail on an injected spacer. Other
+workspace guarantees, such as no horizontal page scroll and the 4.5:1 text contrast in
+both colour schemes, are likewise measured rather than read off the stylesheet.
+
 ## Group-2 coverage: `test/me_group2_cram.t`
 
 `me_visualize_json_cram.t` runs over the committed resnet18 `model.json` and
@@ -2044,6 +2057,44 @@ top) and restores them after. The tests scroll the text, let the other side's re
 the overlay progress arrive, and require the same `scrollTop` and, for progress, the same
 element; and require focus to be on the chosen tab after a family switch.
 
+### 19.4 Status wording, theme and keyboard
+
+**Capability rows are scoped, not blanket.** `Loop_ir` and `Codegen` stay
+`Unavailable Not_implemented` on the wire (§5), but the exporter's row describes the
+*whole-model* output. The page words it "Whole-model export — not implemented. Per-operator
+Loop IR and code: select a Canonical Native operator, then Show lowering.", because the bare
+"not implemented" read as "this build cannot lower anything" while Show lowering does exactly
+that per operator. This is wording only (`capabilityWording` in `presentation.js`); no
+exporter change. The report groups rows as **Not requested** (a setting the user left off),
+**Unavailable** (the exporter's own typed reason) and **Whole-model outputs not
+implemented**, in that reading order. Verification outcomes are shown where they apply: the
+`verification` node data set is counted per graph, the stage picker suffixes the stage that
+carries results ("Canonical Native · verified: 214 nodes"), and the report's validation
+section lists the labels per stage. A stage with no results gets no suffix, so nothing
+claims a check that did not happen. The composed whole-pipeline summary stays one report.
+
+**Theme.** Every colour in `app.css` is a custom property on `:root` (`--bg`, `--fg`,
+`--fg-muted`, `--fg-error`, `--fg-warn`, `--bg-code`, `--diff-add`, `--diff-del`,
+`--state-unavailable`, `--state-unimplemented`, plus borders and the accent), with one
+`prefers-color-scheme: dark` block overriding them. `body` paints `--bg` itself, so the
+backgrounds text sits on are the page's own and not the UA canvas. The legend swatches keep a
+fixed dark text colour because their background is a rank colour set by script. The layout
+suite computes the WCAG contrast of `.note`, `#error`, `.code-refusal` and the state
+classes against the first opaque ancestor background under both `colorScheme` emulations
+and requires 4.5:1; leaving one light-scheme grey in the dark block turns it red (proved
+once).
+
+**Keyboard.** The code pane's family tabs and its Left/Right/Diff tabs are roving-tabindex
+tablists: the selected tab is the one tab stop, ArrowLeft/ArrowRight move focus with
+wrap-around, Home/End jump, and each tab has `aria-controls` naming its panel. Arrows move
+focus only; Enter or Space activates, so arrowing across the families starts no lowering.
+The report is a stack of disclosures, not a tablist, so it needs no arrow handling.
+
+**Inspect generated code.** On the Exported Program view in Graph mode a visible button opens
+Canonical Native in Lowering mode (the same path as the Lowering mode button) and says to
+select an operator, since code lives on the canonical graph and the Exported Program view
+gives no hint of that. It is hidden everywhere else.
+
 ## 20. The flow spine as a destination — `Me_flow.State.view`
 
 Phase 4 of `web-ui-4.md` makes the exported spine navigable. The first half of that
@@ -2297,6 +2348,9 @@ under [D2], kept the old selection. The fix is in the renderer, not the router:
   never the target (measured on Initial `const:t0`). The page then holds the selection
   while the graph shows none, and the unmatched expectation can swallow a later click on
   that node. Closing it needs the expanded-group state, not the selection alone.
+  Restoring expanded groups through `initialUiState` is the way to close it and was
+  deliberately not built: only Source and Initial have groups, the gap needs grouped mode on
+  those two stages, and no spike showed the API wins the race with the setup selection.
 - A presentation that was refused or cancelled installs nothing, so the page leaves its
   selection alone rather than reading the previous install's focus.
 

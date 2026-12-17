@@ -2,27 +2,48 @@
    -- `.panel` and the grid rows below would all silently un-hide themselves.
    Stated once, here, rather than remembered at every new container. */
 [hidden] { display: none !important; }
-body { font: 16px system-ui, sans-serif; margin: 0; } .controls { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; } #error { color: #b00020; } #notice { color: #8a5300; }
+/* One palette, two schemes. Every colour below is a custom property so a scheme
+   is one block, not a hunt for fixed values; text colours are chosen for 4.5:1
+   against --bg (checked per scheme by the layout suite). */
+:root {
+  color-scheme: light dark;
+  --bg: #fff; --fg: #1b1b1b; --fg-muted: #4d4d4d;
+  --fg-error: #b00020; --fg-warn: #8a5300;
+  --state-unavailable: #8a2f00; --state-unimplemented: #595959;
+  --bg-code: #f6f6f6; --diff-add: #d8f5d8; --diff-del: #fbdada;
+  --border: var(--border); --border-strong: var(--border-strong); --border-field: #bbb;
+  --accent: #1565c0; --accent-wash: #bbdefb55; --on-swatch: #111;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121212; --fg: #e8e8e8; --fg-muted: #b5b5b5;
+    --fg-error: #ff8a80; --fg-warn: #ffcc80;
+    --state-unavailable: #ffab91; --state-unimplemented: #b0b0b0;
+    --bg-code: #222; --diff-add: #1c3a1c; --diff-del: #4a2020;
+    --border-field: #666; --accent: #90caf9; --accent-wash: #1e3a5f55;
+  }
+}
+body { font: 16px system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); } .controls { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; } #error { color: var(--fg-error); } #notice { color: var(--fg-warn); }
 
 /* The workspace fills the viewport: a fixed-height shell whose middle row is the
    graph. Every grid child can shrink (`min-*: 0`) so wide content scrolls inside
    its own box and never widens the page. */
 .app { display: grid; grid-template-rows: auto auto minmax(20rem, 1fr) auto; height: 100vh; height: 100dvh; max-width: 100vw; overflow-x: hidden; }
 .app > * { min-width: 0; min-height: 0; }
-.app-bar, .mode-bar { display: flex; gap: 0.5rem 0.75rem; flex-wrap: wrap; align-items: center; padding: 0.35rem 0.75rem; border-bottom: 1px solid #8884; }
+.app-bar, .mode-bar { display: flex; gap: 0.5rem 0.75rem; flex-wrap: wrap; align-items: center; padding: 0.35rem 0.75rem; border-bottom: 1px solid var(--border); }
 .app-bar h1 { font-size: 1.1rem; margin: 0; }
 .source-name { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-label.button { border: 1px solid #8886; border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; }
+label.button { border: 1px solid var(--border); border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; }
 .mode-switch { display: inline-flex; gap: 0; }
 .mode-switch button { border-radius: 0; }
 .mode-switch button[aria-pressed="true"] { font-weight: 700; text-decoration: underline; }
 .menu { position: relative; }
 .menu > summary { cursor: pointer; }
-.menu-items { position: absolute; z-index: 10; top: 100%; left: 0; display: grid; gap: 0.4rem; min-width: 14rem; padding: 0.5rem; background: Canvas; color: CanvasText; border: 1px solid #8886; border-radius: 4px; }
+.menu-items { position: absolute; z-index: 10; top: 100%; left: 0; display: grid; gap: 0.4rem; min-width: 14rem; padding: 0.5rem; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; }
 .workspace { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--inspector-w, 20rem) auto; min-height: 0; overflow: hidden; }
 .workspace > * { min-width: 0; min-height: 0; }
 .canvas-col { display: flex; flex-direction: column; min-height: 0; }
-#inspector { overflow: auto; border-left: 1px solid #8884; padding: 0.4rem 0.6rem; box-sizing: border-box; }
+#inspector { overflow: auto; border-left: 1px solid var(--border); padding: 0.4rem 0.6rem; box-sizing: border-box; }
 #inspector .selection-bar { height: auto; min-height: 2rem; flex-wrap: wrap; white-space: normal; overflow: visible; }
 #inspector h2 { font-size: 1rem; margin: 0.25rem 0; overflow-wrap: anywhere; }
 #inspector h3 { font-size: 0.9rem; margin: 0.5rem 0 0.2rem; }
@@ -31,24 +52,24 @@ label.button { border: 1px solid #8886; border-radius: 4px; padding: 0.2rem 0.6r
 .inspector-link { border: 0; background: none; padding: 0; font: inherit; color: LinkText; text-decoration: underline; cursor: pointer; }
 #inspector pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 /* Drawers cover the workspace; they never remove the mount from layout. */
-.drawer { position: absolute; z-index: 20; top: 0; right: 0; bottom: 0; width: min(34rem, 100%); overflow: auto; box-sizing: border-box; padding: 0.5rem 0.75rem; background: Canvas; color: CanvasText; border-left: 1px solid #888; }
+.drawer { position: absolute; z-index: 20; top: 0; right: 0; bottom: 0; width: min(34rem, 100%); overflow: auto; box-sizing: border-box; padding: 0.5rem 0.75rem; background: var(--bg); color: var(--fg); border-left: 1px solid var(--border-strong); }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; }
 .drawer-head h2 { font-size: 1rem; margin: 0; }
-.report-error { white-space: pre-wrap; color: #b00020; margin: 0.5rem 0; }
-.status-bar { display: flex; gap: 0.75rem; align-items: center; height: 2rem; padding: 0 0.75rem; border-top: 1px solid #8884; overflow: hidden; white-space: nowrap; }
+.report-error { white-space: pre-wrap; color: var(--fg-error); margin: 0.5rem 0; }
+.status-bar { display: flex; gap: 0.75rem; align-items: center; height: 2rem; padding: 0 0.75rem; border-top: 1px solid var(--border); overflow: hidden; white-space: nowrap; }
 .status-bar > p { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .status-actions { margin-left: auto; display: inline-flex; gap: 0.4rem; flex: 0 0 auto; }
 .building { font-weight: 600; }
-.note { color: #555; font-size: 0.875rem; margin: 0.25rem 0; }
+.note { color: var(--fg-muted); font-size: 0.875rem; margin: 0.25rem 0; }
 .panel { display: grid; gap: 0.75rem; padding: 0.75rem 0; }
-fieldset { border: 1px solid #bbb; border-radius: 4px; }
+fieldset { border: 1px solid var(--border-field); border-radius: 4px; }
 .options { display: flex; gap: 1rem; flex-wrap: wrap; }
 .option { display: inline-flex; gap: 0.35rem; align-items: center; }
 .rows, .legend-rows { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.75rem; margin: 0; }
 .rows dt, .legend-rows dt { font-weight: 600; }
-.legend-rows dt { padding: 0 0.4rem; border-radius: 3px; color: #111; }
-.rows dd, .legend-rows dd { margin: 0; color: #444; }
-.state-unavailable { color: #8a2f00; } .state-not_requested { color: #555; } .state-unimplemented { color: #666; font-style: italic; }
+.legend-rows dt { padding: 0 0.4rem; border-radius: 3px; color: var(--on-swatch); }
+.rows dd, .legend-rows dd { margin: 0; color: var(--fg-muted); }
+.state-unavailable { color: var(--state-unavailable); } .state-not_requested { color: var(--fg-muted); } .state-unimplemented { color: var(--state-unimplemented); font-style: italic; }
 /* Two columns matching the two panes, so a heading sits over the pane it names.
    The legend column is not accounted for here: the panes split the mount, and
    the mount is what the headings label. */
@@ -57,7 +78,7 @@ fieldset { border: 1px solid #bbb; border-radius: 4px; }
 #presentation-note { display: grid; gap: 0.15rem; }
 .stage { position: relative; flex: 1 1 0; min-height: 20rem; }
 /* Legends are overlays on the canvas, opened from the toolbar; they take no width. */
-.legend { position: absolute; z-index: 5; top: 0.5rem; right: 0.5rem; width: min(18rem, calc(100% - 1rem)); max-height: calc(100% - 1rem); overflow-y: auto; box-sizing: border-box; padding: 0.5rem; background: Canvas; color: CanvasText; border: 1px solid #888; border-radius: 4px; }
+.legend { position: absolute; z-index: 5; top: 0.5rem; right: 0.5rem; width: min(18rem, calc(100% - 1rem)); max-height: calc(100% - 1rem); overflow-y: auto; box-sizing: border-box; padding: 0.5rem; background: var(--bg); color: var(--fg); border: 1px solid var(--border-strong); border-radius: 4px; }
 .legend--collapsed { display: none; }
 /* Two rows reserved above the graph. Each is one line tall whatever it shows --
    text is clipped, never wrapped -- so a long label or a selection that changes
@@ -71,9 +92,9 @@ fieldset { border: 1px solid #bbb; border-radius: 4px; }
 #inspector #compare-action { flex-wrap: wrap; }
 .comparison-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.4rem 0; }
 .edge-row { list-style: none; margin-left: -1.2rem; padding: 0.15rem 0.3rem; border-left: 3px solid transparent; }
-.edge-row.edge-same { color: #555; }
-.edge-row:not(.edge-same) { border-left-color: #1565c0; }
-.edge-row--current { background: #bbdefb55; outline: 1px solid #1565c0; }
+.edge-row.edge-same { color: var(--fg-muted); }
+.edge-row:not(.edge-same) { border-left-color: var(--accent); }
+.edge-row--current { background: var(--accent-wash); outline: 1px solid var(--accent); }
 .edge-jumps { display: block; font-size: 0.8rem; }
 .pairing > summary { cursor: pointer; font-size: 0.875rem; }
 .flow-action { padding: 0.3rem 0.7rem; }
@@ -84,19 +105,19 @@ fieldset { border: 1px solid #bbb; border-radius: 4px; }
    `display: none`: a display-none element stops laying out and the visualizer
    never emits `modelGraphProcessed`, which is the event Path B waits for before
    removal is safe. */
-#visualizer { position: absolute; inset: 0; min-height: 20rem; border: 1px solid #888; box-sizing: border-box; }
+#visualizer { position: absolute; inset: 0; min-height: 20rem; border: 1px solid var(--border-strong); box-sizing: border-box; }
 .visualizer-slot { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 .visualizer-slot--current { visibility: visible; pointer-events: auto; }
 model-explorer-visualizer { display: block; width: 100%; height: 100%; }
 
 /* The lowering pane docks right of the visualizer; a comparison widens it to
    two columns and a diff below them. */
-#code-pane { width: min(34rem, 45vw); overflow: auto; border-left: 1px solid #888; padding: 0.5rem; box-sizing: border-box; }
+#code-pane { width: min(34rem, 45vw); overflow: auto; border-left: 1px solid var(--border-strong); padding: 0.5rem; box-sizing: border-box; }
 /* A comparison takes the workspace: the pane covers the canvas and the inspector,
    which stay laid out and mounted underneath (never display: none) so the graph,
    its selection and a candidate being installed are untouched. The current slot
    sets its own visibility, so it is hidden explicitly. */
-.workspace--code-compare #code-pane { position: absolute; z-index: 18; inset: 0; width: auto; background: Canvas; color: CanvasText; border-left: 0; }
+.workspace--code-compare #code-pane { position: absolute; z-index: 18; inset: 0; width: auto; background: var(--bg); color: var(--fg); border-left: 0; }
 .workspace--code-compare .canvas-col, .workspace--code-compare #inspector, .workspace--code-compare .visualizer-slot--current { visibility: hidden; }
 /* The docked pane's column stays reserved, so the canvas keeps the size it had. */
 .workspace--code-compare { grid-template-columns: minmax(0, 1fr) var(--inspector-w, 20rem) min(34rem, 45vw); }
@@ -105,7 +126,7 @@ model-explorer-visualizer { display: block; width: 100%; height: 100%; }
 .code-compare-tab[aria-selected="true"] { font-weight: 700; text-decoration: underline; }
 .code-key { margin: 0.25rem 0; font-size: 0.8rem; overflow-wrap: anywhere; }
 .colour-by { display: inline-flex; gap: 0.5rem; align-items: center; flex: 0 1 auto; }
-.colour-failed { color: #8a2f00; }
+.colour-failed { color: var(--state-unavailable); }
 @media (max-width: 1100px) {
   .code-compare-tabs { display: flex; }
   #code-pane[data-view="left"] .code-column[data-side="right"], #code-pane[data-view="left"] .code-diff,
@@ -120,21 +141,17 @@ model-explorer-visualizer { display: block; width: 100%; height: 100%; }
 .code-column { flex: 1 1 0; min-width: 0; }
 .code-tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.5rem 0; }
 .code-tab[aria-selected="true"] { font-weight: 700; text-decoration: underline; }
-.code-text, .code-diff-text { margin: 0.5rem 0; overflow: auto; max-width: 100%; box-sizing: border-box; font: 0.8rem/1.3 ui-monospace, monospace; background: #f6f6f6; padding: 0.5rem; max-height: 45vh; }
-.code-refusal { color: #8a2f00; }
-.code-truncated { color: #8a5300; font-size: 0.875rem; }
-.code-notes { font-size: 0.8rem; color: #444; padding-left: 1.2rem; }
-.diff-add { background: #d8f5d8; } .diff-del { background: #fbdada; } .diff-hunk { color: #555; }
-@media (prefers-color-scheme: dark) {
-  .code-text, .code-diff-text { background: #222; }
-  .diff-add { background: #1c3a1c; } .diff-del { background: #4a2020; } .diff-hunk { color: #aaa; }
-}
+.code-text, .code-diff-text { margin: 0.5rem 0; overflow: auto; max-width: 100%; box-sizing: border-box; font: 0.8rem/1.3 ui-monospace, monospace; background: var(--bg-code); padding: 0.5rem; max-height: 45vh; }
+.code-refusal { color: var(--state-unavailable); }
+.code-truncated { color: var(--fg-warn); font-size: 0.875rem; }
+.code-notes { font-size: 0.8rem; color: var(--fg-muted); padding-left: 1.2rem; }
+.diff-add { background: var(--diff-add); } .diff-del { background: var(--diff-del); } .diff-hunk { color: var(--fg-muted); }
 .code-tab[data-unreached="true"] { opacity: 0.6; }
 
 /* Narrow screens: the inspector becomes a sheet over the bottom of the canvas and
    the code pane covers the workspace; the mount stays laid out underneath. */
 @media (max-width: 900px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
-  #inspector { position: absolute; z-index: 15; left: 0; right: 0; bottom: 0; max-height: 40%; background: Canvas; color: CanvasText; border-left: 0; border-top: 1px solid #888; }
-  #code-pane, #code-pane.code-pane--compare { position: absolute; z-index: 18; inset: 0; width: auto; background: Canvas; color: CanvasText; }
+  #inspector { position: absolute; z-index: 15; left: 0; right: 0; bottom: 0; max-height: 40%; background: var(--bg); color: var(--fg); border-left: 0; border-top: 1px solid var(--border-strong); }
+  #code-pane, #code-pane.code-pane--compare { position: absolute; z-index: 18; inset: 0; width: auto; background: var(--bg); color: var(--fg); }
 }

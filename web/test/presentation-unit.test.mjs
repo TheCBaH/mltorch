@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   ALL_STAGES, BACKBONE_STAGES, CONSTANTS_MODES, DEFAULT_CONSTANTS,
   OPTIONAL_STAGES, RANK_BUCKETS,
-  bucketOfRank, buildIndex, capabilityWording, comparisonPresentation,
+  bucketOfRank, buildIndex, capabilityWording, comparisonPresentation, groupCapabilities, stageOptionLabel, verificationByGraph,
   constantsFromUrl, controlsFromOptions, decodeUrl, defaultPresentation, encodeUrl,
   modelMatchesStages, optionsFromControls, optionsFromUrl, preferredViews,
   requestKey, flowPresentation, resolvePresentation, samePresentation,
@@ -157,7 +157,31 @@ test('not-requested, unavailable and unimplemented read as three different thing
    * so "not requested" would read as "you did not ask". */
   const loop = of('feature:loop_ir');
   assert.equal(loop.state, 'unimplemented');
-  assert.match(loop.detail, /cannot be requested/);
+  assert.equal(loop.detail, 'Whole-model export \u2014 not implemented. '
+    + 'Per-operator Loop IR and code: select a Canonical Native operator, then Show lowering.');
+});
+
+test('capabilities group as not requested, unavailable and whole-model not implemented', () => {
+  const index = buildIndex(session());
+  const groups = groupCapabilities(index.capabilities);
+  assert.deepEqual(groups.map((g) => g.title), ['Not requested', 'Unavailable', 'Whole-model outputs not implemented']);
+  assert.deepEqual(groups[0].rows.map((r) => r.key), ['stage:kernel']);
+  assert.ok(groups[1].rows.some((r) => r.key === 'stage:native4d'));
+  assert.deepEqual(groups[2].rows.map((r) => r.key), ['feature:loop_ir']);
+  assert.ok(groups.every((g) => g.rows.every((r) => r.state !== 'available')));
+});
+
+test('verification outcomes label the stage that carries them and no other', () => {
+  const index = buildIndex(session({ nodeDataSets: [{ name: 'verification', graph: 'g/native/001', results: [
+    { nodeId: 'a', value: { value: 3, label: 'proved' } }, { nodeId: 'b', value: { value: 3, label: 'proved' } },
+    { nodeId: 'c', value: { value: 1, label: 'refuted' } },
+  ] }] }));
+  const outcomes = verificationByGraph(index);
+  const canonical = index.viewById.get('v/canonical');
+  assert.deepEqual(outcomes.get('g/native/001').labels, [{ label: 'proved', count: 2 }, { label: 'refuted', count: 1 }]);
+  assert.match(stageOptionLabel(canonical, outcomes), /^v\/canonical \u00b7 verified: 3 nodes$/);
+  assert.equal(stageOptionLabel(index.viewById.get('v/initial'), outcomes), index.viewById.get('v/initial').label);
+  assert.equal(verificationByGraph(buildIndex(session())).size, 0);
 });
 
 test('fold reads as unavailable with the exporter’s own reason', () => {

@@ -11,7 +11,8 @@
 
 import {
   BACKBONE_STAGES, OPTIONAL_STAGES, EFFORTS, RANK_BUCKETS,
-  capabilityWording, modelMatchesStages, pipelineViews, stageSupport, transitionChoices,
+  capabilityWording, groupCapabilities, modelMatchesStages, pipelineViews, stageOptionLabel, stageSupport,
+  transitionChoices, verificationByGraph,
 } from './presentation.js';
 
 const STAGE_NAMES = {
@@ -143,8 +144,9 @@ export function renderEffectiveOptions(node, options) {
  * order). */
 export function renderViewSelector(select, index, currentViewId) {
   clear(select);
+  const outcomes = verificationByGraph(index);
   for (const view of pipelineViews(index.views)) {
-    const option = new Option(view.label, view.id);
+    const option = new Option(stageOptionLabel(view, outcomes), view.id);
     option.selected = view.id === currentViewId;
     select.add(option);
   }
@@ -316,20 +318,22 @@ export function renderFlowLegend(container, index, active) {
  * than silently disappearing. */
 export function renderUnavailable(container, summary, index) {
   clear(container);
-  const rows = index.capabilities
-    .map(capabilityWording)
-    .filter((w) => w.state !== 'available');
-  summary.textContent = `Unavailable outputs (${rows.length})`;
-  if (rows.length === 0) {
+  const groups = groupCapabilities(index.capabilities);
+  const count = groups.reduce((n, g) => n + g.rows.length, 0);
+  summary.textContent = `Unavailable outputs (${count})`;
+  if (count === 0) {
     container.append(el('p', 'Every declared output is available.', 'note'));
     return;
   }
-  const list = el('dl', null, 'rows');
-  for (const row of rows) {
-    list.append(el('dt', `${row.name} — ${row.title}`, `state-${row.state}`));
-    list.append(el('dd', row.detail));
+  for (const group of groups) {
+    container.append(el('h3', `${group.title} (${group.rows.length})`, 'capability-group'));
+    const list = el('dl', null, 'rows');
+    for (const row of group.rows) {
+      list.append(el('dt', `${row.name} \u2014 ${row.title}`, `state-${row.state}`));
+      list.append(el('dd', row.detail));
+    }
+    container.append(list);
   }
-  container.append(list);
 }
 
 export function renderDiagnostics(container, summary, index) {
@@ -395,6 +399,18 @@ export function renderValidation(container, summary, index) {
         + 'label carries its strength and coverage; neither is shortened.',
     'note'));
   container.append(countList(index.verification));
+  const byStage = verificationByGraph(index);
+  if (byStage.size > 0) {
+    container.append(el('h3', 'By stage'));
+    const rows = el('dl', null, 'rows');
+    for (const view of pipelineViews(index.views)) {
+      const found = byStage.get(view.graph);
+      if (!found) continue;
+      rows.append(el('dt', view.label));
+      rows.append(el('dd', found.labels.map((l) => `${l.label} \u00d7 ${l.count}`).join(', ')));
+    }
+    container.append(rows);
+  }
 
   container.append(el('h3', 'Per-pass audits'));
   if (!index.passAudits) {

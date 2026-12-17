@@ -715,3 +715,116 @@ test('Linear n414 from Initial to Canonical: the weight now comes from constant 
   await expect(page.locator('#view')).toHaveValue('v/canonical');
   expect(await appPosts(page), 'switching views and comparisons posted to the app worker').toBe(posts);
 });
+
+/* WCAG contrast of an element's text against the first opaque background above
+ * it, computed from the resolved colours. Run once per colour scheme, so a fixed
+ * light colour left in the dark palette is a red test. */
+const contrastOf = (page: Page, selector: string) => page.evaluate((sel) => {
+  const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+  const lum = ([r, g, b]: number[]) => {
+    const f = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const node = document.querySelector(sel) as HTMLElement;
+  const fg = parse(getComputedStyle(node).color);
+  let bg: number[] | null = null;
+  for (let n: HTMLElement | null = node; n && !bg; n = n.parentElement) {
+    const c = parse(getComputedStyle(n).backgroundColor);
+    if (c.length >= 3 && (c.length === 3 || c[3] > 0)) bg = c;
+  }
+  const [hi, lo] = [lum(fg), lum(bg ?? [255, 255, 255])].sort((a, b) => b - a);
+  return (hi + 0.05) / (lo + 0.05);
+}, selector);
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`text colours keep 4.5:1 contrast in the ${scheme} scheme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+    await loaded(page);
+    // Elements that exist only in some states are put in place; their colours are
+    // what is under test, not their content.
+    await page.evaluate(() => {
+      const error = document.getElementById('error')!;
+      error.hidden = false; error.textContent = 'An error';
+      const refusal = document.createElement('p');
+      refusal.className = 'code-refusal'; refusal.textContent = 'Refused';
+      document.getElementById('code-pane')!.append(refusal);
+    });
+    expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(scheme === 'dark');
+    for (const selector of ['.note', '#error', '#notice', '.code-refusal', '.state-unavailable', '.state-unimplemented', '.code-truncated']) {
+      if (await page.locator(selector).count() === 0) continue;
+      expect(await contrastOf(page, selector), `${selector} in ${scheme}`).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const required of ['.note', '#error', '.code-refusal']) {
+      expect(await page.locator(required).count(), `${required} must be measured`).toBeGreaterThan(0);
+    }
+  });
+}
+
+test('the code tablist is one tab stop with arrow, Home and End movement and aria-controls', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  const tabs = page.locator('#code-pane .code-column[data-side="left"] .code-tab');
+  const count = await tabs.count();
+  expect(count).toBeGreaterThan(3);
+  const stops = () => tabs.evaluateAll((all) => all.filter((t) => (t as HTMLElement).tabIndex === 0).map((t) => (t as HTMLElement).dataset.family));
+  const selected = await tabs.evaluateAll((all) => all.find((t) => t.getAttribute('aria-selected') === 'true')!.getAttribute('data-family'));
+  expect(await stops(), 'exactly the selected tab is tabbable').toEqual([selected]);
+  // Every tab names a panel that exists.
+  const controls = await tabs.first().getAttribute('aria-controls');
+  expect(await page.locator(`[id="${controls}"]`).count()).toBe(1);
+
+  const focused = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.family ?? '');
+  const family = (i: number) => tabs.nth(i).getAttribute('data-family');
+  await page.locator(`#code-pane .code-column[data-side="left"] .code-tab[data-family="${selected}"]`).focus();
+  await page.keyboard.press('End');
+  expect(await focused()).toBe(await family(count - 1));
+  expect(await stops()).toEqual([await family(count - 1)]);
+  await page.keyboard.press('ArrowRight');
+  expect(await focused(), 'ArrowRight wraps from the last tab').toBe(await family(0));
+  await page.keyboard.press('ArrowRight');
+  expect(await focused()).toBe(await family(1));
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  expect(await focused(), 'ArrowLeft wraps from the first tab').toBe(await family(count - 1));
+  await page.keyboard.press('Home');
+  expect(await focused()).toBe(await family(0));
+  // Moving focus selects nothing; Enter does.
+  expect(await tabs.evaluateAll((all) => all.filter((t) => t.getAttribute('aria-selected') === 'true').length)).toBe(1);
+  expect(await tabs.nth(0).getAttribute('aria-selected')).toBe(selected === await family(0) ? 'true' : 'false');
+  await page.keyboard.press('ArrowRight');
+  const target = await focused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`#code-pane .code-column[data-side="left"] .code-tab[data-family="${target}"]`)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator(`#code-pane .code-column[data-side="left"] .code-tab[data-family="${target}"]`)).toBeFocused();
+});
+
+test('Inspect generated code is offered on the Exported Program and leads to Canonical Native', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/source');
+  await loaded(page);
+  const shortcut = page.locator('#inspect-code');
+  await expect(shortcut).toBeVisible();
+  await expect(shortcut).toBeInViewport();
+  await shortcut.click();
+  await expect(page.locator('#view')).toHaveValue('v/canonical', { timeout: 120_000 });
+  await expect(page.locator('#notice')).toContainText('Select an operator');
+  // Offered nowhere else: on Canonical Native the operator action itself is the way.
+  await expect(shortcut).toBeHidden();
+});
+
+test('the report groups capabilities, scopes the Loop IR wording and puts verification on its stage', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await page.locator('#status-outputs').click();
+  const list = page.locator('#unavailable-list');
+  await expect(list).toContainText('Whole-model outputs not implemented');
+  await expect(list).toContainText('Whole-model export \u2014 not implemented. Per-operator Loop IR and code: select a Canonical Native operator, then Show lowering.');
+  const headings = await list.locator('h3.capability-group').allTextContents();
+  const order = ['Not requested', 'Unavailable', 'Whole-model outputs not implemented'];
+  expect(headings.map((h) => order.findIndex((o) => h.startsWith(o))), 'groups appear in reading order').toEqual(
+    [...headings.map((h) => order.findIndex((o) => h.startsWith(o)))].sort());
+});

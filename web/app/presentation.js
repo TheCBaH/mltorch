@@ -96,6 +96,12 @@ const REASONS = Object.freeze({
   not_implemented: 'not implemented',
 });
 
+/* Scoped: the whole-model output does not exist, but a single operator's Loop IR
+ * and code do, behind Show lowering. Saying only "not implemented" read as
+ * "this build cannot lower anything". */
+const WHOLE_MODEL_NOT_IMPLEMENTED = 'Whole-model export \u2014 not implemented. '
+  + 'Per-operator Loop IR and code: select a Canonical Native operator, then Show lowering.';
+
 /* Never `Available`, and never `Not_requested` either -- there is nothing to
  * ask for. Saying "not requested" here would read as "you did not ask". */
 const PERMANENTLY_ABSENT = new Set(['feature:loop_ir', 'feature:codegen']);
@@ -110,7 +116,7 @@ export function capabilityWording(capability) {
   const name = KEY_NAMES[key] ?? key;
   const status = capability?.status ?? {};
   if (PERMANENTLY_ABSENT.has(key)) {
-    return { key, name, state: 'unimplemented', title: 'Not implemented', detail: 'this output does not exist yet, so it cannot be requested' };
+    return { key, name, state: 'unimplemented', title: 'Not implemented', detail: WHOLE_MODEL_NOT_IMPLEMENTED };
   }
   if (status.state === 'available') return { key, name, state: 'available', title: 'Available', detail: '' };
   if (status.state === 'not_requested') {
@@ -119,6 +125,51 @@ export function capabilityWording(capability) {
   const reason = REASONS[status.reason] ?? status.reason ?? 'no reason given';
   const detail = status.detail ? `${reason} — ${status.detail}` : reason;
   return { key, name, state: 'unavailable', title: 'Unavailable', detail };
+}
+
+/**
+ * The report's three groups, in reading order: a setting the user left off
+ * (`not_requested`), the exporter's own reason (`unavailable`), and outputs
+ * that do not exist for a whole model (`unimplemented`). Available rows are
+ * not listed. Each group keeps the order the session declared.
+ */
+export const CAPABILITY_GROUPS = Object.freeze([
+  { state: 'not_requested', title: 'Not requested' },
+  { state: 'unavailable', title: 'Unavailable' },
+  { state: 'unimplemented', title: 'Whole-model outputs not implemented' },
+]);
+
+export function groupCapabilities(capabilities) {
+  const rows = capabilities.map(capabilityWording);
+  return CAPABILITY_GROUPS
+    .map((group) => ({ ...group, rows: rows.filter((r) => r.state === group.state) }))
+    .filter((group) => group.rows.length > 0);
+}
+
+/**
+ * Verification outcomes per stage graph: the `verification` node data set, one
+ * entry per graph that carries results, as `{graph, nodes, labels}` where
+ * `labels` is `[{label, count}]` in first-seen order. A graph with no results
+ * has no entry, so a stage never claims it was checked when nothing says so.
+ */
+export function verificationByGraph(index) {
+  const out = new Map();
+  for (const set of index?.nodeDataSets ?? []) {
+    if (set?.name !== 'verification' || !Array.isArray(set.results) || set.results.length === 0) continue;
+    const counts = new Map();
+    for (const r of set.results) {
+      const label = r?.value?.label ?? String(r?.value?.value ?? '');
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    out.set(set.graph, { graph: set.graph, nodes: set.results.length, labels: [...counts].map(([label, count]) => ({ label, count })) });
+  }
+  return out;
+}
+
+/** The stage picker's text for one view: its label, then what verification found there. */
+export function stageOptionLabel(view, outcomes) {
+  const found = outcomes?.get(view.graph);
+  return found ? `${view.label} \u00b7 verified: ${found.nodes} node${found.nodes === 1 ? '' : 's'}` : view.label;
 }
 
 /* --------------------------------------------------------------- model support */

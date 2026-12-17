@@ -206,10 +206,34 @@ const button = (text, className, key, onClick) => {
   return node;
 };
 
+/* A tablist is one tab stop: the selected tab is tabbable and the others are
+ * reached with the arrow keys. Arrows, Home and End only MOVE focus; Enter or
+ * Space activates it, so arrowing across fourteen families does not start
+ * fourteen lowerings. The pane rebuilds on every selection and restores focus
+ * by `data-key`, so focus survives the activation. */
+function roveTabs(tabs) {
+  const items = [...tabs.children];
+  const selected = items.find((t) => t.getAttribute('aria-selected') === 'true') ?? items[0];
+  for (const tab of items) tab.tabIndex = tab === selected ? 0 : -1;
+  tabs.addEventListener('keydown', (event) => {
+    const at = items.indexOf(event.target);
+    if (at < 0) return;
+    const last = items.length - 1;
+    const to = event.key === 'ArrowRight' ? (at === last ? 0 : at + 1)
+      : event.key === 'ArrowLeft' ? (at === 0 ? last : at - 1)
+      : event.key === 'Home' ? 0 : event.key === 'End' ? last : null;
+    if (to === null) return;
+    event.preventDefault();
+    for (const tab of items) tab.tabIndex = tab === items[to] ? 0 : -1;
+    items[to].focus();
+  });
+}
+
 function renderColumn(model, side, handlers) {
   const status = model[side];
   const column = el('section', null, 'code-column');
   column.dataset.side = side;
+  column.id = `code-column-${side}`;
   const current = familyOf(status.spelling);
   const tabs = el('div', null, 'code-tabs');
   tabs.setAttribute('role', 'tablist');
@@ -218,11 +242,13 @@ function renderColumn(model, side, handlers) {
     tab.dataset.family = family.name;
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-selected', String(family.name === current));
+    tab.setAttribute('aria-controls', `code-body-${side}`);
     // A family the dialect has no gate for is still a tab: choosing it shows
     // the worker's typed refusal rather than a control with no explanation.
     if (!family.dialects.includes(model.dialect)) tab.dataset.unreached = 'true';
     tabs.append(tab);
   }
+  roveTabs(tabs);
   column.append(tabs);
 
   const family = model.vocabulary.find((f) => f.name === current);
@@ -254,7 +280,11 @@ function renderColumn(model, side, handlers) {
   key.append(el('code', status.spelling), ' ',
     button('Copy key', 'code-copy-key', `copy:${side}`, () => handlers.onCopyKey(status.spelling)));
   column.append(key);
-  renderBody(column, status);
+  const body = el('div', null, 'code-body');
+  body.id = `code-body-${side}`;
+  body.setAttribute('role', 'tabpanel');
+  renderBody(body, status);
+  column.append(body);
   return column;
 }
 
@@ -369,8 +399,10 @@ export function renderCodePane(root, model, handlers) {
       tab.dataset.view = id;
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', String(model.compareView === id));
+      tab.setAttribute('aria-controls', id === 'diff' ? 'code-diff' : `code-column-${id}`);
       views.append(tab);
     }
+    roveTabs(views);
     root.append(views);
   }
   const context = el('div', null, 'code-context');
@@ -384,6 +416,7 @@ export function renderCodePane(root, model, handlers) {
 
   if (model.right) {
     const diff = el('section', null, 'code-diff');
+    diff.id = 'code-diff';
     diff.append(el('h4', `Diff: ${model.left.spelling} → ${model.right.spelling}`));
     for (const note of partialDiffNotes(model)) diff.append(el('p', note, 'code-truncated code-partial'));
     if (model.diff === null) {
