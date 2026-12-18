@@ -151,6 +151,12 @@ export class Renderer {
     this.current = null;
   }
 
+  /* Whether the visualizer's own node-info panel is shown. The page's inspector
+   * carries a node's inputs, outputs and details, so the embedded panel is hidden
+   * unless the user asks for it. Read when a presentation is parsed: the element's
+   * config is fixed at creation, so changing it means presenting again. */
+  showInfoPanel = false;
+
   get maxQuarantined() { return this.#maxQuarantined; }
   get quarantined() { return this.#quarantined.size; }
   get inconsistent() { return this.#inconsistent; }
@@ -311,6 +317,7 @@ export class Renderer {
       `flow view "${viewId}"`, { focusNodeId: selection?.focus?.nodeId });
     return {
       kind: 'flow',
+      hideInfoPanel: !this.showInfoPanel,
       focus: this.#focusOf(selection, pane),
       viewId,
       graphId: pane.graph,
@@ -418,6 +425,7 @@ export class Renderer {
     return {
       ...shared,
       kind: 'single',
+      hideInfoPanel: !this.showInfoPanel,
       focus: this.#focusOf(selection, pane),
       graphId,
       viewId,
@@ -537,6 +545,7 @@ export class Renderer {
     if (d.kind !== 'comparison') {
       return {
         defaultGraphId: d.graphId,
+        ...(d.hideInfoPanel ? { hideInfoPanel: true } : {}),
         ...(d.keepLayersWithASingleChild ? { keepLayersWithASingleChild: true } : {}),
       };
     }
@@ -1169,6 +1178,19 @@ export class Renderer {
       }
     }
     return { ok: true };
+  }
+
+  /** Selects `nodeId` on the view on screen, as a click on it would: the element
+   * reports it as an ordinary selection, which the router delivers to the page.
+   * It is not a setup target, so no expectation may swallow it. Returns whether
+   * a single-graph view was there to ask. */
+  reveal(nodeId) {
+    const entry = this.current;
+    const d = entry?.descriptor;
+    if (!entry || !d || d.kind === 'comparison' || typeof nodeId !== 'string' || nodeId === '') return false;
+    entry.expected = null;
+    entry.element.selectNode(nodeId, d.graphId, d.collectionLabel);
+    return true;
   }
 
   /** Adds a node-data run to the view on screen WITHOUT a new export: only when

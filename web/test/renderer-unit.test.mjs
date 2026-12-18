@@ -1441,3 +1441,55 @@ test('the focused setup selection is not routed as a user selection', async () =
   element.emitSelected({ nodeId: 'c2', graphId: 'g/native/001', collectionLabel: 'c' });
   assert.deepEqual(h.selections, []);
 });
+
+/* ========================================================= reveal, info panel
+
+   The inspector's producer and consumer buttons select a node on the view on
+   screen. It is a user's selection in every way the page can see, so no setup
+   expectation may swallow it. The embedded info panel is hidden unless asked
+   for, and the choice is part of the descriptor it was parsed into. */
+
+async function installed(selection, graphId, { showInfoPanel } = {}) {
+  const h = flowHarness();
+  if (showInfoPanel !== undefined) h.renderer.showInfoPanel = showInfoPanel;
+  const { handle } = await (async () => {
+    const promise = h.renderer.install(focusSession(), selection);
+    const element = h.element(h.last());
+    element.emitProcessed('pt2/root');
+    element.emitProcessed(graphId);
+    return { handle: await promise };
+  })();
+  assert.equal(h.renderer.finalize(handle).ok, true);
+  return h;
+}
+
+test('reveal asks the visible element for the node, addressed by its graph and collection', async () => {
+  const h = await installed({ view: 'v/canonical' }, 'g/native/001');
+  const element = h.element(h.last());
+  assert.equal(h.renderer.reveal('c2'), true);
+  assert.deepEqual(element.selected, { nodeId: 'c2', graphId: 'g/native/001', label: 'c' });
+});
+
+test('a revealed node reaches the page as a user selection, even right after setup', async () => {
+  const h = await installed({ view: 'v/canonical', focus: { nodeId: 'c1' } }, 'g/native/001');
+  const element = h.element(h.last());
+  // The setup target is still expected; the user's reveal of that very node is not setup.
+  assert.equal(h.renderer.reveal('c1'), true);
+  element.emitSelected({ nodeId: 'c1', graphId: 'g/native/001', collectionLabel: 'c' });
+  assert.deepEqual(h.selections, [{ nodeId: 'c1', graphId: 'g/native/001', collectionLabel: 'c' }]);
+});
+
+test('reveal does nothing without a single-graph view on screen', async () => {
+  const h = flowHarness();
+  assert.equal(h.renderer.reveal('c0'), false);
+  assert.equal((await installed({ view: 'v/canonical' }, 'g/native/001')).renderer.reveal(''), false);
+});
+
+test('the embedded info panel is hidden by default and shown on request', async () => {
+  const hidden = await installed({ view: 'v/canonical' }, 'g/native/001');
+  assert.equal(hidden.element(hidden.last()).config.hideInfoPanel, true);
+  const shown = await installed({ view: 'v/canonical' }, 'g/native/001', { showInfoPanel: true });
+  assert.equal('hideInfoPanel' in shown.element(shown.last()).config, false);
+  const flow = await installed({ flow: 'v/flow' }, 'g/flow');
+  assert.equal(flow.element(flow.last()).config.hideInfoPanel, true);
+});

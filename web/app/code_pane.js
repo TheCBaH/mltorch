@@ -162,7 +162,39 @@ function renderOverlay(overlay, handlers) {
   return row;
 }
 
-/* model: { vocabulary, dialect, overlay, node, left, right|null, diff|null } where a side is
+/* What the header calls the lowered operator: "Linear · n414", the bare id when
+ * the graph has no label for it, and the canonical operator a Kernel or Stage
+ * Program value computes when the lowering was reached from one. */
+export function titleOf({ node, label, dialect, origin }) {
+  const named = label ? `${label} · ${node}` : node;
+  const suffix = dialect === 'native' ? '' : ` (${dialect})`;
+  return origin
+    ? `Lowering of canonical operator ${named} (from ${origin.view} ${origin.node})${suffix}`
+    : `Lowering of ${named}${suffix}`;
+}
+
+/* Fills the context row: whether the pane follows the selection or is pinned,
+ * and the one sentence that says so when they differ. Separate from the pane so
+ * a selection change redraws this row alone and leaves the code, its scroll
+ * position and the focused tab untouched. `context` is `codeContext`'s answer. */
+export function renderContext(row, context, handlers) {
+  row.replaceChildren();
+  const note = context?.note ?? null;
+  row.hidden = note === null;
+  if (note === null) return;
+  const named = `${context.label ? `${context.label} · ` : ''}${context.node}`;
+  const kind = note.selected.id.startsWith('const:') ? 'constant' : 'node';
+  const sentence = note.kind === 'pinned'
+    ? `Pinned to ${named}${context.view ? ` · ${context.view}` : ''}. Selected ${note.selected.label} · ${note.selected.id}.`
+    : `Showing ${named}. The selected ${kind} ${note.selected.id} has no lowering.`;
+  row.append(el('span', sentence, 'note'));
+  const reveal = el('button', note.kind === 'pinned' ? 'Reveal pinned node' : `Reveal ${context.node}`, 'code-reveal');
+  reveal.type = 'button';
+  reveal.addEventListener('click', () => handlers.onReveal());
+  row.append(reveal);
+}
+
+/* model: { vocabulary, dialect, overlay, node, label, context, origin, left, right|null, diff|null } where a side is
  * { spelling, state: 'loading'|'ready'|'failed', artifact? }. */
 export function renderCodePane(root, model, handlers) {
   root.replaceChildren();
@@ -171,15 +203,24 @@ export function renderCodePane(root, model, handlers) {
   root.classList.toggle('code-pane--compare', model.right !== null);
 
   const head = el('div', null, 'code-head');
-  head.append(el('h3', model.dialect === 'native' ? `Lowering of ${model.node}` : `Lowering of ${model.node} (${model.dialect})`));
+  head.append(el('h3', titleOf(model)));
+  const pinned = model.context?.pinned === true;
+  const pin = el('button', pinned ? 'Follow selection' : 'Pin', 'code-pin');
+  pin.type = 'button';
+  pin.setAttribute('aria-pressed', String(pinned));
+  pin.title = pinned ? 'Show the lowering of whatever is selected' : 'Keep this node\'s lowering while other nodes are selected';
+  pin.addEventListener('click', () => handlers.onPin(!pinned));
   const compare = el('button', model.right ? 'Close comparison' : 'Compare', 'code-compare');
   compare.type = 'button';
   compare.addEventListener('click', () => handlers.onCompare(model.right === null));
   const close = el('button', 'Close', 'code-close');
   close.type = 'button';
   close.addEventListener('click', () => handlers.onClose());
-  head.append(compare, close);
+  head.append(pin, compare, close);
   root.append(head);
+  const context = el('div', null, 'code-context');
+  renderContext(context, model.context, handlers);
+  root.append(context);
   if (model.overlay) root.append(renderOverlay(model.overlay, handlers));
 
   const columns = el('div', null, 'code-columns');

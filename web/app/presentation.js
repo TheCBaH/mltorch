@@ -166,6 +166,7 @@ export function modelMatchesStages(support, optional) {
 
 /* --------------------------------------------------------------- the index */
 
+const isDetailView = (view) => view?.kind === 'detail' && typeof view.id === 'string' && typeof view.graph === 'string';
 const isStageView = (view) => typeof view?.kind === 'string' && view.kind.startsWith(STAGE_KIND);
 
 /* Only when the row is `available` AND carries the payload its key requires.
@@ -247,6 +248,43 @@ function indexFlow(raw, { flowView, viewById, comparisonById }) {
   return { flow: raw, stateById, transitionById };
 }
 
+/* One graph's nodes by id, the consumers of each node's outputs and the node
+ * data values naming it, read from the raw session. Built on first use and kept
+ * (`index.graph`): grouping changes only namespaces, never ids or edges, so the
+ * answer is the same for every constants mode. `consumers` maps a node id to
+ * `{ node, input, output }` rows -- the consumer, the input id on it and the
+ * output slot of this node it reads. `values` maps a node id to
+ * `{ set, value, label }` rows, one per node data set of the graph. */
+function indexGraph(session, graphId) {
+  const byId = new Map();
+  const consumers = new Map();
+  const values = new Map();
+  for (const c of Array.isArray(session?.graphCollections) ? session.graphCollections : []) {
+    for (const g of Array.isArray(c?.graphs) ? c.graphs : []) {
+      if (g?.id !== graphId) continue;
+      for (const n of Array.isArray(g.nodes) ? g.nodes : []) {
+        if (typeof n?.id === 'string' && !byId.has(n.id)) byId.set(n.id, n);
+      }
+      for (const n of byId.values()) {
+        for (const e of Array.isArray(n.incomingEdges) ? n.incomingEdges : []) {
+          const row = { node: n.id, input: e?.targetNodeInputId ?? '', output: e?.sourceNodeOutputId ?? '' };
+          const list = consumers.get(e?.sourceNodeId);
+          if (list) list.push(row); else consumers.set(e?.sourceNodeId, [row]);
+        }
+      }
+    }
+  }
+  for (const set of Array.isArray(session?.nodeDataSets) ? session.nodeDataSets : []) {
+    if (set?.graph !== graphId) continue;
+    for (const r of Array.isArray(set.results) ? set.results : []) {
+      const row = { set: set.name, value: r?.value?.value, label: r?.value?.label ?? null };
+      const list = values.get(r?.nodeId);
+      if (list) list.push(row); else values.set(r?.nodeId, [row]);
+    }
+  }
+  return { byId, consumers, values };
+}
+
 /**
  * The defensive index. The document has already passed
  * `Me_session.Session.validate` in the bridge, so this re-reads rather than
@@ -254,7 +292,8 @@ function indexFlow(raw, { flowView, viewById, comparisonById }) {
  * because a panel that cannot render is not a reason to lose the graph.
  */
 /* Each stage node's expression graph, as the session links it: `{ linked,
- * operator }` keyed by `graph + '\u0000' + node`. `operator` is the canonical
+ * operator, detailView }` keyed by `graph + '\u0000' + node`; `detailView` is the
+ * linked `expr/...` graph id (also its declared view's id), or null. `operator` is the canonical
  * Native node id it computes (`n<k>`): a canonical node's own id, or a Stage or
  * Kernel value's `canonical_native_node`; `linked` is whether an expression
  * graph is installed for it. A node with neither is absent. */
@@ -270,8 +309,8 @@ function indexComputations(session, views) {
         const operator = g.id === canonical && /^n\d+$/.test(n.id) ? n.id
           : typeof origin === 'string' && /^n\d+$/.test(origin) ? origin : null;
         if (!operator) continue;
-        const linked = (n.subgraphIds || []).some((id) => typeof id === 'string' && id.startsWith('expr/'));
-        out.set(`${g.id}\u0000${n.id}`, { linked, operator });
+        const detailView = (n.subgraphIds || []).find((id) => typeof id === 'string' && id.startsWith('expr/')) ?? null;
+        out.set(`${g.id}\u0000${n.id}`, { linked: detailView !== null, operator, detailView });
       }
     }
   }
@@ -289,6 +328,12 @@ export function buildIndex(sessionText) {
   const audits = payload(capabilityByKey.get('feature:pass_audits'), 'pass_audit_status');
   const { comparisons, comparisonById } = indexComparisons(session?.comparisons);
   const viewById = new Map(views.map((v) => [v.id, v]));
+  /* A detail view is the expression graph of one operator, declared once it is
+   * installed. It is a single-graph destination like a stage view, but never a
+   * stage: no selector lists it and no stage-only rule admits it. */
+  const detailViews = (Array.isArray(session?.views) ? session.views : []).filter(isDetailView);
+  const detailViewById = new Map(detailViews.map((v) => [v.id, v]));
+  const graphs = new Map();
   /* Separate from `viewById` on purpose. A flow view must never satisfy a
    * `{kind:'single'}` descriptor: the renderer's stage-only route would then be
    * reachable by a typo, which is the one failure the strict route exists to
@@ -305,6 +350,12 @@ export function buildIndex(sessionText) {
     defaultView: typeof session?.defaultView === 'string' ? session.defaultView : null,
     views,
     viewById,
+    detailViewById,
+    /* Lazy and memoised per index: a graph nobody selects in is never walked. */
+    graph: (graphId) => {
+      if (!graphs.has(graphId)) graphs.set(graphId, indexGraph(session, graphId));
+      return graphs.get(graphId);
+    },
     /* Null unless the whole destination resolves, so a control can key on it
      * directly rather than re-deriving the condition. */
     flowView: flow ? flowView : null,
@@ -371,7 +422,8 @@ export const defaultPresentation = () => singlePresentation(SOURCE_VIEW);
 export function resolvePresentation(index, presentation) {
   if (!index || !presentation) return null;
   if (presentation.kind === 'single') {
-    return index.viewById.has(presentation.view) ? presentation : null;
+    return index.viewById.has(presentation.view) || index.detailViewById.has(presentation.view)
+      ? presentation : null;
   }
   if (presentation.kind === 'comparison') {
     return index.comparisonById.has(presentation.comparison) ? presentation : null;
@@ -499,6 +551,10 @@ const VARIANT_SPELLING = /^[a-z][a-z0-9_]*(:[A-Za-z0-9_,./-]+)?$/;
 /* `dialect=` names the graph the node id belongs to; absent means Native. Only
  * the shape is checked here, the bridge's vocabulary says which are real. */
 export const DEFAULT_DIALECT = 'native';
+/* The stage view whose graph a dialect's node ids belong to, by the exporter's
+ * stable view id (the one `?view=` already carries). Alphabetical. */
+const LOWERING_VIEW_ID = Object.freeze({ native: 'v/canonical', native4d: 'v/native4d' });
+export const loweringViewId = (dialect) => LOWERING_VIEW_ID[dialect] ?? null;
 const DIALECT_SPELLING = /^[a-z][a-z0-9_]{0,30}$/;
 export const isNodeSpelling = (text) => typeof text === 'string' && NODE_SPELLING.test(text);
 export const isVariantSpelling = (text) => typeof text === 'string' && text.length <= 200 && VARIANT_SPELLING.test(text);
