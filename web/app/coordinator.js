@@ -115,7 +115,7 @@ export class Coordinator {
   #currentSelection(focus) {
     const p = this.#presentation;
     if (!p) return undefined;
-    if (p.kind === 'comparison') return { comparison: p.comparison };
+    if (p.kind === 'comparison') return { comparison: p.comparison, ...(focus ? { focus } : {}) };
     const kept = focus?.nodeId ? { focus } : {};
     if (p.kind === 'flow') return { flow: p.view, ...kept };
     return { view: p.view, ...kept };

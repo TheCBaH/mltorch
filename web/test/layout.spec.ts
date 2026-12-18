@@ -12,6 +12,22 @@ import type { Page } from '@playwright/test';
  * visualizer events were measured to arrive. */
 const INSTRUMENT = () => {
   const w = window as any;
+  /* Messages posted to the APP's worker (not the visualizer's own layout worker),
+   * resolved against the same expression `app.js` uses; see `webapp.spec.ts`. */
+  w.__appWorkerPosts = 0;
+  const tracked = new WeakSet<Worker>();
+  const Native = window.Worker;
+  const app = () => new URL('./worker.js', document.baseURI).href;
+  window.Worker = class extends Native {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url as any, options);
+      if (new URL(url as any, document.baseURI).href === app()) tracked.add(this as any);
+    }
+    postMessage(...args: any[]) {
+      if (tracked.has(this as any)) w.__appWorkerPosts += 1;
+      return (Native.prototype.postMessage as any).apply(this, args);
+    }
+  } as any;
   w.__geometry = [];
   w.__track = false;
   const frame = () => {
@@ -158,9 +174,9 @@ test('opening and leaving the export flow leaves the graph where it was', async 
   await page.goto('/index.html?model=mobilenetv2_050');
   await loaded(page);
   await still(page, () => page.locator('#flow-open').click(),
-    () => expect(page.locator('#flow-open')).toHaveText('Close export flow'), 'flow open');
+    () => expect(page.locator('#flow-open')).toHaveAttribute('aria-pressed', 'true'), 'flow open');
   await still(page, () => page.locator('#flow-open').click(),
-    () => expect(page.locator('#flow-open')).toHaveText('Export flow'), 'flow close');
+    () => expect(page.locator('#flow-open')).toHaveAttribute('aria-pressed', 'false'), 'flow close');
 });
 
 test('a long error does not move the graph', async ({ page }) => {
@@ -256,7 +272,7 @@ test('the next action is in view before it is clicked', async ({ page }) => {
   await page.goto('/index.html?model=mobilenetv2_050');
   await loaded(page);
   await page.locator('#flow-open').click();
-  await expect(page.locator('#flow-open')).toHaveText('Close export flow');
+  await expect(page.locator('#flow-open')).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => {
     const slot = document.querySelector('#visualizer .visualizer-slot--current');
     (slot?.querySelector('model-explorer-visualizer') as any).selectNode('s/native/001', 'g/flow');
@@ -482,4 +498,333 @@ test('a Kernel value reaches its canonical operator and the lowering of it, with
   // Selecting the operator itself replaces the origin: the code now follows the graph.
   await expect(title(page)).not.toContainText('from Kernel');
   await expect(page.locator('#error')).toBeHidden();
+});
+
+/* ------------------------------------------------------- code comparison workspace */
+
+const compareButton = (page: Page) => page.locator('#code-pane .code-compare');
+const right = (page: Page) => page.locator('#code-pane .code-column[data-side="right"]');
+const left = (page: Page) => page.locator('#code-pane .code-column[data-side="left"]');
+
+/* The mount's laid-out box and display, read from the page. */
+const mount = (page: Page) => page.evaluate(() => {
+  const el = document.getElementById('visualizer')!;
+  const r = el.getBoundingClientRect();
+  return { display: getComputedStyle(el).display, width: r.width, height: r.height, top: r.top, left: r.left };
+});
+
+test('comparing code covers the canvas without removing it, opens on a useful pair, and Back to graph changes nothing', async ({ page, context }) => {
+  test.setTimeout(300_000);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  await expect(page.locator('#inspector-header')).toHaveText(/^Linear · n414/);
+  const before = { selection: await graphSelection(page), mount: await mount(page), header: await page.locator('#inspector-header').textContent() };
+
+  await compareButton(page).click();
+  await expect(page.locator('#workspace')).toHaveClass(/workspace--code-compare/);
+  // JavaScript compared with its other emitter's JavaScript, not with Loop IR.
+  await expect(right(page).locator('.code-variant')).toHaveValue('js:ssa');
+  expect(queryParam(page, 'lowercmp')).toBe('js:ssa');
+  await expect(page.locator('#code-pane .code-breadcrumb')).toHaveText('Linear · n414 · JavaScript ↔ JavaScript (js:ssa)');
+  await expect(left(page).locator('.code-tab[data-family="js"]')).toHaveText('JavaScript');
+  await expect(left(page).locator('.code-tab[data-family="loop"]')).toHaveText('Loop IR');
+  await expect(left(page).locator('.code-key')).toContainText('js');
+  await expect(right(page).locator('.code-key code')).toHaveText('js:ssa');
+  await expect(codeText(page)).toBeVisible({ timeout: 120_000 });
+  await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+
+  // The pane covers the workspace; the mount is still a laid-out box of the same size.
+  const covered = await mount(page);
+  expect(covered.display).not.toBe('none');
+  expect(covered.width).toBeGreaterThan(300);
+  expect({ w: covered.width, h: covered.height }).toEqual({ w: before.mount.width, h: before.mount.height });
+  const box = await page.locator('#code-pane').boundingBox();
+  const workspace = await page.locator('#workspace').boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(workspace!.width - 1);
+  expect(box!.height).toBeGreaterThanOrEqual(workspace!.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // The exact key copies as written.
+  await right(page).locator('.code-copy-key').click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('js:ssa');
+
+  // A variant select groups by route and says which one a spelling is.
+  await expect(right(page).locator('.code-variant optgroup')).toHaveCount(2);
+
+  await expect(compareButton(page)).toHaveText('Back to graph');
+  await compareButton(page).click();
+  await expect(compareButton(page)).toHaveText('Compare');
+  await expect(page.locator('#workspace')).not.toHaveClass(/workspace--code-compare/);
+  expect(await graphSelection(page)).toEqual(before.selection);
+  expect(await mount(page)).toEqual(before.mount);
+  await expect(page.locator('#inspector-header')).toHaveText(before.header!);
+  await expect(page.locator('#error')).toBeHidden();
+
+  // Loop IR opens raw against optimized.
+  await left(page).locator('.code-tab[data-family="loop"]').click();
+  await expect(codeText(page)).toBeVisible({ timeout: 120_000 });
+  await compareButton(page).click();
+  await expect(right(page).locator('.code-variant')).toHaveValue('loop:raw');
+  await expect(left(page).locator('.code-variant')).toHaveValue('loop');
+});
+
+for (const width of [1024, 390]) {
+  test(`comparing code at ${width} px has no horizontal scroll and shows Left, Right or Diff`, async ({ page }) => {
+    test.setTimeout(300_000);
+    await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+    await loaded(page);
+    await openCodeFor(page, 'n414');
+    await compareButton(page).click();
+    await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+    await page.setViewportSize({ width, height: 768 });
+    await expect(page.locator('#code-pane .code-compare-tab')).toHaveCount(3);
+    const fits = () => page.evaluate(() => {
+      const pane = document.getElementById('code-pane')!;
+      return { page: document.documentElement.scrollWidth <= window.innerWidth, pane: pane.scrollWidth <= pane.clientWidth };
+    });
+    expect(await fits()).toEqual({ page: true, pane: true });
+
+    await expect(left(page)).toBeVisible();
+    await expect(right(page)).toBeHidden();
+    await page.locator('#code-pane .code-compare-tab[data-view="right"]').click();
+    await expect(right(page)).toBeVisible();
+    await expect(left(page)).toBeHidden();
+    await page.locator('#code-pane .code-compare-tab[data-view="diff"]').click();
+    await expect(page.locator('#code-pane .code-diff')).toBeVisible();
+    await expect(left(page)).toBeHidden();
+    expect(await fits()).toEqual({ page: true, pane: true });
+    expect((await mount(page)).display).not.toBe('none');
+    expect((await mount(page)).height).toBeGreaterThan(0);
+  });
+}
+
+/* Scroll and focus survive the pane being redrawn for something else. */
+test('a reply for the other side keeps the scroll of the text and the focus on the selected tab', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  // A short text box, so the generated text is taller than it whatever the model.
+  await page.addStyleTag({ content: '.code-text { max-height: 60px !important; }' });
+  await compareButton(page).click();
+  await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+  const text = left(page).locator('.code-text');
+  const scrolled = await text.evaluate((n) => { n.scrollTop = 120; return [n.scrollTop, 0, n.scrollHeight > n.clientHeight]; });
+  expect(scrolled[2], 'the text must be taller than its box for this to prove anything').toBe(true);
+  expect(scrolled[0]).toBeGreaterThan(0);
+
+  // The right side asks for another artifact; its reply redraws the pane.
+  const before = await text.evaluate((n) => { (n as any).__same = true; return n.scrollTop; });
+  await right(page).locator('.code-variant').selectOption('js:loop/raw');
+  await expect(right(page).locator('.code-key code')).toHaveText('js:loop/raw');
+  await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+  const after = await left(page).locator('.code-text').evaluate((n) => ({ top: n.scrollTop, left: n.scrollLeft }));
+  expect(after.top).toBe(before);
+
+  // Switching a family keeps the keyboard on the tab that was chosen.
+  await right(page).locator('.code-tab[data-family="c"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(right(page).locator('.code-tab[data-family="c"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(right(page).locator('.code-tab[data-family="c"]')).toBeFocused();
+  await expect(right(page).locator('.code-text')).toBeVisible({ timeout: 120_000 });
+  await expect(right(page).locator('.code-tab[data-family="c"]')).toBeFocused();
+  expect((await left(page).locator('.code-text').evaluate((n) => n.scrollTop))).toBe(before);
+});
+
+test('overlay progress and its reply never rebuild the code pane', async ({ page }) => {
+  test.setTimeout(420_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  // A short text box, so the generated text is taller than it whatever the model.
+  await page.addStyleTag({ content: '.code-text { max-height: 60px !important; }' });
+  const text = codeText(page);
+  const top = await text.evaluate((n) => { n.scrollTop = 90; (n as any).__same = true; return n.scrollTop; });
+  expect(top).toBeGreaterThan(0);
+
+  await page.locator('#colour-by .colour-metric').selectOption('vector_loops');
+  await expect(page.locator('#colour-by .colour-status')).toHaveText('Colouring by vector_loops', { timeout: 300_000 });
+  await expect(page.locator('#colour-by .colour-range')).toContainText('without a value');
+  const kept = await codeText(page).evaluate((n) => ({ same: (n as any).__same === true, top: n.scrollTop }));
+  expect(kept, 'the pane was rebuilt by overlay progress').toEqual({ same: true, top });
+  await expect(page.locator('#error')).toBeHidden();
+});
+
+test('Colour by on another view says where to open it', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/source');
+  await loaded(page);
+  await page.locator('#colour-by .colour-metric').selectOption('vector_loops');
+  await expect(page.locator('#colour-by .colour-status')).toHaveText('Open Canonical Native to colour by vector_loops', { timeout: 300_000 });
+  await expect(page.locator('#colour-by .colour-range')).toHaveText('');
+});
+
+/* Transformations. Linear n414 of mobilenetv2_050: on Initial its weight is read
+ * from a Permute (n413), on Canonical from the constant t728. */
+const appPosts = (page: Page): Promise<number> => page.evaluate(() => (window as any).__appWorkerPosts);
+/* The last ui-state naming two panes, as the node each has selected. */
+const paneSelections = (page: Page): Promise<string[]> => page.evaluate(() => {
+  const states = ((window as any).__selection as any[]).filter((e) => e.name === 'uiState' && e.panes.length === 2);
+  return (states.at(-1)?.panes ?? []).map((p: any) => p.selected);
+});
+
+test('Linear n414 from Initial to Canonical: the weight now comes from constant t728', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await selectAndForget(page, 'n414', 'g/native/001');
+  const offer = page.locator('#compare-action button', { hasText: 'Compare with Initial Native' });
+  await expect(offer).toBeVisible({ timeout: 90_000 });
+  await expect(offer).toBeInViewport();
+  const posts = await appPosts(page);
+  await page.evaluate(() => { (window as any).__selection = []; });
+  await offer.click();
+  await expect(page.locator('#comparison')).toHaveValue('c/canonical', { timeout: 120_000 });
+
+  const inspector = page.locator('#comparison-inspector');
+  await expect(inspector).toContainText('Linear · n414 · Canonical Native');
+  await expect(inspector).toContainText('Input 2 now comes from constant t728 (was Permute n413)');
+  await expect(inspector).toContainText('Input 1 now comes from Adaptive_avg_pool2d n410 (was Reshape n412)');
+  await expect(inspector).toContainText('Input 3 same producer: constant t157');
+  // Observed, never attributed to a pass.
+  await expect(inspector).toContainText('The export does not say which transformation changed an input');
+  // n414 is selected in both panes, with no second click.
+  await expect.poll(() => paneSelections(page), { timeout: 120_000 }).toEqual(['n414', 'n414']);
+  expect(await appPosts(page), 'opening the comparison posted to the app worker').toBe(posts);
+
+  // Stepping lands on a changed row and leaves the inspected node alone.
+  await inspector.locator('.step-changed').click();
+  await expect(inspector.locator('.edge-row--current')).toHaveCount(1);
+  await page.waitForTimeout(5_000);
+  await expect(inspector).toContainText('Linear · n414 · Canonical Native');
+
+  // The transition picker: pairs read before -> after, an unpaired one is said to be.
+  const choices = await page.locator('#transition option').allTextContents();
+  expect(choices).toContain('initial \u2192 canonical');
+  expect(choices.some((c) => c.endsWith('(no comparison)'))).toBe(true);
+  await page.locator('#transition').selectOption({ label: choices.find((c) => c.endsWith('(no comparison)'))! });
+  await expect(page.locator('#notice')).toContainText('No exported comparison is available');
+  await expect(page.locator('#comparison')).toHaveValue('c/canonical');
+
+  // Back to a named destination, with the selection carried; no worker message anywhere.
+  await expect(page.locator('#transform-back')).toHaveText('Back to Canonical Native');
+  await page.locator('#transform-back').click();
+  await expect(page.locator('#comparison')).toHaveValue('', { timeout: 120_000 });
+  await expect(page.locator('#view')).toHaveValue('v/canonical');
+  expect(await appPosts(page), 'switching views and comparisons posted to the app worker').toBe(posts);
+});
+
+/* WCAG contrast of an element's text against the first opaque background above
+ * it, computed from the resolved colours. Run once per colour scheme, so a fixed
+ * light colour left in the dark palette is a red test. */
+const contrastOf = (page: Page, selector: string) => page.evaluate((sel) => {
+  const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+  const lum = ([r, g, b]: number[]) => {
+    const f = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const node = document.querySelector(sel) as HTMLElement;
+  const fg = parse(getComputedStyle(node).color);
+  let bg: number[] | null = null;
+  for (let n: HTMLElement | null = node; n && !bg; n = n.parentElement) {
+    const c = parse(getComputedStyle(n).backgroundColor);
+    if (c.length >= 3 && (c.length === 3 || c[3] > 0)) bg = c;
+  }
+  const [hi, lo] = [lum(fg), lum(bg ?? [255, 255, 255])].sort((a, b) => b - a);
+  return (hi + 0.05) / (lo + 0.05);
+}, selector);
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`text colours keep 4.5:1 contrast in the ${scheme} scheme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+    await loaded(page);
+    // Elements that exist only in some states are put in place; their colours are
+    // what is under test, not their content.
+    await page.evaluate(() => {
+      const error = document.getElementById('error')!;
+      error.hidden = false; error.textContent = 'An error';
+      const refusal = document.createElement('p');
+      refusal.className = 'code-refusal'; refusal.textContent = 'Refused';
+      document.getElementById('code-pane')!.append(refusal);
+    });
+    expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(scheme === 'dark');
+    for (const selector of ['.note', '#error', '#notice', '.code-refusal', '.state-unavailable', '.state-unimplemented', '.code-truncated']) {
+      if (await page.locator(selector).count() === 0) continue;
+      expect(await contrastOf(page, selector), `${selector} in ${scheme}`).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const required of ['.note', '#error', '.code-refusal']) {
+      expect(await page.locator(required).count(), `${required} must be measured`).toBeGreaterThan(0);
+    }
+  });
+}
+
+test('the code tablist is one tab stop with arrow, Home and End movement and aria-controls', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await openCodeFor(page, 'n414');
+  const tabs = page.locator('#code-pane .code-column[data-side="left"] .code-tab');
+  const count = await tabs.count();
+  expect(count).toBeGreaterThan(3);
+  const stops = () => tabs.evaluateAll((all) => all.filter((t) => (t as HTMLElement).tabIndex === 0).map((t) => (t as HTMLElement).dataset.family));
+  const selected = await tabs.evaluateAll((all) => all.find((t) => t.getAttribute('aria-selected') === 'true')!.getAttribute('data-family'));
+  expect(await stops(), 'exactly the selected tab is tabbable').toEqual([selected]);
+  // Every tab names a panel that exists.
+  const controls = await tabs.first().getAttribute('aria-controls');
+  expect(await page.locator(`[id="${controls}"]`).count()).toBe(1);
+
+  const focused = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.family ?? '');
+  const family = (i: number) => tabs.nth(i).getAttribute('data-family');
+  await page.locator(`#code-pane .code-column[data-side="left"] .code-tab[data-family="${selected}"]`).focus();
+  await page.keyboard.press('End');
+  expect(await focused()).toBe(await family(count - 1));
+  expect(await stops()).toEqual([await family(count - 1)]);
+  await page.keyboard.press('ArrowRight');
+  expect(await focused(), 'ArrowRight wraps from the last tab').toBe(await family(0));
+  await page.keyboard.press('ArrowRight');
+  expect(await focused()).toBe(await family(1));
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  expect(await focused(), 'ArrowLeft wraps from the first tab').toBe(await family(count - 1));
+  await page.keyboard.press('Home');
+  expect(await focused()).toBe(await family(0));
+  // Moving focus selects nothing; Enter does.
+  expect(await tabs.evaluateAll((all) => all.filter((t) => t.getAttribute('aria-selected') === 'true').length)).toBe(1);
+  expect(await tabs.nth(0).getAttribute('aria-selected')).toBe(selected === await family(0) ? 'true' : 'false');
+  await page.keyboard.press('ArrowRight');
+  const target = await focused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`#code-pane .code-column[data-side="left"] .code-tab[data-family="${target}"]`)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator(`#code-pane .code-column[data-side="left"] .code-tab[data-family="${target}"]`)).toBeFocused();
+});
+
+test('Inspect generated code is offered on the Exported Program and leads to Canonical Native', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/source');
+  await loaded(page);
+  const shortcut = page.locator('#inspect-code');
+  await expect(shortcut).toBeVisible();
+  await expect(shortcut).toBeInViewport();
+  await shortcut.click();
+  await expect(page.locator('#view')).toHaveValue('v/canonical', { timeout: 120_000 });
+  await expect(page.locator('#notice')).toContainText('Select an operator');
+  // Offered nowhere else: on Canonical Native the operator action itself is the way.
+  await expect(shortcut).toBeHidden();
+});
+
+test('the report groups capabilities, scopes the Loop IR wording and puts verification on its stage', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  await page.locator('#status-outputs').click();
+  const list = page.locator('#unavailable-list');
+  await expect(list).toContainText('Whole-model outputs not implemented');
+  await expect(list).toContainText('Whole-model export \u2014 not implemented. Per-operator Loop IR and code: select a Canonical Native operator, then Show lowering.');
+  const headings = await list.locator('h3.capability-group').allTextContents();
+  const order = ['Not requested', 'Unavailable', 'Whole-model outputs not implemented'];
+  expect(headings.map((h) => order.findIndex((o) => h.startsWith(o))), 'groups appear in reading order').toEqual(
+    [...headings.map((h) => order.findIndex((o) => h.startsWith(o)))].sort());
 });

@@ -1518,6 +1518,19 @@ restored. Two guards in `Me_limits` have that history: the nested-`zip` traversa
 fieldwise comparison, and `create`'s peak rejection. Where a relation *cannot* fail, it
 says so in the code rather than being presented as a check.
 
+**The workspace is tested by what happens *during* an action, not where it ends.** The
+browser layout suite installs two instruments before the page script: a
+`requestAnimationFrame` recorder that samples the graph's document position and the page
+scroll on every frame while an action runs, and a capture-phase recorder on `document` for
+the visualizer's `selectedNodeChanged` and `uiStateChanged`. A final-position check passes a
+graph that jumped and came back, and a final-selection check passes a selection that was
+lost and re-made; the defects this work removed were exactly of that kind (a graph pushed
+down by a disclosure, the visualizer re-selecting the first node while the page kept
+another). So the whole trace is asserted, with a minimum sample count so an empty window
+cannot pass, and the instrument itself is proved to fail on an injected spacer. Other
+workspace guarantees, such as no horizontal page scroll and the 4.5:1 text contrast in
+both colour schemes, are likewise measured rather than read off the stylesheet.
+
 ## Group-2 coverage: `test/me_group2_cram.t`
 
 `me_visualize_json_cram.t` runs over the committed resnet18 `model.json` and
@@ -1913,7 +1926,8 @@ the fact.
 
 The page is a fixed-height workspace, not a scrolling document: `.app` is one viewport tall
 and its rows are the app bar (source, Open file, Build settings, More), the mode bar (mode
-switch, view, comparison, View options, Export flow), the workspace, and a one-line status
+switch, view or - in Transformations - the transition picker, comparison, View options,
+Export pipeline, and the named way back such as "Back to Canonical Native"), the workspace, and a one-line status
 bar. At 1366 x 768 the graph is about 77 % of the first viewport. The workspace is a grid
 `graph | inspector | code pane`; every child is `min-width: 0` so wide content scrolls inside
 its own box and the page never scrolls horizontally. Below 900 px the inspector is a sheet
@@ -1991,6 +2005,95 @@ Parity checked against the embedded panel on canonical n414: op name, id and nam
 (Node data, under outputs). Config is fixed when the element is created, so **View options >
 Visualizer info panel** presents the same graph again with the selection kept
 (`Coordinator.represent`); comparison panes keep the embedded panel.
+
+### 19.3 The code comparison workspace
+
+**A comparison takes the workspace and the graph stays mounted underneath.** Opening
+**Compare** sets `workspace--code-compare`: the code pane is positioned over the whole
+workspace (canvas and inspector) and both are `visibility: hidden`, including the current
+visualizer slot, which sets its own visibility and so is hidden explicitly. The mount is
+never `display: none`, so it stays laid out at its size and a candidate being installed
+still gets its `modelGraphProcessed`. The single button that was "Close comparison" is
+**Back to graph**: it leaves the overlay and nothing else, so the graph, its selection and
+the inspector are exactly as they were (`layout.spec` compares the mount's box, the
+visualizer's last selection and the inspector header before and after). A breadcrumb names
+the operator and both sides ("Linear · n414 · JavaScript <-> JavaScript (js:ssa)"). Below
+1100 px the two columns and the diff are one of **Left | Right | Diff** at a time (a
+browser-only choice, not part of the destination), and every text box scrolls inside
+itself, so neither the page nor the pane scrolls horizontally at 1024 or 390 px.
+
+**The default partner is a table, pinned against the vocabulary.** `comparePartner` in
+`code_pane.js` maps a spelling to what it is most usefully read against; the table is
+alphabetical by family. Loop IR opens raw against optimized; Machine IR the allocated stage
+(the generic one when already allocated); SSA the planned against the exact pipeline;
+assembly another target; and C, JavaScript and WebAssembly text their *other route*
+(Loop IR route against SSA route). JavaScript's partner is its SSA-route JavaScript rather
+than Loop IR: the question a reader of generated code asks is what the other emitter made
+of the same operator, and the Loop IR text is one tab away. A candidate the bridge's
+`canonical` refuses, or that equals the spelling, falls back to the next family, and a
+family without a rule (Coral) takes that fallback. `bridge-unit` runs every variant of the
+real vocabulary through it and requires the answer to stay in its family, be canonical and
+be offered, so a rename in `Lowering_key` fails there rather than silently comparing the
+wrong pair. A **Compare with...** select lists every family and variant.
+
+**Names are display, keys are exact.** Tabs show `FAMILY_TITLES` (alphabetical; a family
+the table does not name shows its raw name). The variant select groups by target (Machine
+IR) or route (C, JavaScript, WebAssembly text) with `optgroup`. The exact key
+(`machine_ir:aarch64/allocated`) stays visible under it with **Copy key**, and URLs carry
+exact keys. A diff where either side is truncated says so and gives the cut ("Partial
+diff: right (loop) is cut at N bytes").
+
+**Colour by lives in the canvas toolbar.** It is built once and updated in place: a
+metric select, a status ("Colouring by X", or "Open Canonical Native to colour by X" on any
+other view), and the range of what was installed with the count of that view's nodes that
+have no value. It no longer needs the pane open (the dialect defaults to Native). The
+overlay's progress and reply update only these spans, so they never redraw the code pane.
+
+**A redraw of the code pane keeps focus and scroll.** The pane is still rebuilt for any
+change of what it shows (the other side's reply, a selection that follows), so before
+`replaceChildren` it records the focused element's `data-key` and every text box's scroll
+by what it shows (`data-scroll`: spelling and length, so a different artifact starts at the
+top) and restores them after. The tests scroll the text, let the other side's reply and
+the overlay progress arrive, and require the same `scrollTop` and, for progress, the same
+element; and require focus to be on the chosen tab after a family switch.
+
+### 19.4 Status wording, theme and keyboard
+
+**Capability rows are scoped, not blanket.** `Loop_ir` and `Codegen` stay
+`Unavailable Not_implemented` on the wire (§5), but the exporter's row describes the
+*whole-model* output. The page words it "Whole-model export — not implemented. Per-operator
+Loop IR and code: select a Canonical Native operator, then Show lowering.", because the bare
+"not implemented" read as "this build cannot lower anything" while Show lowering does exactly
+that per operator. This is wording only (`capabilityWording` in `presentation.js`); no
+exporter change. The report groups rows as **Not requested** (a setting the user left off),
+**Unavailable** (the exporter's own typed reason) and **Whole-model outputs not
+implemented**, in that reading order. Verification outcomes are shown where they apply: the
+`verification` node data set is counted per graph, the stage picker suffixes the stage that
+carries results ("Canonical Native · verified: 214 nodes"), and the report's validation
+section lists the labels per stage. A stage with no results gets no suffix, so nothing
+claims a check that did not happen. The composed whole-pipeline summary stays one report.
+
+**Theme.** Every colour in `app.css` is a custom property on `:root` (`--bg`, `--fg`,
+`--fg-muted`, `--fg-error`, `--fg-warn`, `--bg-code`, `--diff-add`, `--diff-del`,
+`--state-unavailable`, `--state-unimplemented`, plus borders and the accent), with one
+`prefers-color-scheme: dark` block overriding them. `body` paints `--bg` itself, so the
+backgrounds text sits on are the page's own and not the UA canvas. The legend swatches keep a
+fixed dark text colour because their background is a rank colour set by script. The layout
+suite computes the WCAG contrast of `.note`, `#error`, `.code-refusal` and the state
+classes against the first opaque ancestor background under both `colorScheme` emulations
+and requires 4.5:1; leaving one light-scheme grey in the dark block turns it red (proved
+once).
+
+**Keyboard.** The code pane's family tabs and its Left/Right/Diff tabs are roving-tabindex
+tablists: the selected tab is the one tab stop, ArrowLeft/ArrowRight move focus with
+wrap-around, Home/End jump, and each tab has `aria-controls` naming its panel. Arrows move
+focus only; Enter or Space activates, so arrowing across the families starts no lowering.
+The report is a stack of disclosures, not a tablist, so it needs no arrow handling.
+
+**Inspect generated code.** On the Exported Program view in Graph mode a visible button opens
+Canonical Native in Lowering mode (the same path as the Lowering mode button) and says to
+select an operator, since code lives on the canonical graph and the Exported Program view
+gives no hint of that. It is hidden everywhere else.
 
 ## 20. The flow spine as a destination — `Me_flow.State.view`
 
@@ -2245,12 +2348,98 @@ under [D2], kept the old selection. The fix is in the renderer, not the router:
   never the target (measured on Initial `const:t0`). The page then holds the selection
   while the graph shows none, and the unmatched expectation can swallow a later click on
   that node. Closing it needs the expanded-group state, not the selection alone.
+  Restoring expanded groups through `initialUiState` is the way to close it and was
+  deliberately not built: only Source and Initial have groups, the gap needs grouped mode on
+  those two stages, and no spike showed the API wins the race with the setup selection.
 - A presentation that was refused or cancelled installs nothing, so the page leaves its
   selection alone rather than reading the previous install's focus.
 
 Because the setup target after a re-presentation is now the selected node itself, a
 leaked setup event could no longer move a node-following view away from it; following a
 selection is still not a navigation in the sense of select-then-act (§20.4).
+
+### 20.6 Comparison selection, as measured
+
+Probed on `c/canonical` (pane 0 = Initial, pane 1 = Canonical) with the real element,
+the way §20.3 was:
+
+| Observation | Result |
+| --- | --- |
+| `paneId` on `selectedNodeChanged` | an opaque string (`3cfyus`), not an index; the event's `graphId`/`collectionLabel` name the pane's graph, which tells the pane unless both panes show one graph |
+| events per `selectNode(.., pane)` | a clear (`nodeId: ""`), then the target, as for one pane |
+| pane-1 setup target | emitted |
+| pane-0 target of a programmatic select | **not** emitted: the clear arrives and `uiStateChanged` shows the node selected |
+| sync navigation | selecting in one pane reports a second event for the **other** pane, its counterpart (mapped, or the same id with `matchNodeIdFallback`), with no clear, 3-5 s later |
+
+So no identity suppression can be exact for a comparison: a pane-0 setup expectation is
+never consumed by its own event, and the other pane's echo is an ordinary event. The
+comparison router (`Renderer.#onPaneSelected`) therefore delivers every non-empty event for
+a pane of the comparison on screen with `{ pane, nodeId, graphId, collectionLabel,
+setup }`; `pane` is by graph and collection (null if both panes name one graph), `setup`
+marks the one event that matched a per-pane setup target (armed per pane, consumed once, by
+identity, never by the clear). A clear is never a selection here: every programmatic select
+reports one first and the left pane never reports its target, so reading it as "nothing
+selected" would erase a selection that is still there. The router exists only while its
+entry is current, as for one pane. A real click in pane 0 was not measured (WebGL).
+
+The page decides what an echo is: an event on the other side naming a counterpart of the
+selection it already holds is not the user choosing something else. Nodes the page itself
+asked a pane to select (a jump, a step) and their counterparts are ignored for 15 s, a
+window that ends so a later choice of the same node is the user's. Nothing the router
+delivers navigates; the cost of a mistake is a stale inspector.
+
+**Per-pane focus.** `install` takes `focus: { left, right }` for a comparison, the setup
+target of each pane in place of its first node. The default graph is the left one, so the
+left pane would otherwise never be selected by the shell; a focused left node is selected
+after the right pane has processed (not left to arrive as the echo of the right one). The
+page asks for the selected node on its own pane and its first counterpart on the other, so
+**Compare with Initial Native** from Canonical `n414` opens with `n414` selected on both
+sides; leaving the comparison carries the selection to the graph it names.
+
+**Flow nodes are marked, not just selectable.** A flow descriptor carries one
+`nodeStylerRules` entry, a regex query over attributes (`matchTypes: ['list']`, tested
+against `name:value` and `name=value`) anchored as `^comparison[:=]`, which matches the
+`comparison` attribute the exporter writes on a transition only when it has one (§20.1).
+Unpaired transitions are untouched, so nothing is claimed for them; the flow legend counts
+the highlighted ones. The rule object is built per element, because the visualizer keeps
+and edits what it is given.
+
+### 20.7 The transformations inspector
+
+**What changed around one node is computed in the browser, from the retained session.**
+`edgeDiff(index, comparison, side, nodeId)` in `presentation.js` needs no request: an
+incoming edge already carries the producer id and the input tensor id on the consuming
+node, and the producers' labels are in the session.
+
+- *Counterparts.* The correspondence components that contain the node (a one-to-many
+  component gives several counterparts, each paired on its own, never merged); otherwise,
+  when `matchNodeIdFallback` is set and the other graph has the id, that same id; otherwise
+  "no correspondence supplied", which the inspector says rather than inventing one.
+- *Pairing is by input position,* never by tensor id. Tensor ids are renumbered between
+  graphs: the Linear `n414` weight is `t728` on Initial and on Canonical, but its input is
+  `t727` on one and `t725` on the other. Position in the incoming-edge list is stable. The
+  unit test pairs by tensor id and goes red on the n414 and the one-to-many fixtures.
+- *Tags are a closed, alphabetical set* (`CHANGE_TAGS`): `became_constant`, `input_added`,
+  `input_removed`, `no_longer_constant`, `producer_changed`, `same`. `same` needs the two
+  producers to correspond by the comparison's own rule, not merely to carry equal text.
+  Fixtures cut from real sessions: Linear `n414` on Initial vs Canonical (input
+  `n412 -> n410`, weight `n413 (Permute)` becoming constant `t728`, bias the same), and
+  nf_regnet_b0's `c/import` component `root#63 -> n109, n110` (mobilenetv2_050's 152 entries
+  are all one-to-one, so it has no one-to-many case).
+- ***Observed, not attributed.*** The wording says what the two exported graphs show and
+  that the export does not say which transformation changed an input. A tag names a
+  difference between two graphs; no pass is ever named as its cause, because the session
+  carries no per-pass evidence for a node. Naming one would need the exporter to supply it.
+
+The shared inspector sits in the inspector column (the visualizer's own info panel is hidden
+for a comparison, reclaiming two panels' width) with jump buttons that select a producer in
+its pane (`Renderer.revealInPane`), **Step to next changed input**, and **Open canonical
+lowering**. The mode bar's transition picker lists the flow's transitions as `before ->
+after`, with "(no comparison)" where unpaired; choosing an unpaired one says so and
+navigates nowhere. The stage menu follows pipeline order (`ALL_STAGES`), which carries
+meaning and is therefore not alphabetical. Switching between existing views and
+comparisons posts no worker message (`layout.spec` counts them). "How nodes are paired" is
+a closed disclosure holding the correspondence summary.
 
 ## 21. Constant-namespace grouping — `Me_group_constants`
 

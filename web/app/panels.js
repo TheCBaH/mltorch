@@ -11,7 +11,8 @@
 
 import {
   BACKBONE_STAGES, OPTIONAL_STAGES, EFFORTS, RANK_BUCKETS,
-  capabilityWording, modelMatchesStages, stageSupport,
+  capabilityWording, groupCapabilities, modelMatchesStages, pipelineViews, stageOptionLabel, stageSupport,
+  transitionChoices, verificationByGraph,
 } from './presentation.js';
 
 const STAGE_NAMES = {
@@ -138,11 +139,14 @@ export function renderEffectiveOptions(node, options) {
 
 /* ---------------------------------------------------------- presentation */
 
-/** Exactly the session's stage views, in the order it declared them. */
+/** Exactly the session's stage views, in pipeline order (see `pipelineViews`:
+ * the order is the export's own, not alphabetical and not the declaration
+ * order). */
 export function renderViewSelector(select, index, currentViewId) {
   clear(select);
-  for (const view of index.views) {
-    const option = new Option(view.label, view.id);
+  const outcomes = verificationByGraph(index);
+  for (const view of pipelineViews(index.views)) {
+    const option = new Option(stageOptionLabel(view, outcomes), view.id);
     option.selected = view.id === currentViewId;
     select.add(option);
   }
@@ -187,6 +191,30 @@ export function renderPaneLabels(node, index, comparison) {
   node.append(el('span', `Right: ${heading(comparison.right)}`, 'pane-label'));
 }
 
+/* The Transformations half of the mode bar: the transition picker (it replaces
+ * the stage picker there), and the named way back. `choices` is
+ * `transitionChoices(index)`; `comparisonId` the comparison on screen or null;
+ * `back` is the destination's name ("Canonical Native") or null when there is no
+ * single view to return to. */
+export function renderTransformationBar(parts, { choices, comparisonId, transformations, back }, onTransition) {
+  parts.viewWrap.hidden = transformations;
+  parts.transitionWrap.hidden = !transformations || choices.length === 0;
+  const select = parts.transition;
+  clear(select);
+  const none = new Option('All transformations (export pipeline)', '');
+  select.add(none);
+  for (const choice of choices) {
+    const text = choice.comparison === null ? `${choice.label} (no comparison)` : choice.label;
+    const option = new Option(text, choice.id);
+    option.selected = comparisonId !== null && choice.comparison === comparisonId;
+    select.add(option);
+  }
+  if (comparisonId === null) select.value = '';
+  select.onchange = () => onTransition(choices.find((c) => c.id === select.value) ?? null);
+  parts.back.hidden = !transformations;
+  parts.back.textContent = back ? `Back to ${back}` : 'Back to graph';
+}
+
 /* The one-line name of what the graph shows, kept in a row of its own so the
  * heading is always present and never changes the height of the page. */
 export function renderViewLabel(node, index, view) {
@@ -209,9 +237,15 @@ export function renderComparisonSummary(node, comparison) {
   clear(node);
   if (!comparison) { node.hidden = true; return; }
   node.hidden = false;
+  /* A disclosure, closed by default: the inspector says what changed around the
+   * selected node, and this is only the answer to "how does it know which node
+   * is which", for a reader who asks. */
+  const disclosure = el('details', null, 'pairing');
+  disclosure.append(el('summary', 'How nodes are paired'));
+  node.append(disclosure);
   const sync = comparison.sync ?? {};
   const count = Array.isArray(sync.entries) ? sync.entries.length : 0;
-  const say = (line) => node.append(el('p', line, 'note'));
+  const say = (line) => disclosure.append(el('p', line, 'note'));
 
   if (count > 0) {
     say(`Navigation uses the ${count} exported correspondence components. `
@@ -254,7 +288,7 @@ export function renderFlowControl(button, note, index, active) {
   const has = !!index.flowView;
   button.hidden = !has;
   button.disabled = !has;
-  button.textContent = active ? 'Close export flow' : 'Export flow';
+  button.textContent = 'Export pipeline';
   button.setAttribute('aria-pressed', String(!!active));
   note.hidden = !(has && active);
   note.textContent = has && active ? FLOW_NOTE : '';
@@ -272,6 +306,9 @@ export function renderFlowLegend(container, index, active) {
   list.append(el('dd', 'each opens the stage view the export declares for it'));
   list.append(el('dt', `Transformations (${index.transitionById.size})`));
   list.append(el('dd', 'each opens its exported comparison, when one exists'));
+  const paired = transitionChoices(index).filter((t) => t.comparison !== null).length;
+  list.append(el('dt', `Highlighted (${paired})`));
+  list.append(el('dd', 'transformations that carry an exported comparison; the others have none'));
   container.append(list);
 }
 
@@ -281,20 +318,22 @@ export function renderFlowLegend(container, index, active) {
  * than silently disappearing. */
 export function renderUnavailable(container, summary, index) {
   clear(container);
-  const rows = index.capabilities
-    .map(capabilityWording)
-    .filter((w) => w.state !== 'available');
-  summary.textContent = `Unavailable outputs (${rows.length})`;
-  if (rows.length === 0) {
+  const groups = groupCapabilities(index.capabilities);
+  const count = groups.reduce((n, g) => n + g.rows.length, 0);
+  summary.textContent = `Unavailable outputs (${count})`;
+  if (count === 0) {
     container.append(el('p', 'Every declared output is available.', 'note'));
     return;
   }
-  const list = el('dl', null, 'rows');
-  for (const row of rows) {
-    list.append(el('dt', `${row.name} — ${row.title}`, `state-${row.state}`));
-    list.append(el('dd', row.detail));
+  for (const group of groups) {
+    container.append(el('h3', `${group.title} (${group.rows.length})`, 'capability-group'));
+    const list = el('dl', null, 'rows');
+    for (const row of group.rows) {
+      list.append(el('dt', `${row.name} \u2014 ${row.title}`, `state-${row.state}`));
+      list.append(el('dd', row.detail));
+    }
+    container.append(list);
   }
-  container.append(list);
 }
 
 export function renderDiagnostics(container, summary, index) {
@@ -360,6 +399,18 @@ export function renderValidation(container, summary, index) {
         + 'label carries its strength and coverage; neither is shortened.',
     'note'));
   container.append(countList(index.verification));
+  const byStage = verificationByGraph(index);
+  if (byStage.size > 0) {
+    container.append(el('h3', 'By stage'));
+    const rows = el('dl', null, 'rows');
+    for (const view of pipelineViews(index.views)) {
+      const found = byStage.get(view.graph);
+      if (!found) continue;
+      rows.append(el('dt', view.label));
+      rows.append(el('dd', found.labels.map((l) => `${l.label} \u00d7 ${l.count}`).join(', ')));
+    }
+    container.append(rows);
+  }
 
   container.append(el('h3', 'Per-pass audits'));
   if (!index.passAudits) {
@@ -394,4 +445,45 @@ export function renderLegend(container, index) {
   container.append(list);
   container.append(el('p',
     'A node shows the weakest outcome over its outputs, with the exporter’s own label.', 'note'));
+}
+
+/* "Colour by" in the canvas toolbar. Built once and then updated in place, so a
+ * progress tick changes a status span and never rebuilds the select (and the
+ * focus on it). `model` is { visible, metrics, metric, state, text, range } where
+ * `range` is { min, max, missing } once an answer is installed on the view on
+ * screen, else null; the sentence about a view that is not the dialect's is the
+ * caller's `text`. */
+export function renderColourBy(root, model, onMetric) {
+  root.hidden = !model.visible;
+  let select = root.querySelector('select');
+  if (!select) {
+    const label = document.createElement('label');
+    label.append('Colour by ');
+    select = document.createElement('select');
+    select.className = 'colour-metric';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = 'none';
+    select.append(none);
+    for (const metric of model.metrics) {
+      const option = document.createElement('option');
+      option.value = metric;
+      option.textContent = metric;
+      select.append(option);
+    }
+    select.addEventListener('change', () => onMetric(select.value === '' ? null : select.value));
+    label.append(select);
+    const status = document.createElement('span');
+    status.className = 'colour-status';
+    status.setAttribute('role', 'status');
+    const range = document.createElement('span');
+    range.className = 'colour-range note';
+    root.append(label, status, range);
+  }
+  select.value = model.metric ?? '';
+  const status = root.querySelector('.colour-status');
+  status.textContent = model.text;
+  status.className = `colour-status colour-${model.state}`;
+  root.querySelector('.colour-range').textContent = model.range
+    ? `${model.range.min}–${model.range.max}${model.range.missing > 0 ? ` · ${model.range.missing} without a value` : ''}` : '';
 }

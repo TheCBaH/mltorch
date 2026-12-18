@@ -1,3 +1,5 @@
+import * as P from './presentation.js';
+
 /* The inspector: one place for the selected node's identity, what can be done
  * with it, where its inputs come from and who reads its outputs.
  *
@@ -52,6 +54,54 @@ export function codeContext({ index, lowerState, selection }) {
   if (fromOrigin || (eligible === lowerState.node && base.origin === null)) return base;
   if (base.pinned) return { ...base, note: { kind: 'pinned', selected } };
   return eligible === null ? { ...base, note: { kind: 'ineligible', selected } } : base;
+}
+
+/* The inspector's comparison half: what changed around one node, as the two
+ * exported graphs show it. Everything is OBSERVED from the session -- the export
+ * carries no per-pass evidence for a node, so nothing here says which
+ * transformation did it. */
+
+const constantName = (id) => (id.startsWith('const:') ? id.slice('const:'.length) : id);
+/* A producer as a reader names it: a constant by its tensor, anything else by
+ * label and id. */
+export const producerName = (p) => (p.constant ? `constant ${constantName(p.id)}` : `${p.label} ${p.id}`);
+
+/* One row's sentence. `left` and `right` are the comparison's panes, the earlier
+ * graph on the left, so "now" reads from the left to the right. Tags are the
+ * closed `CHANGE_TAGS` set, matched alphabetically. */
+export function changeSentence(row) {
+  const { left, right } = row;
+  switch (row.change) {
+    case 'became_constant': return `now comes from ${producerName(right)} (was ${producerName(left)})`;
+    case 'input_added': return `added: it reads ${producerName(right)}`;
+    case 'input_removed': return `removed (it read ${producerName(left)})`;
+    case 'no_longer_constant': return `now comes from ${producerName(right)} (was ${producerName(left)})`;
+    case 'producer_changed': return `now comes from ${producerName(right)} (was ${producerName(left)})`;
+    default: return `same producer: ${producerName(left)}`;
+  }
+}
+
+/**
+ * What the comparison inspector says, as data. `selection` is the node selected
+ * in either pane (`{ nodeId, graphId }`); a selection on neither pane's graph is
+ * no selection here. `changes` is every changed row across the counterparts,
+ * flattened for "Step to next changed input".
+ */
+export function comparisonInspectorModel({ index, comparison, selection }) {
+  if (!index || !comparison) return { kind: 'none' };
+  const side = selection ? P.sideOfGraph(comparison, selection.graphId) : null;
+  const label = (pane) => index.viewByGraph.get(pane.graph)?.label ?? pane.graph;
+  const labels = { left: label(comparison.left), right: label(comparison.right) };
+  if (!side) return { kind: 'summary', comparison: comparison.label, labels };
+  const diff = P.edgeDiff(index, comparison, side, selection.nodeId);
+  const other = side === 'left' ? 'right' : 'left';
+  const changes = diff.counterparts.flatMap((c) => c.rows.filter((r) => r.change !== 'same').map((row) => ({ counterpart: c.id, row })));
+  /* The canonical operator, from whichever pane is the canonical graph: the
+   * lowering pane describes canonical nodes only. */
+  const onCanonical = (graph, id) => (graph === index.canonicalGraph && CANONICAL_NODE.test(id) ? id : null);
+  const lowering = onCanonical(comparison[side].graph, selection.nodeId)
+    ?? diff.counterparts.map((c) => onCanonical(comparison[other].graph, c.id)).find((id) => id !== null) ?? null;
+  return { kind: 'pair', comparison: comparison.label, labels, side, sideLabel: labels[side], otherLabel: labels[other], diff, changes, lowering };
 }
 
 /* Long fan-outs are cut, with the remainder counted, so one hub node cannot make
@@ -187,6 +237,10 @@ export function inspectorModel({ index, selection, nodeInfo, shown }) {
     canonical,
     computation,
     flow,
+    /* "Compare with ..." for each exported comparison this graph is on one side
+     * of, from a node of a stage view. */
+    compare: shown.kind === 'single' && isStageSelection(index, mine)
+      ? P.comparisonsOf(index, mine.graphId).map((c) => ({ id: c.id, other: viewLabelOf(index, c.other) })) : [],
     details,
   };
 }
@@ -296,6 +350,19 @@ function renderLowering(container, model, handlers) {
   }
 }
 
+function renderCompare(container, model, handlers) {
+  container.replaceChildren();
+  if (model.kind !== 'node' || model.compare.length === 0) { container.hidden = true; return; }
+  container.hidden = false;
+  for (const c of model.compare) {
+    const b = el('button', `Compare with ${c.other}`, 'flow-action');
+    b.type = 'button';
+    b.dataset.comparison = c.id;
+    b.addEventListener('click', () => handlers.onCompare(c.id));
+    container.append(b);
+  }
+}
+
 function renderComputation(container, model, handlers) {
   container.replaceChildren();
   const c = model.kind === 'node' ? model.computation : null;
@@ -383,10 +450,77 @@ function renderDetails(container, model) {
  * third argument is the origin (`{ view, node }`) of a lowering reached from a
  * Stage Program or Kernel value, or null.
  */
+/* The comparison half. `handlers`: `onRevealPane(side, nodeId)`, `onStep()`,
+ * `onLowering(node, dialect)`; `step` is the index of the changed row the last
+ * step landed on, or -1. */
+export function renderComparisonInspector(container, model, handlers, step = -1) {
+  container.replaceChildren();
+  if (model.kind === 'none') { container.hidden = true; return; }
+  container.hidden = false;
+  if (model.kind === 'summary') {
+    container.append(el('h2', `Comparison ${model.comparison}`));
+    container.append(el('p', `Left is ${model.labels.left}; right is ${model.labels.right}. `
+      + 'Select a node in either pane to see how its inputs differ across the two.', 'note'));
+    return;
+  }
+  const { diff } = model;
+  container.append(el('h2', `${diff.label} · ${diff.nodeId} · ${model.sideLabel}`));
+  if (!diff.found) { container.append(el('p', 'This node is not in the graph on screen.', 'note')); return; }
+  if (diff.counterparts.length === 0) {
+    container.append(el('p', `No correspondence supplied: this comparison does not say which node in ${model.otherLabel} this one became.`, 'note'));
+    return;
+  }
+  const how = diff.correspondence === 'mapping' ? 'an exported correspondence' : 'the same identifier, which this comparison declares to correspond';
+  const other = diff.side === 'left' ? 'right' : 'left';
+  container.append(el('p', `Counterpart${diff.counterparts.length > 1 ? 's' : ''} in ${model.otherLabel}, by ${how}: `
+    + `${diff.counterparts.map((c) => `${c.label} ${c.id}`).join(', ')}.`, 'note'));
+  const actions = el('div', null, 'comparison-actions');
+  const button = (text, onClick, className) => {
+    const b = el('button', text, className ?? 'flow-action');
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    actions.append(b);
+    return b;
+  };
+  if (model.changes.length > 0) button('Step to next changed input', () => handlers.onStep(), 'flow-action step-changed');
+  if (model.lowering) button('Open canonical lowering', () => handlers.onLowering(model.lowering, 'native'), 'flow-action open-lowering');
+  container.append(actions);
+  let at = 0;
+  for (const c of diff.counterparts) {
+    container.append(el('h3', `${diff.side === 'left' ? 'Left' : 'Right'} ${diff.nodeId} against ${other} ${c.id}: `
+      + `${c.changed === 0 ? 'no input differs' : `${c.changed} of ${c.rows.length} inputs differ`}`));
+    if (!c.found) { container.append(el('p', 'This counterpart is not in the graph on screen.', 'note')); continue; }
+    const list = el('ol', null, 'inspector-list edge-rows');
+    for (const row of c.rows) {
+      const item = el('li', null, `edge-row edge-${row.change}`);
+      if (row.change !== 'same') { if (at === step) item.classList.add('edge-row--current'); at += 1; }
+      item.append(el('span', `Input ${row.position + 1} `));
+      item.append(el('strong', changeSentence(row)));
+      const jumps = el('span', ' ', 'edge-jumps');
+      for (const [side, producer] of [['left', row.left], ['right', row.right]]) {
+        if (!producer) continue;
+        const b = el('button', `${side === 'left' ? 'Left' : 'Right'}: ${producer.id}`, 'inspector-link');
+        b.type = 'button';
+        b.dataset.node = producer.id;
+        b.dataset.pane = side;
+        b.title = `Select ${producer.id} in the ${side} pane`;
+        b.addEventListener('click', () => handlers.onRevealPane(side, producer.id));
+        jumps.append(b, ' ');
+      }
+      item.append(jumps);
+      list.append(item);
+    }
+    container.append(list);
+  }
+  container.append(el('p', 'Observed in the two exported graphs, with inputs paired by position. '
+    + 'The export does not say which transformation changed an input.', 'note edge-observed'));
+}
+
 export function renderInspector(parts, model, index, handlers) {
   renderHeader(parts.header, model, handlers.pinnedTo ?? null);
   renderSummary(parts.summary, model);
   renderLowering(parts.lowering, model, handlers);
+  renderCompare(parts.compare, model, handlers);
   renderComputation(parts.computation, model, handlers);
   renderFlow(parts.flow, model, index, handlers.onFlowAction);
   renderInputs(parts.inputs, model, handlers.onReveal);

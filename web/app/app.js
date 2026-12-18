@@ -48,6 +48,7 @@ async function main() {
       followSelection();
       renderFlowChrome();
     },
+    onPaneSelect: (event) => paneSelected(event),
   });
 
   /* Browser-owned state. `index` is derived from the coordinator's retained
@@ -125,18 +126,37 @@ async function main() {
     } else if (!view) {
       overlay.text = `The ${shown.dialect} stage view is not in this export.`;
     } else {
-      overlay.text = `Open the ${view.label ?? view.id} view to see ${shown.metric}.`;
+      overlay.text = `Open ${view.label ?? view.id} to colour by ${shown.metric}`;
     }
-    renderLowering();
+    renderColour();
+  };
+  /* The toolbar control: metric, the range of what was installed, and how many
+   * nodes of that view have no value. The range is shown only while the answer is
+   * on the view on screen; elsewhere the sentence says where to open it. */
+  const renderColour = () => {
+    const shown = overlay.shown;
+    const presentation = coordinator.presentation;
+    const range = shown && overlay.installedOn !== null && overlay.installedOn === renderer.current ? (() => {
+      const view = index?.views.find((v) => v.kind === inspector.LOWERING_STAGE[shown.dialect]);
+      const numbers = Object.values(shown.values).filter((v) => typeof v === 'number');
+      if (!view || numbers.length === 0) return null;
+      const graph = index.graph(view.graph);
+      return { min: Math.min(...numbers), max: Math.max(...numbers),
+        missing: [...graph.byId.keys()].filter((id) => typeof shown.values[id] !== 'number').length };
+    })() : null;
+    panels.renderColourBy($('colour-by'), {
+      visible: !!index && presentation?.kind === 'single', metrics, metric: overlay.metric,
+      state: overlay.state, text: overlay.text, range,
+    }, setOverlayMetric);
   };
   const setOverlayMetric = (metric) => {
     coordinator.cancelLoweringSummary();
     overlay = { metric, state: metric ? 'running' : 'idle', text: metric ? 'Starting…' : '', shown: null, installedOn: null };
-    renderLowering();
-    if (!metric || !lowerState) return;
-    coordinator.openLoweringSummary({ dialect: lowerState.dialect, metric }).catch((e) => {
+    renderColour();
+    if (!metric) return;
+    coordinator.openLoweringSummary({ dialect: lowerState?.dialect ?? P.DEFAULT_DIALECT, metric }).catch((e) => {
       overlay = { ...overlay, state: 'failed', text: e.message };
-      renderLowering();
+      renderColour();
     });
   };
 
@@ -149,6 +169,95 @@ async function main() {
       && (asView(coordinator.presentation) || asFlow(coordinator.presentation))
       ? { nodeId: flowSelection.nodeId, graphId }
       : null);
+  /* The comparison on screen, or null. */
+  const currentComparison = () => {
+    const id = asComparison(coordinator.presentation);
+    return id && index ? index.comparisonById.get(id) ?? null : null;
+  };
+  /* The focus a comparison opens with, from the selection: the selected node on
+   * its own pane and its first counterpart (by the comparison's own rule) on the
+   * other, each only where that graph has the node. `side` is where the
+   * selection is; the renderer takes `focus` alone. */
+  const comparisonFocus = (comparison) => {
+    const side = flowSelection ? P.sideOfGraph(comparison, flowSelection.graphId) : null;
+    if (!side) return null;
+    const other = side === 'left' ? 'right' : 'left';
+    const counterpart = P.edgeDiff(index, comparison, side, flowSelection.nodeId).counterparts[0]?.id;
+    return { side, node: flowSelection.nodeId,
+      focus: { [side]: flowSelection.nodeId, ...(counterpart ? { [other]: counterpart } : {}) } };
+  };
+  /* Adopts a comparison install's own answer, as `adoptFocus` does for one
+   * graph: the selection stays only where the renderer selected it. */
+  const adoptComparisonFocus = (carried, before) => {
+    const focus = coordinator.focus;
+    if (focus !== null && focus === before) return null;
+    const kept = carried ? focus?.shown?.[carried.side] ?? null : null;
+    flowSelection = kept;
+    compareStep = -1; ownReveals.clear();
+    renderFlowChrome();
+    return carried && !kept ? `The selected node ${carried.node} is not in this comparison.` : null;
+  };
+  /* The comparison inspector's state: which changed row "Step to next changed
+   * input" last landed on, and the nodes the page itself asked a pane to select
+   * (so that their reports are not read as the user choosing something else). */
+  let compareStep = -1;
+  /* key -> time after which it no longer counts. Sync navigation reports an echo
+   * seconds after the selection that caused it, so the window is generous, and
+   * it ends: a node the user later chooses for themselves is theirs. */
+  const ownReveals = new Map();
+  const OWN_REVEAL_MS = 15_000;
+  const ownReveal = (graphId, nodeId) => ownReveals.set(`${graphId}|${nodeId}`, Date.now() + OWN_REVEAL_MS);
+  const isOwnReveal = (graphId, nodeId) => (ownReveals.get(`${graphId}|${nodeId}`) ?? 0) > Date.now();
+  /* A selection reported by a comparison pane. Two things are not the user
+   * choosing: the setup target (flagged by the renderer), and sync navigation's
+   * echo -- selecting a node in one pane reports its counterpart in the other,
+   * seconds later, as an ordinary event -- recognised by being a counterpart of
+   * the selection already held. Anything else is a new selection. */
+  const paneSelected = ({ pane, nodeId, graphId, collectionLabel, setup }) => {
+    const comparison = currentComparison();
+    if (!comparison || setup) return;
+    if (isOwnReveal(graphId, nodeId)) return;
+    const held = flowSelection;
+    if (held && held.graphId === graphId && held.nodeId === nodeId) return;
+    const heldSide = held ? P.sideOfGraph(comparison, held.graphId) : null;
+    const side = pane ?? 'left';
+    if (heldSide && pane !== null && heldSide !== side
+        && P.edgeDiff(index, comparison, heldSide, held.nodeId).counterparts.some((c) => c.id === nodeId)) return;
+    ownReveals.clear(); compareStep = -1;
+    flowSelection = { nodeId, graphId, collectionLabel };
+    renderFlowChrome();
+  };
+  /* A jump button: the producer becomes the selection, in its own pane. */
+  const revealInPane = (side, nodeId) => {
+    const comparison = currentComparison();
+    if (!comparison) return;
+    const pane = comparison[side];
+    ownReveals.clear(); compareStep = -1;
+    flowSelection = { nodeId, graphId: pane.graph, collectionLabel: pane.collection };
+    if (!renderer.revealInPane(side, nodeId)) showNotice(`${nodeId} cannot be selected in this comparison.`);
+    renderFlowChrome();
+  };
+  const comparisonModel = () => inspector.comparisonInspectorModel({ index, comparison: currentComparison(), selection: flowSelection });
+  /* Lands on the next changed input and selects both of its producers, each in
+   * its own pane. The selection stays on the node being inspected. */
+  const stepChanged = () => {
+    const comparison = currentComparison();
+    const model = comparisonModel();
+    if (!comparison || model.kind !== 'pair' || model.changes.length === 0) return;
+    compareStep = (compareStep + 1) % model.changes.length;
+    const { row } = model.changes[compareStep];
+    ownReveals.clear();
+    for (const side of ['left', 'right']) {
+      if (!row[side]) continue;
+      // The producer, and where sync navigation will echo it in the other pane.
+      const other = side === 'left' ? 'right' : 'left';
+      ownReveal(comparison[side].graph, row[side].id);
+      for (const c of P.edgeDiff(index, comparison, side, row[side].id).counterparts) ownReveal(comparison[other].graph, c.id);
+      renderer.revealInPane(side, row[side].id);
+    }
+    renderFlowChrome();
+  };
+
   /* A single presentation names a stage view or a declared detail view. */
   const singleView = (presentation) =>
     index.viewById.get(presentation.view) ?? index.detailViewById.get(presentation.view) ?? null;
@@ -244,7 +353,7 @@ async function main() {
     const context = inspector.codeContext({ index, lowerState, selection: flowSelection });
     inspector.renderInspector({
       header: $('inspector-header'), summary: $('inspector-summary'),
-      lowering: $('lowering-action'), computation: $('computation-action'), flow: $('flow-selection'),
+      lowering: $('lowering-action'), compare: $('compare-action'), computation: $('computation-action'), flow: $('flow-selection'),
       inputs: $('inspector-inputs'), outputs: $('inspector-outputs'), details: $('node-info'),
     }, model, index, {
       onReveal: (nodeId) => { if (!renderer.reveal(nodeId)) showNotice(`${nodeId} cannot be selected in this view.`); },
@@ -255,11 +364,17 @@ async function main() {
       onShowOmitted: (operator) => coordinator.openDetail({ parentGraph: index.canonicalGraph, node: Number(operator.slice(1)) })
         .catch((e) => showError(e.message)),
       onFlowAction: (next) => changeFromControl(next),
+      onCompare: (id) => changeFromControl(P.comparisonPresentation(id)),
     });
+    inspector.renderComparisonInspector($('comparison-inspector'), comparisonModel(), {
+      onRevealPane: revealInPane,
+      onStep: stepChanged,
+      onLowering: (node, dialect) => openLowering(node, dialect, null),
+    }, compareStep);
     panels.renderFlowControl(flowButton, $('flow-note'), index, active);
     panels.renderFlowLegend($('flow-legend'), index, active);
     panels.renderSelectionPlaceholder($('selection-placeholder'),
-      [$('flow-selection'), $('lowering-action'), $('computation-action')]);
+      [$('flow-selection'), $('lowering-action'), $('compare-action'), $('computation-action'), $('comparison-inspector')]);
     // The code pane's own row about the selection: redrawn alone, so the code
     // text, its scroll position and the focused tab stay as they are.
     const row = pane.querySelector('.code-context');
@@ -278,13 +393,34 @@ async function main() {
     panels.renderViewLabel($('view-label'), index, comparison ? null : asFlow(presentation) ? index.flowView : presentation?.kind === 'single' ? singleView(presentation) : null);
     panels.renderComparisonSummary($('presentation-note'), comparison);
     renderFlowChrome();
+    panels.renderTransformationBar({
+      viewWrap: $('view-wrap'), transitionWrap: $('transition-wrap'), transition: $('transition'), back: $('transform-back'),
+    }, {
+      choices: P.transitionChoices(index), comparisonId,
+      transformations: P.modeOf(presentation, lowerState, index) === 'transformations',
+      back: index.viewById.get(lastView)?.label ?? null,
+    }, onTransition);
     applyOverlay();
+    renderColour();
     panels.renderUnavailable($('unavailable-list'), $('unavailable').firstElementChild, index);
     panels.renderDiagnostics($('diagnostics-list'), $('diagnostics').firstElementChild, index);
     panels.renderValidation($('validation-body'), $('validation').firstElementChild, index);
     panels.renderLegend($('legend'), index);
     if (comparisonId) lastComparison = comparisonId;
     renderChrome();
+  };
+
+  /* The transition picker: a paired transition opens its comparison; an unpaired
+   * one only says so (a statement, never a navigation); the first entry is the
+   * whole export pipeline. */
+  const onTransition = (choice) => {
+    if (!choice) { if (index.flowView) changeFromControl(P.flowPresentation(index.flowView.id)); return; }
+    if (choice.comparison === null) {
+      showNotice(`No exported comparison is available for ${choice.label}.`);
+      renderSession(coordinator.presentation);
+      return;
+    }
+    changeFromControl(P.comparisonPresentation(choice.comparison));
   };
 
   /* The pieces of chrome derived from what is on screen. */
@@ -311,6 +447,10 @@ async function main() {
     $('mode-graph').disabled = !index;
     $('mode-transformations').disabled = !index || !(index.flowView || index.comparisonById.size > 0);
     $('mode-lowering').disabled = !canonicalView();
+    /* Code lives on the Canonical Native graph, which the Exported Program view
+     * gives no hint of: offer the way there, in the one place it is not obvious. */
+    const here = asView(coordinator.presentation);
+    $('inspect-code').hidden = !(mode === 'graph' && canonicalView() && index.viewById.get(here)?.kind === 'stage:source');
   };
 
   const coordinator = new Coordinator({
@@ -324,18 +464,18 @@ async function main() {
       if (metric !== overlay.metric) return;
       overlay.text = `${phase}: ${done}${total ? `/${total}` : ''}`;
       status.textContent = overlay.text;
-      renderLowering();
+      renderColour();
     },
     onSummary: ({ dialect, metric, values }) => {
       if (metric !== overlay.metric) return;
       overlay = { ...overlay, state: 'ready', text: '', shown: { dialect, metric, values }, installedOn: null };
       applyOverlay();
-      renderLowering();
+      renderColour();
     },
     onSummaryError: ({ metric, message }) => {
       if (metric !== overlay.metric) return;
       overlay = { ...overlay, state: 'failed', text: message };
-      renderLowering();
+      renderColour();
     },
     onStatus: (text) => { status.textContent = text; },
     onError: (message) => {
@@ -442,8 +582,13 @@ async function main() {
     return { spelling, state: lowerFailed.has(id) ? 'failed' : 'loading' };
   };
 
+  /* A code comparison covers the canvas and the inspector (the mount stays laid
+   * out underneath), and below the width two columns need shows one of Left,
+   * Right and Diff. Both are browser chrome, never part of the destination. */
+  let compareView = 'left';
   function renderLowering() {
     renderMode();
+    $('workspace').classList.toggle('workspace--code-compare', lowerState?.right != null);
     if (!lowerState) return codePane.renderCodePane(pane, null);
     const left = sideOf(lowerState.left);
     const right = lowerState.right === null ? null : sideOf(lowerState.right);
@@ -451,18 +596,20 @@ async function main() {
     const diff = right && text(left) !== null && text(right) !== null
       ? bridge.lowering.diff(text(left), text(right), left.spelling, right.spelling)
       : null;
-    const overlayModel = { metrics, metric: overlay.metric, state: overlay.state, text: overlay.text };
     const context = inspector.codeContext({ index, lowerState, selection: flowSelection });
     codePane.renderCodePane(pane, {
       vocabulary, dialect: lowerState.dialect, node: lowerState.node, label: context?.label ?? null,
-      origin: lowerState.origin ?? null, context, left, right, diff, overlay: overlayModel,
+      origin: lowerState.origin ?? null, context, left, right, diff, compareView,
     }, codeHandlers);
   }
 
   const codeHandlers = {
-    onMetric: setOverlayMetric,
     onSelect: (side, spelling) => setLowering({ ...lowerState, [side]: spelling }, 'push'),
-    onCompare: (on) => setLowering({ ...lowerState, right: on ? otherFamily(lowerState.left) : null }, 'push'),
+    onCompare: (on) => setLowering({ ...lowerState, right: on ? codePane.comparePartner(lowerState.left, vocabulary, bridge.lowering.canonical) : null }, 'push'),
+    onCompareWith: (spelling) => setLowering({ ...lowerState, right: spelling }, 'push'),
+    onCompareView: (view) => { compareView = view; renderLowering(); },
+    onCopyKey: (spelling) => navigator.clipboard.writeText(spelling).then(
+      () => showNotice(`Copied ${spelling}`), () => showNotice('The key could not be copied; select it in the pane.')),
     onClose: () => setLowering(null, 'push'),
     onPin: (pinned) => {
       lowerState = { ...lowerState, pinned };
@@ -498,13 +645,6 @@ async function main() {
       changeFromControl(P.singlePresentation(view.id), lowerState.node);
     }
   }
-
-  /* The next family after the one shown, so a new comparison is never the same
-   * text twice and no family is named here. */
-  const otherFamily = (spelling) => {
-    const at = vocabulary.findIndex((f) => f.name === codePane.familyOf(spelling));
-    return vocabulary[(at + 1) % vocabulary.length].name;
-  };
 
   /* Ask for whatever the pane shows and does not yet have, one request at a
    * time: the coordinator keeps a single live request and silences an older
@@ -629,7 +769,12 @@ async function main() {
     const before = coordinator.presentation;
     // A node the caller names outranks the selection that would be carried.
     const target = graphOf(presentation);
-    const carried = focusNode && target ? { nodeId: focusNode, graphId: target } : carriedFocus(target);
+    /* A selection made in a comparison pane is carried out of it like any other. */
+    const fromComparison = flowSelection && asComparison(before) && target && flowSelection.graphId === target
+      ? { nodeId: flowSelection.nodeId, graphId: target } : null;
+    const carried = focusNode && target ? { nodeId: focusNode, graphId: target } : fromComparison ?? carriedFocus(target);
+    const intoComparison = presentation.kind === 'comparison' ? index.comparisonById.get(presentation.comparison) ?? null : null;
+    const carriedPair = intoComparison ? comparisonFocus(intoComparison) : null;
     const focusBefore = coordinator.focus;
     coordinator.cancel();
     /* The one place a descriptor becomes a renderer selection. A flow must NOT
@@ -637,7 +782,7 @@ async function main() {
      * page would report a failure for a destination it declares. */
     const kept = carried ? { focus: { nodeId: carried.nodeId } } : {};
     await coordinator.present(presentation.kind === 'comparison'
-      ? { comparison: presentation.comparison }
+      ? { comparison: presentation.comparison, ...(carriedPair ? { focus: carriedPair.focus } : {}) }
       : presentation.kind === 'flow'
         ? { flow: presentation.view, ...kept }
         : { view: presentation.view, ...kept });
@@ -645,7 +790,9 @@ async function main() {
     if (shown?.kind === 'single' && index.viewById.has(shown.view)) lastView = shown.view;
     // A selection belongs to the graph it was made on: kept only when the
     // renderer re-selected it there, never carried to another graph.
-    const lost = adoptFocus(carried, focusBefore, shown ? viewName(shown) : 'this view');
+    const lost = shown?.kind === 'comparison'
+      ? adoptComparisonFocus(carriedPair, focusBefore)
+      : adoptFocus(carried, focusBefore, shown ? viewName(shown) : 'this view');
     // Always: a refused change must not leave a control claiming a destination
     // the page never reached.
     renderSession(shown);
@@ -751,12 +898,14 @@ async function main() {
     if (P.samePresentation(target, coordinator.presentation)) { writeUrl('push', coordinator.presentation); renderChrome(); return; }
     changeFromControl(target);
   });
+  $('transform-back').addEventListener('click', () => $('mode-graph').click());
   $('mode-transformations').addEventListener('click', () => {
     const target = index.flowView ? P.flowPresentation(index.flowView.id)
       : P.comparisonPresentation(lastComparison && index.comparisonById.has(lastComparison)
         ? lastComparison : [...index.comparisonById.keys()][0]);
     if (!P.samePresentation(target, coordinator.presentation)) changeFromControl(target);
   });
+  $('inspect-code').addEventListener('click', () => $('mode-lowering').click());
   $('mode-lowering').addEventListener('click', async () => {
     const view = canonicalView();
     if (!view) return;
@@ -812,6 +961,15 @@ async function main() {
    * must still be the selected node afterwards. `run` receives the focus to ask
    * the renderer for. */
   const keepingSelection = async (run) => {
+    const comparison = currentComparison();
+    if (comparison) {
+      const pair = comparisonFocus(comparison);
+      const was = coordinator.focus;
+      await run(pair ? pair.focus : null);
+      const lostPair = adoptComparisonFocus(pair, was);
+      if (lostPair) showNotice(lostPair);
+      return;
+    }
     const carried = flowSelection ? carriedFocus(flowSelection.graphId) : null;
     const before = coordinator.focus;
     await run(carried ? { nodeId: carried.nodeId } : null);

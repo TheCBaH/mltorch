@@ -24,6 +24,19 @@ const CURRENT_CLASS = 'visualizer-slot--current';
  * stops promising to try again. */
 const MAX_DETACH_ATTEMPTS = 3;
 
+/* The flow graph's paired transitions, picked out by the `comparison` attribute
+ * the exporter writes on a transition only when it has one (an unpaired
+ * transition carries none, so nothing is claimed for it). A regex query over
+ * attributes (`matchTypes: ['list']`) is tested against `name:value` and
+ * `name=value`, so the anchored pattern matches the attribute named
+ * `comparison` and no value that merely contains the word. Built fresh per
+ * element: the visualizer keeps and edits the rule objects it is given. */
+export const pairedTransitionRule = () => ({
+  queries: [{ type: 'regex', queryRegex: '^comparison[:=]', matchTypes: ['list'] }],
+  styles: { node_bg_color: '#bbdefb', node_text_color: '#000000' },
+  version: 'v2',
+});
+
 const text = (error) => (error && error.message) || String(error);
 /* What a candidate is for, for a log line. A comparison names two graphs, so
  * "graph g/native/000" would describe half of one. */
@@ -116,6 +129,7 @@ export class Renderer {
   #now;
   #maxQuarantined;
   #onFlowSelect;
+  #onPaneSelect;
   #active = null;
   #quarantined = new Set();
   /* handle -> entry, or a tombstone `{consumedBy}` once the entry has consumed
@@ -132,6 +146,7 @@ export class Renderer {
     capacityTimeout = 10_000,
     doc = globalThis.document,
     onFlowSelect = () => {},
+    onPaneSelect = () => {},
     timers = globalThis,
     now = () => globalThis.performance?.now?.() ?? Date.now(),
   }) {
@@ -143,6 +158,7 @@ export class Renderer {
     this.#mount = mount;
     this.#doc = doc;
     this.#onFlowSelect = onFlowSelect;
+    this.#onPaneSelect = onPaneSelect;
     this.#timers = timers;
     this.#now = now;
     this.#maxQuarantined = Math.min(maxQuarantined ?? hardMaxQuarantined, hardMaxQuarantined);
@@ -330,7 +346,7 @@ export class Renderer {
    * `Session.validate` has already accepted this document, so these are
    * re-reads -- but an exact request that does not resolve is a refusal, never
    * a fall-through to some other comparison or to `defaultView`. */
-  #selectComparison(state, id) {
+  #selectComparison(state, id, selection) {
     const declared = Array.isArray(state.comparisons) ? state.comparisons : [];
     const found = declared.filter((c) => c?.id === id);
     if (found.length === 0) {
@@ -361,12 +377,28 @@ export class Renderer {
       }
       return list;
     };
+    const left = this.#pane(collections, comparison.left, `comparison "${id}" left pane`,
+      { focusNodeId: selection?.focus?.left });
+    const right = this.#pane(collections, comparison.right, `comparison "${id}" right pane`,
+      { focusNodeId: selection?.focus?.right });
+    const requested = (side) => (typeof selection?.focus?.[side] === 'string' && selection.focus[side] !== ''
+      ? selection.focus[side] : null);
+    const shown = (side, pane) => (requested(side) !== null && pane.focused
+      ? { nodeId: requested(side), graphId: pane.graph, collectionLabel: pane.collectionLabel } : null);
     return {
       kind: 'comparison',
+      hideInfoPanel: !this.showInfoPanel,
+      /* Per pane, like the setup target it reports: `requested` is the node the
+       * caller asked for on each side, `shown` the record of the setup selection
+       * that made it (null when that graph lacks the node). */
+      focus: {
+        requested: { left: requested('left'), right: requested('right') },
+        shown: { left: shown('left', left), right: shown('right', right) },
+      },
       id: comparison.id,
       label: typeof comparison.label === 'string' ? comparison.label : comparison.id,
-      left: this.#pane(collections, comparison.left, `comparison "${id}" left pane`),
-      right: this.#pane(collections, comparison.right, `comparison "${id}" right pane`),
+      left,
+      right,
       mappingEntries,
       /* Translated, never inferred. An empty `entries` means "the ids already
        * pair what a pass did not touch" for one comparison and "no mapping was
@@ -405,7 +437,7 @@ export class Renderer {
       throw new RenderFailure('invalid', `selection names ${named.join(' and ')}`);
     }
     if (selection?.comparison != null) {
-      return { ...shared, ...this.#selectComparison(state, selection.comparison) };
+      return { ...shared, ...this.#selectComparison(state, selection.comparison, selection) };
     }
     if (selection?.flow != null) {
       return { ...shared, ...this.#selectFlow(state, selection.flow, selection) };
@@ -453,6 +485,8 @@ export class Renderer {
        * -- a clear then the target -- so a budget would be spent on the clear
        * and the target would escape. Measured in `web/test/flow.spec.ts`. */
       expected: null,
+      /* A comparison's setup targets, one per pane (`{nodeId, graphId}` or null). */
+      expectedPanes: { left: null, right: null },
       observer: null,
       router: null,
       seen: new Set(),
@@ -545,12 +579,14 @@ export class Renderer {
     if (d.kind !== 'comparison') {
       return {
         defaultGraphId: d.graphId,
+        ...(d.kind === 'flow' ? { nodeStylerRules: [pairedTransitionRule()] } : {}),
         ...(d.hideInfoPanel ? { hideInfoPanel: true } : {}),
         ...(d.keepLayersWithASingleChild ? { keepLayersWithASingleChild: true } : {}),
       };
     }
     return {
       defaultGraphId: d.left.graph,
+      ...(d.hideInfoPanel ? { hideInfoPanel: true } : {}),
       syncNavigationData: {
         type: 'sync_navigation',
         mappingEntries: d.mappingEntries,
@@ -691,6 +727,7 @@ export class Renderer {
       // pane index defaults to 0 in the element, and a shell that has never
       // had a second pane should not start naming the first one.
       if (d.kind === 'comparison') {
+        this.#armPane(entry, 'left', d.left);
         entry.element.selectNode(target.firstNodeId, target.graph, target.collectionLabel, 0);
       } else {
         /* [D2] Every single-graph candidate arms its expectation and its
@@ -723,6 +760,7 @@ export class Renderer {
       entry.safe = false;
       this.#restartTimeout(entry);
       const right = d.right;
+      this.#armPane(entry, 'right', right);
       entry.element.selectNode(right.firstNodeId, right.graph, right.collectionLabel, 1);
       return;
     }
@@ -733,6 +771,14 @@ export class Renderer {
       return;
     }
     this.#installNodeData(entry);
+    /* The default graph is the left one, so nothing has selected in the left pane
+     * yet; a focus asked for there is selected now, rather than left to arrive
+     * as the (seconds late) echo of the right pane's selection. */
+    if (d.kind === 'comparison' && d.left.focused && !entry.selected) {
+      entry.selected = true;
+      this.#armPane(entry, 'left', d.left);
+      entry.element.selectNode(d.left.firstNodeId, d.left.graph, d.left.collectionLabel, 0);
+    }
     // Retired before the handle is exposed: a later graph event must not
     // reinstall node data, nor throw and let the guard release an entry the
     // coordinator is about to commit.
@@ -746,6 +792,7 @@ export class Renderer {
         graph: { left: d.left.graph, right: d.right.graph },
         viewId: null,
         presentation: { kind: 'comparison', comparison: d.id },
+        focus: d.focus,
       }
       : d.kind === 'flow'
         ? {
@@ -865,6 +912,36 @@ export class Renderer {
     entry.element.addEventListener('selectedNodeChanged', entry.observer);
   }
 
+  /* A comparison's setup targets, by pane. Same rule as `#observe`, once per
+   * pane: matched by identity, consumed once, and never by the clear. Measured
+   * on the real element (see the design record): a programmatic selection in the
+   * left pane reports its clear but not its target, and the other pane reports
+   * an echo of it seconds later, so an expectation can stay armed -- which costs
+   * at most one swallowed selection of that very node, never a navigation. */
+  #armPane(entry, side, pane) {
+    entry.expectedPanes[side] = { nodeId: pane.firstNodeId, graphId: pane.graph };
+    if (entry.observer) return;
+    entry.observer = (event) =>
+      this.#guard(entry, 'selectedNodeChanged (setup)', () => {
+        const seen = event?.detail;
+        if (typeof seen?.nodeId === 'string' && seen.nodeId !== '') this.#consumePane(entry, seen);
+      });
+    entry.element.addEventListener('selectedNodeChanged', entry.observer);
+  }
+
+  #consumePane(entry, seen) {
+    const d = entry.descriptor;
+    for (const side of ['left', 'right']) {
+      const want = entry.expectedPanes[side];
+      if (want && want.nodeId === seen.nodeId && want.graphId === seen.graphId
+          && d[side].graph === seen.graphId && d[side].collectionLabel === seen.collectionLabel) {
+        entry.expectedPanes[side] = null;
+        return true;
+      }
+    }
+    return false;
+  }
+
   #retireObserver(entry) {
     if (!entry.observer) return;
     const observer = entry.observer;
@@ -877,9 +954,11 @@ export class Renderer {
    * event it could see is one this renderer caused.  Flow and ordinary single
    * views share the same non-navigating select-then-act route. */
   #attachRouter(entry) {
-    if ((entry.descriptor.kind !== 'flow' && entry.descriptor.kind !== 'single') || entry.router) return;
+    if (entry.router) return;
+    const comparison = entry.descriptor.kind === 'comparison';
     entry.router = (event) =>
-      this.#guard(entry, 'selectedNodeChanged', () => this.#onSelected(entry, event));
+      this.#guard(entry, 'selectedNodeChanged',
+        () => (comparison ? this.#onPaneSelected(entry, event) : this.#onSelected(entry, event)));
     entry.element.addEventListener('selectedNodeChanged', entry.router);
   }
 
@@ -888,6 +967,33 @@ export class Renderer {
     const router = entry.router;
     entry.router = null;
     entry.element.removeEventListener('selectedNodeChanged', router);
+  }
+
+  /* A comparison's selection, delivered with the pane it belongs to. A pane is
+   * named by its graph and collection (the event's `paneId` is an opaque string,
+   * not an index); when both panes show one graph the pane is unknown (null).
+   * A clear is not a selection: every programmatic selection reports one first,
+   * and the left pane never reports its target, so reading a clear as "nothing
+   * selected" would erase a selection that is still there. Sync navigation also
+   * reports the OTHER pane's counterpart as an ordinary event, so every event is
+   * delivered and the consumer decides what is an echo; `setup` marks the one
+   * that matched a setup target. */
+  #onPaneSelected(entry, event) {
+    if (entry !== this.current) return;
+    const d = entry.descriptor;
+    const seen = event?.detail;
+    if (typeof seen?.nodeId !== 'string' || seen.nodeId === '') return;
+    const on = (pane) => seen.graphId === pane.graph && seen.collectionLabel === pane.collectionLabel;
+    const left = on(d.left);
+    const right = on(d.right);
+    if (!left && !right) return;
+    this.#onPaneSelect({
+      pane: left && right ? null : left ? 'left' : 'right',
+      nodeId: seen.nodeId,
+      graphId: seen.graphId,
+      collectionLabel: seen.collectionLabel,
+      setup: this.#consumePane(entry, seen),
+    });
   }
 
   #onSelected(entry, event) {
@@ -1190,6 +1296,19 @@ export class Renderer {
     if (!entry || !d || d.kind === 'comparison' || typeof nodeId !== 'string' || nodeId === '') return false;
     entry.expected = null;
     entry.element.selectNode(nodeId, d.graphId, d.collectionLabel);
+    return true;
+  }
+
+  /** Selects `nodeId` in one pane of the comparison on screen, as a click on it
+   * would. Not a setup target, so no expectation may swallow it; the other pane
+   * follows by sync navigation. Returns whether a comparison was there to ask. */
+  revealInPane(side, nodeId) {
+    const entry = this.current;
+    const d = entry?.descriptor;
+    if (!entry || d?.kind !== 'comparison' || typeof nodeId !== 'string' || nodeId === '') return false;
+    const pane = side === 'right' ? d.right : d.left;
+    entry.expectedPanes[side === 'right' ? 'right' : 'left'] = null;
+    entry.element.selectNode(nodeId, pane.graph, pane.collectionLabel, side === 'right' ? 1 : 0);
     return true;
   }
 
