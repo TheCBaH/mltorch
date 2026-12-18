@@ -84,6 +84,10 @@ export class Coordinator {
    * the session this is REPLACING, wastefully and just before `cancel()`
    * tears it down. */
   set constants(mode) { this.#constantsMode = mode; }
+  /** `{ requested, shown }` of the install on screen, or `null`. Read from the
+   * renderer's current entry, so it cannot outlive or disagree with
+   * `presentation`; `shown` is the selection the setup target made. */
+  get focus() { return this.render.current?.descriptor?.focus ?? null; }
   /** The single view on screen, or `null` -- including while a comparison is. */
   get view() {
     return this.#presentation?.kind === 'single' ? this.#presentation.view : null;
@@ -108,22 +112,23 @@ export class Coordinator {
    * inverse of the descriptor `render.install` hands back as
    * `handle.presentation`. `undefined` (load with no selection) when nothing
    * is on screen yet, since `present()` itself already refuses that case. */
-  #currentSelection() {
+  #currentSelection(focus) {
     const p = this.#presentation;
     if (!p) return undefined;
     if (p.kind === 'comparison') return { comparison: p.comparison };
-    if (p.kind === 'flow') return { flow: p.view };
-    return { view: p.view };
+    const kept = focus?.nodeId ? { focus } : {};
+    if (p.kind === 'flow') return { flow: p.view, ...kept };
+    return { view: p.view, ...kept };
   }
 
   /* Changes the constants display mode and, if a session is already on
    * screen, re-presents it -- same graph, same view, through the existing
    * candidate lifecycle, no worker request. Before the first load this only
    * records the mode for the load to pick up. */
-  async setConstants(mode) {
+  async setConstants(mode, { focus = null } = {}) {
     this.#constantsMode = mode;
     if (!this.#session) return;
-    return this.present(this.#currentSelection());
+    return this.present(this.#currentSelection(focus));
   }
 
   /* Authority. Everything user-visible and everything that touches the bridge is
@@ -157,7 +162,7 @@ export class Coordinator {
    * defaults keep asserting exactly that. Every app-originated load passes
    * options -- omitting them would silently rebuild with defaults and discard
    * whatever the user has selected. */
-  async load(source, { options = {}, prefer = [] } = {}) {
+  async load(source, { options = {}, prefer = [], focus = null } = {}) {
     if (this.#poisoned) throw new Error(POISONED);
     if (this.#pending) throw new Error('a request is already in flight');
     const epoch = ++this.#epoch;
@@ -176,7 +181,7 @@ export class Coordinator {
     const worker = this.workerFactory();
     const pending = this.#pending = {
       epoch, id, worker, terminal: false, cancelled: false, retired: false,
-      token: null, tokenSettled: false, prefer, options: built.options ?? null,
+      token: null, tokenSettled: false, prefer, focus, options: built.options ?? null,
       kind: 'session', source,
     };
     worker.onmessage = (event) => this.#message(pending, event);
@@ -310,7 +315,7 @@ export class Coordinator {
     pending.token = prepared.token;                     // stored BEFORE any await
     let handle;
     try {
-      handle = await this.render.install(this.#installText(prepared.render), { prefer: pending.prefer });
+      handle = await this.render.install(this.#installText(prepared.render), { prefer: pending.prefer, ...(pending.focus?.nodeId ? { focus: pending.focus } : {}) });
     } catch (error) {
       this.#settleToken(pending, 'abort');
       // Classify by kind BEFORE applying the stale rule: staleness decides

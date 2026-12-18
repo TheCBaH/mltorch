@@ -1909,6 +1909,46 @@ for the same reason `applyUrl` no longer assigns `select.value` directly: the id
 must keep is a fact the caller already holds, not one to reverse-engineer from the DOM after
 the fact.
 
+### 19.1 The workspace shell
+
+The page is a fixed-height workspace, not a scrolling document: `.app` is one viewport tall
+and its rows are the app bar (source, Open file, Build settings, More), the mode bar (mode
+switch, view, comparison, View options, Export flow), the workspace, and a one-line status
+bar. At 1366 x 768 the graph is about 77 % of the first viewport. The workspace is a grid
+`graph | inspector | code pane`; every child is `min-width: 0` so wide content scrolls inside
+its own box and the page never scrolls horizontally. Below 900 px the inspector is a sheet
+over the bottom of the canvas and the code pane covers the workspace.
+
+**The mount is never `display: none`, and anything that must hide it covers it instead.**
+A display-none mount does not lay out, never emits `modelGraphProcessed`, and a candidate
+installing behind it would time out (Path B). Build settings and the report are *drawers*,
+absolutely positioned over the workspace with their own scroll; the legends are canvas
+overlays that take no width; the narrow-screen sheets are overlays. The mount is absolutely
+positioned inside `.stage` with a `20rem` floor, so a candidate never lays out at zero size.
+The status bar line is clipped to one row; the full error text also goes to the report
+drawer.
+
+**Mode is derived.** `modeOf(presentation, lowerState, index)` (`presentation.js`): a flow or
+a comparison is Transformations, a single canonical or Native4D view with the lowering pane
+open is Lowering, everything else is Graph. It is computed on every render and has no URL
+key and no variable, for the same reason `Coordinator.view` is derived: two stored fields
+could disagree. The mode switch maps a mode onto a presentation (Graph to the last single
+view and closes the pane, Transformations to the flow view or the last comparison, Lowering
+to the canonical view, opening the pane for the selected operator when there is one and
+otherwise saying to select one -- a Lowering with no node is not a state the lowering
+destination can express, so the switch cannot show it as the current mode).
+
+**Build settings are a draft until Apply.** The drawer edits `draft`; `controls` stays the
+applied configuration. **Apply and rebuild** copies the draft into `controls` and calls
+`reexport()` once (one worker post however many options were edited); **Discard** resets
+the draft from the applied options; a new session or URL resets it too, since its edits were
+against options that no longer apply. The catalogue filter follows the **applied** options:
+it describes what the next load will request, so a half-edited draft must not remove models
+from the selector under the user. The stage checkboxes still disable per the selected
+model's capability. Copy link is offered only for a catalogue source (a local file has no
+reproducible URL), and the header names the model behind the graph while the status bar
+says "Building X" for a pending one.
+
 ## 20. The flow spine as a destination — `Me_flow.State.view`
 
 Phase 4 of `web-ui-4.md` makes the exported spine navigable. The first half of that
@@ -2102,6 +2142,41 @@ author `display` on the same element silently beats it.** `.panel` and the grid 
 were all un-hiding themselves; an empty container merely *looked* hidden because a
 zero-height box reads as invisible. `[hidden] { display: none !important; }` is
 stated once rather than remembered at each new container.
+
+### 20.5 Selection continuity across re-presentations
+
+A re-presentation of the **same graph** (a constants switch, a reload or rebuild that
+retains the presentation, a history restore) must not change which operator is
+selected. The reset it used to cause was the renderer's own setup selection: `#pane`
+always targeted the first node, so the visualizer jumped to it while the page, correctly
+under [D2], kept the old selection. The fix is in the renderer, not the router:
+
+- `Renderer.install` takes `focus: { nodeId }` beside `view`/`flow`. When the target
+  graph has the node, it replaces the first node as the setup target. That target goes
+  through the same identity-based suppression, so it is still never routed as a user
+  selection. Restoring a selected node needs no `initialUiState`; that API would matter
+  only for expanded groups, which are not restored.
+- The descriptor and the handle report `focus: { requested, shown }`; `shown` is the
+  `{nodeId, graphId, collectionLabel}` the setup selected, or null. The coordinator's
+  `focus` getter reads it from the renderer's current entry, so it cannot disagree with
+  `presentation`. `present`, `load` and `setConstants` take a focus.
+- The page adopts `shown` as its own selection and clears it, with a notice, when the
+  renderer could not select the node. It never carries a selection to another graph:
+  equal ids name different operators (n414 is Linear on Canonical, Conv2D on Native4D),
+  so a focus is requested only when the target graph is the one the selection was made
+  on, and a model switch asks for none. Grouping never removes an id (§21), so a
+  constants switch cannot lose a selection; a rebuild with other options can.
+- **Known gap.** On a graph with a namespace hierarchy (Source, Initial) in grouped
+  mode, a setup `selectNode` for a node nested in a collapsed group emits the clear but
+  never the target (measured on Initial `const:t0`). The page then holds the selection
+  while the graph shows none, and the unmatched expectation can swallow a later click on
+  that node. Closing it needs the expanded-group state, not the selection alone.
+- A presentation that was refused or cancelled installs nothing, so the page leaves its
+  selection alone rather than reading the previous install's focus.
+
+Because the setup target after a re-presentation is now the selected node itself, a
+leaked setup event could no longer move a node-following view away from it; following a
+selection is still not a navigation in the sense of select-then-act (§20.4).
 
 ## 21. Constant-namespace grouping — `Me_group_constants`
 

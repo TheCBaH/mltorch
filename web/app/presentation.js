@@ -384,6 +384,23 @@ export function resolvePresentation(index, presentation) {
   return null;
 }
 
+/* Views whose nodes the lowering pane can describe (alphabetical). */
+const LOWERING_VIEW_KINDS = Object.freeze(['stage:canonical', 'stage:native4d']);
+
+/**
+ * The workspace mode, derived from what is on screen and never stored beside
+ * it: a flow or a comparison is Transformations; a single canonical or Native4D
+ * view with the lowering pane open is Lowering; everything else is Graph. There
+ * is no URL key for it -- the presentation and the lowering destination already
+ * say everything it would. `index` resolves a view id to its kind.
+ */
+export function modeOf(presentation, lowerState, index = null) {
+  if (presentation?.kind === 'flow' || presentation?.kind === 'comparison') return 'transformations';
+  if (presentation?.kind === 'single' && lowerState
+    && LOWERING_VIEW_KINDS.includes(index?.viewById.get(presentation.view)?.kind)) return 'lowering';
+  return 'graph';
+}
+
 /** True when two descriptors name the same thing; used to skip no-op changes. */
 export const samePresentation = (a, b) =>
   a?.kind === b?.kind

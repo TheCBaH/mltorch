@@ -187,6 +187,19 @@ export function renderPaneLabels(node, index, comparison) {
   node.append(el('span', `Right: ${heading(comparison.right)}`, 'pane-label'));
 }
 
+/* The one-line name of what the graph shows, kept in a row of its own so the
+ * heading is always present and never changes the height of the page. */
+export function renderViewLabel(node, index, view) {
+  node.textContent = view?.label ?? view?.id ?? '';
+}
+
+/* The selection bar is one reserved row: when none of its three occupants has
+ * anything to say, a placeholder says so, so the row is never an unexplained
+ * gap. Hidden containers are the only input -- no second copy of their logic. */
+export function renderSelectionPlaceholder(node, containers) {
+  node.hidden = containers.some((c) => !c.hidden);
+}
+
 /* What the comparison on screen actually claims, said from the session and
  * nothing else. The count is exact and is never described as complete: the
  * exporter emits the correspondence components it computed, and a node in

@@ -71,6 +71,37 @@ const posts = (page: Page): Promise<number> => page.evaluate(() => (window as an
 const samples = (page: Page): Promise<Slot[][]> => page.evaluate(() => (window as any).__slotSamples);
 const slots = (page: Page): Promise<Slot[]> =>
   page.evaluate(() => (window as any).__slotSamples.at(-1) ?? []);
+/* Build settings is a drawer over the workspace; its controls cannot be driven until it is open,
+ * and its edits are a draft until Apply. */
+const openBuildSettings = async (page: Page) => {
+  if (await page.locator('#build-drawer').isHidden()) await page.locator('#build-open').click();
+};
+const applyBuildSettings = async (page: Page) => { await page.locator('#build-apply').click(); };
+/* The report drawer holds diagnostics, unavailable outputs and validation evidence. */
+const openReport = async (page: Page) => {
+  if (await page.locator('#report-drawer').isHidden()) await page.locator('#status-report').click();
+};
+const openDisclosure = async (page: Page, id: string) => {
+  await openReport(page);
+  if (!(await page.locator(id).evaluate((d) => (d as HTMLDetailsElement).open))) await page.locator(`${id} summary`).click();
+};
+/* More and View options are menus: closed until opened. */
+const openMenu = async (page: Page, id: string) => {
+  if (!(await page.locator(id).evaluate((d) => (d as HTMLDetailsElement).open))) await page.locator(`${id} > summary`).click();
+};
+const reloadModel = async (page: Page) => {
+  await openMenu(page, '#more-menu');
+  await page.locator('#reload').click();
+};
+const setConstants = async (page: Page, mode: string) => {
+  await openMenu(page, '#view-options');
+  await page.locator('#constants').selectOption(mode);
+};
+/* Legends are canvas overlays behind a toolbar toggle. */
+const openLegend = async (page: Page, id: string) => {
+  await page.keyboard.press('Escape');
+  await page.locator(`#${id}-toggle`).click();
+};
 const loaded = (page: Page) => expect(page.locator('#status')).toHaveText('Model loaded', { timeout: 90_000 });
 
 function exactlyOneOnScreen(observed: Slot[], when: string) {
@@ -157,7 +188,7 @@ test('a replacement load never takes the current model off screen', async ({ pag
   exactlyOneOnScreen(await slots(page), 'first load');
 
   const from = (await samples(page)).length;
-  await page.locator('#reload').click();
+  await reloadModel(page);
   await replaced(page, from);
 
   // The replacement is the only thing left; the predecessor was removed only
@@ -188,7 +219,7 @@ test('cancelling mid-load leaves the previous model usable and says nothing stal
   try {
     // Reload cancels whatever is in flight before starting, so the second click
     // supersedes the first candidate while it is still processing.
-    await page.locator('#reload').click();
+    await reloadModel(page);
     // The second click and the count that follows it run in the same
     // synchronous step as the observation of the second slot. Driving them
     // from Playwright leaves round-trips in between, in which the first
@@ -315,13 +346,13 @@ test('toggling constants sends no worker message and keeps the same view', async
   const before = await posts(page);
   const from = (await samples(page)).length;
 
-  await page.locator('#constants').selectOption('explicit');
+  await setConstants(page, 'explicit');
   await expect.poll(() => new URL(page.url()).searchParams.get('constants'),
     { timeout: 90_000, message: 'switching to explicit' }).toBe('explicit');
   expect(await posts(page), 'switching to explicit posted to the app worker').toBe(before);
   await expect(page.locator('#view')).toHaveValue('v/source');
 
-  await page.locator('#constants').selectOption('grouped');
+  await setConstants(page, 'grouped');
   // Back at the default, so the URL drops the parameter again.
   await expect.poll(() => new URL(page.url()).searchParams.get('constants'),
     { timeout: 90_000, message: 'switching back to grouped' }).toBeNull();
@@ -338,7 +369,7 @@ test('back and forward across a constants-only change sends no worker message', 
   await loaded(page);
   const before = await posts(page);
 
-  await page.locator('#constants').selectOption('explicit');
+  await setConstants(page, 'explicit');
   await expect.poll(() => new URL(page.url()).searchParams.get('constants'), { timeout: 90_000 })
     .toBe('explicit');
 
@@ -369,13 +400,13 @@ test('an unknown constants value in the URL is silently treated as the default',
 test('reload preserves an explicit constants selection', async ({ page }) => {
   await page.goto('/index.html');
   await loaded(page);
-  await page.locator('#constants').selectOption('explicit');
+  await setConstants(page, 'explicit');
   await expect.poll(() => new URL(page.url()).searchParams.get('constants'), { timeout: 90_000 })
     .toBe('explicit');
 
   const before = await posts(page);
   const from = (await samples(page)).length;
-  await page.locator('#reload').click();
+  await reloadModel(page);
   await expect.poll(() => posts(page), { timeout: 90_000 }).toBe(before + 1);
   await replaced(page, from, 240_000);
   await expect(page.locator('#constants')).toHaveValue('explicit');
@@ -518,7 +549,7 @@ test('cancelling while a comparison is being built exposes no partial comparison
   exactlyOneOnScreen(await slots(page), 'while the comparison is being built');
 
   // Reload cancels whatever is in flight, superseding the half-built comparison.
-  await page.locator('#reload').click();
+  await reloadModel(page);
   await loaded(page);
   await expect(page.locator('#visualizer .visualizer-slot')).toHaveCount(1, { timeout: 90_000 });
   exactlyOneOnScreen(await slots(page), 'after cancellation settled');
@@ -563,6 +594,8 @@ test('opening the flow sends no worker message and explains what it is', async (
 
   await expect(page.locator('#flow-note')).toContainText('Coarse export flow');
   await expect(page.locator('#flow-note')).toContainText('not individual pass execution');
+  await openLegend(page, 'flow-legend');
+  await expect(page.locator('#flow-legend')).toBeVisible();
   await expect(page.locator('#flow-legend')).toContainText('Representations');
   await expect(page.locator('#flow-legend')).toContainText('Transformations');
   // A flow is not a view or a comparison, so neither key survives beside it.
@@ -703,7 +736,7 @@ test('capabilities are shown, and not-requested differs from unavailable', async
   await page.goto('/index.html');
   await loaded(page);
   const disclosure = page.locator('#unavailable');
-  await disclosure.locator('summary').click();
+  await openDisclosure(page, '#unavailable');
 
   // These choices remain distinct in the current MobileNet source: verification
   // was omitted from the request, while folding cannot run without payloads.
@@ -716,6 +749,7 @@ test('capabilities are shown, and not-requested differs from unavailable', async
   await expect(disclosure).toContainText('Not implemented');
   // Folding is inert for a bare model.json, with the capability's own reason.
   await expect(disclosure).toContainText('folding');
+  await openBuildSettings(page);
   await expect(page.locator('#fold')).toBeDisabled();
   await expect(page.locator('#fold-note')).toContainText('payload');
 
@@ -726,7 +760,7 @@ test('capabilities are shown, and not-requested differs from unavailable', async
 test('with verification off there is no validation evidence', async ({ page }) => {
   await page.goto('/index.html');
   await loaded(page);
-  await page.locator('#validation summary').click();
+  await openDisclosure(page, '#validation');
   await expect(page.locator('#validation summary')).toContainText('none');
   await expect(page.locator('#validation-body')).toContainText('Not requested');
   await expect(page.locator('#legend')).toBeHidden();
@@ -737,15 +771,19 @@ test('a verification effort starts a new export and shows its evidence verbatim'
   await loaded(page);
   const before = await posts(page);
 
+  await openBuildSettings(page);
   const from = (await samples(page)).length;
   await page.locator('#effort-controls input[value="quick"]').check();
+  // A draft: nothing is sent until Apply.
+  expect(await posts(page), 'editing the draft posted to the app worker').toBe(before);
+  await applyBuildSettings(page);
   await expect.poll(() => posts(page),
     { timeout: 90_000, message: 'changing the effort did not start an export' }).toBe(before + 1);
   await replaced(page, from);
   await expect.poll(() => new URL(page.url()).searchParams.get('verify'), { timeout: 90_000 }).toBe('quick');
   await expect(page.locator('#effective-options')).toContainText('symbolic verification quick');
 
-  await page.locator('#validation summary').click();
+  await openDisclosure(page, '#validation');
   const body = page.locator('#validation-body');
   await expect(body).toContainText('verifier clusters');
   // Strength and coverage ride in the supplied label and are never shortened.
@@ -753,7 +791,8 @@ test('a verification effort starts a new export and shows its evidence verbatim'
   await expect(body).toContainText('vacuous');
   await expect(body).toContainText('audit reports');
 
-  // The legend names the buckets beside the mount.
+  // The legend names the buckets over the canvas, behind its toggle.
+  await openLegend(page, 'legend');
   await expect(page.locator('#legend')).toBeVisible();
   for (const bucket of ['Vacuous', 'Proved', 'Tested', 'Unproved', 'Refuted']) {
     await expect(page.locator('#legend')).toContainText(bucket);
@@ -786,22 +825,26 @@ test('reload preserves the selected stages and effort', async ({ page }) => {
    * `v/kernel` legitimately declared -- a view for a stage whose capability
    * reads `not_requested`. Deselecting only Kernel would therefore prove
    * nothing about the selector. */
+  await openBuildSettings(page);
+  const draftPosts = await posts(page);
+  const catalogueBefore = await page.locator('#catalogue option').allTextContents();
   await page.locator('#stage-controls input#stage-kernel').uncheck();
-  // Same shared, slower CI runners as the standard-effort passes below: an
-  // export at default effort has hit the 90s default here too.
-  await replaced(page, from, 240_000);
-  from = (await samples(page)).length;
   await page.locator('#stage-controls input#stage-fusion').uncheck();
-  await replaced(page, from, 240_000);
-  await expect.poll(stages, { timeout: 90_000 }).toBe(WITHOUT_KERNEL);
-
-  from = (await samples(page)).length;
   await page.locator('#effort-controls input[value="standard"]').check();
+  // Three edits are one draft: nothing was posted, and the catalogue filter,
+  // which follows the APPLIED options, is unchanged.
+  expect(await posts(page), 'editing the draft posted to the app worker').toBe(draftPosts);
+  expect(await page.locator('#catalogue option').allTextContents(), 'the draft changed the catalogue filter').toEqual(catalogueBefore);
+  await applyBuildSettings(page);
+  // Same shared, slower CI runners as the standard-effort passes: an export at
+  // default effort has hit the 90s default here too.
   await replaced(page, from, 240_000);
+  expect(await posts(page), 'three edits and one Apply are one export').toBe(draftPosts + 1);
+  await expect.poll(stages, { timeout: 90_000 }).toBe(WITHOUT_KERNEL);
 
   const before = await posts(page);
   from = (await samples(page)).length;
-  await page.locator('#reload').click();
+  await reloadModel(page);
   await expect.poll(() => posts(page), { timeout: 90_000 }).toBe(before + 1);
   await replaced(page, from, 240_000);
   await expect(page.locator('#effective-options')).toContainText('symbolic verification standard');
@@ -811,6 +854,21 @@ test('reload preserves the selected stages and effort', async ({ page }) => {
   // A deselected stage leaves the selector too.
   const offered = await page.locator('#view option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   expect(offered).not.toContain('v/kernel');
+});
+
+test('discarding the build-settings draft restores the applied options and posts nothing', async ({ page }) => {
+  await page.goto('/index.html');
+  await loaded(page);
+  const before = await posts(page);
+  await openBuildSettings(page);
+  await expect(page.locator('#build-apply')).toBeDisabled();
+  await page.locator('#effort-controls input[value="quick"]').check();
+  await expect(page.locator('#build-apply')).toBeEnabled();
+  await expect(page.locator('#build-summary')).toContainText('unapplied');
+  await page.locator('#build-discard').click();
+  await expect(page.locator('#effort-controls input[value="quick"]')).not.toBeChecked();
+  await expect(page.locator('#build-apply')).toBeDisabled();
+  expect(await posts(page)).toBe(before);
 });
 
 /* The backbones are stated, never offered: `Options.create` normalises by
@@ -1062,4 +1120,31 @@ test('the Native4D stage view offers the pane; families without a gate show the 
   await page.reload();
   await expect(page.locator('#code-pane .code-column[data-side="left"] .code-refusal')).toContainText('native4d', { timeout: 180_000 });
   expect(param(page, 'dialect')).toBe('native4d');
+});
+
+/* Mode is read off the presentation and the lowering destination: it has no URL
+ * key of its own, and switching it is a presentation change that posts nothing. */
+test('the mode switch is derived from what is on screen and has no URL key', async ({ page }) => {
+  await page.goto('/index.html?model=mobilenetv2_050&view=v/canonical');
+  await loaded(page);
+  const pressed = async () => ({
+    graph: await page.locator('#mode-graph').getAttribute('aria-pressed'),
+    transformations: await page.locator('#mode-transformations').getAttribute('aria-pressed'),
+    lowering: await page.locator('#mode-lowering').getAttribute('aria-pressed'),
+  });
+  expect(await pressed()).toEqual({ graph: 'true', transformations: 'false', lowering: 'false' });
+  const before = await posts(page);
+
+  await page.locator('#mode-transformations').click();
+  await expect(page.locator('#mode-transformations')).toHaveAttribute('aria-pressed', 'true');
+  expect(new URL(page.url()).searchParams.has('mode')).toBe(false);
+
+  await page.locator('#mode-graph').click();
+  await expect(page.locator('#mode-graph')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#view')).toHaveValue('v/canonical');
+  expect(await posts(page), 'switching mode posted to the app worker').toBe(before);
+
+  // No operator selected: the switch lands on the canonical view and says what to do.
+  await page.locator('#mode-lowering').click();
+  await expect(page.locator('#notice')).toContainText('Select an operator');
 });

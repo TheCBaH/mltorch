@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './test',
-  testMatch: 'webapp.spec.ts',
+  testMatch: ['webapp.spec.ts', 'layout.spec.ts'],
   timeout: 120_000,
   reporter: [['list']],
   use: { baseURL: 'http://127.0.0.1:8124' },

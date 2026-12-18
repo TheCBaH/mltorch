@@ -1,28 +1,42 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>MLTorch Model Explorer</title><link rel="stylesheet" href="app.css"><script src="vendor/main_browser.js"></script><script>window.modelExplorer.assetFilesBaseUrl = 'vendor/static_files'; window.modelExplorer.workerScriptPath = 'vendor/worker.js';</script><script src="webapp_bridge.js"></script></head>
-<body><main><h1>MLTorch Model Explorer</h1>
-<div class="controls"><label>Catalogue model <select id="catalogue"></select></label><button id="reload" type="button">Reload</button><label>Local model.json <input id="local-file" type="file" accept=".json,application/json"></label><button id="clear-local" type="button">Clear local file</button></div>
-<p class="note">Local files are processed on this device and are never uploaded.</p>
-<section id="construction"><h2>Construction options</h2><div class="panel">
+<body><div class="app">
+<header class="app-bar"><h1>MLTorch Model Explorer</h1>
+<label>Catalogue model <select id="catalogue"></select></label>
+<span id="source-name" class="source-name" title="The model behind the graph"></span>
+<label class="button">Open file<input id="local-file" type="file" accept=".json,application/json" hidden></label>
+<button id="build-open" type="button" aria-expanded="false" aria-controls="build-drawer">Build settings · <span id="build-summary"></span></button>
+<details id="more-menu" class="menu"><summary>More</summary><div class="menu-items"><button id="reload" type="button">Reload</button><button id="copy-link" type="button">Copy link</button><button id="clear-local" type="button">Clear local file</button><p class="note">Local files are processed on this device and are never uploaded.</p></div></details>
+</header>
+<nav class="mode-bar" aria-label="Workspace mode"><div class="mode-switch" role="group" aria-label="Mode"><button id="mode-graph" type="button">Graph</button><button id="mode-transformations" type="button">Transformations</button><button id="mode-lowering" type="button">Lowering</button></div>
+<label>View <select id="view"></select></label><label>Comparison <select id="comparison"></select></label>
+<details id="view-options" class="menu"><summary>View options</summary><div class="menu-items"><label>Constants <select id="constants"><option value="grouped">Grouped</option><option value="explicit">Explicit</option></select></label></div></details>
+<button id="flow-open" type="button" hidden>Export flow</button></nav>
+<div class="workspace" id="workspace">
+<div class="canvas-col">
+<div id="label-row" class="label-row"><span id="view-label"></span><p class="note" id="flow-note" hidden></p><div id="pane-labels" class="pane-labels" hidden></div><button id="legend-toggle" type="button" aria-expanded="false" hidden>Legend</button><button id="flow-legend-toggle" type="button" aria-expanded="false" hidden>Legend</button></div>
+<div class="stage"><section id="visualizer" aria-label="Model graph"></section><aside id="legend" class="legend legend--collapsed" hidden></aside><aside id="flow-legend" class="legend legend--collapsed" hidden></aside></div>
+</div>
+<aside id="inspector" aria-label="Selection">
+<div id="selection-bar" class="selection-bar"><span id="selection-placeholder" class="note">Select a node to see what you can do with it</span><div id="flow-selection" hidden></div><div id="lowering-action" hidden></div><div id="computation-action" hidden></div></div>
+<div id="node-info" class="panel" hidden></div>
+<div id="presentation-note" hidden></div>
+</aside>
+<aside id="code-pane" aria-label="Lowering" hidden></aside>
+<section id="build-drawer" class="drawer" aria-label="Build settings" hidden><div class="drawer-head"><h2>Build settings</h2><button id="build-close" type="button">Close</button></div><div class="panel" id="construction">
 <fieldset><legend>Output stages</legend><p class="note" id="backbone-note"></p><div id="stage-controls" class="options"></div></fieldset>
 <fieldset><legend>Constant/payload folding</legend><label class="option"><input type="checkbox" id="fold"><span>Fold constants and payloads</span></label><p class="note" id="fold-note"></p></fieldset>
 <fieldset><legend>Symbolic transformation verification</legend><div id="effort-controls" class="options"></div></fieldset>
 <p class="note" id="effective-options"></p>
-<p class="note">Changing any of these starts a new export.</p>
+<p class="note">Applying these starts a new export; nothing changes until then.</p>
+<div class="controls"><button id="build-apply" type="button">Apply and rebuild</button><button id="build-discard" type="button">Discard changes</button></div>
 </div></section>
-<div class="controls"><label>View <select id="view"></select></label><label>Comparison <select id="comparison"></select></label><label>Constants <select id="constants"><option value="grouped">Grouped</option><option value="explicit">Explicit</option></select></label><button id="flow-open" type="button" hidden>Export flow</button></div>
-<p class="note" id="flow-note" hidden></p>
-<div id="presentation-note" hidden></div>
-<div id="flow-selection" class="panel" hidden></div>
-<div id="lowering-action" class="panel" hidden></div>
-<div id="computation-action" class="panel" hidden></div>
-<div id="node-info" class="panel" hidden></div>
-<details id="unavailable"><summary>Unavailable outputs</summary><div class="panel" id="unavailable-list"></div></details>
+<section id="report-drawer" class="drawer" aria-label="Report" hidden><div class="drawer-head"><h2>Report</h2><button id="report-close" type="button">Close</button></div>
+<pre id="report-error" class="report-error" hidden></pre>
 <details id="diagnostics"><summary>Diagnostics</summary><div class="panel" id="diagnostics-list"></div></details>
+<details id="unavailable"><summary>Unavailable outputs</summary><div class="panel" id="unavailable-list"></div></details>
 <details id="validation"><summary>Validation evidence</summary><div class="panel" id="validation-body"></div></details>
-<p id="status" role="status">Starting…</p>
-<p id="notice" role="status" hidden></p>
-<p id="error" role="alert" hidden></p>
-<div id="pane-labels" class="pane-labels" hidden></div>
-<div class="stage"><section id="visualizer" aria-label="Model graph"></section><aside id="legend" hidden></aside><aside id="flow-legend" hidden></aside><aside id="code-pane" aria-label="Lowering" hidden></aside></div>
-</main><script type="module" src="app.js"></script></body></html>
+</section>
+</div>
+<footer class="status-bar"><span id="building" class="building" hidden></span><p id="status" role="status">Starting…</p><p id="notice" role="status" hidden></p><p id="error" role="alert" hidden></p><span class="status-actions"><button id="status-diagnostics" type="button">Diagnostics</button><button id="status-outputs" type="button">Outputs</button><button id="status-report" type="button">Report</button></span></footer>
+</div><script type="module" src="app.js"></script></body></html>
